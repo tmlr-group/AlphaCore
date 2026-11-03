@@ -23,13 +23,48 @@ identity agree. Writes use `infer=False`; the transport cannot rewrite content
 or silently invoke a second language model. Backend errors remain visible.
 
 This migration preserves existing behavior; it does not add a new durable store,
-transactional cache, or authentication scheme. Existing WorkingMemory has no
-public deletion/expiry API, and the provider adapter has no verified deletion
-receipt yet. Their lifecycle/deletion acceptance remains open in P6. Real Mem0
-provider persistence also needs its explicit optional integration run; an injected
-client test is not evidence of a running Mem0/Chroma installation.
+transactional cache, or authentication scheme. The original Apollo public
+`SharedMemory` and the canonical Core contract both provide only write, query,
+and deduplication. WorkingMemory has no public deletion/expiry API, and the Mem0
+adapter does not expose provider shutdown or deletion receipts. Those are
+inherited API gaps, not removed behavior. A process exit releases the resources
+used in the acceptance below; it does not prove explicit shutdown of a retained
+adapter in a long-running service. Adding retention, deletion, or owned-versus-
+borrowed shutdown semantics needs a separate contract before that broader P6
+lifecycle gate can be claimed.
 
 The first independent Core slice passed 23 tests on Python 3.13.18 with Pydantic
 2.14.2 and NumPy 2.5.4, with no application installed. These cover scope filters,
 exact-content persistence requests and refusal, corrupted metadata, semantic
 ranking, lexical bounds, tier fusion, and application-supplied entry gates.
+
+## Real local provider acceptance
+
+The installed Core `3e1e5be716c89eeb78015a0ff2bfdc9e3e4847a9` wheel passed the
+real Mem0 `2.0.11` and Chroma `1.5.9` test on Python 3.12.14 and macOS arm64.
+The independent test uses the public backend registry and configured
+OpenAI-compatible embedding endpoint. Only the embedding response is deterministic;
+Mem0, Chroma, persisted SQLite files, and the Core adapter execute normally.
+All vectors are identical deliberately: this tests persistence and scope rules,
+not embedding quality. The configured LLM endpoint rejects requests, and no LLM
+request occurs with `infer=False`.
+
+Four separate Python processes verify write/reopen, exact serialized entry and
+historical metadata, run/task/namespace filtering, persistent cross-run records,
+deduplicated recall, rejection of modified entry identity, and propagation of an
+embedding-provider error. The test sets `MEM0_DIR` inside its temporary workspace
+and disables Mem0/Chroma telemetry. The owned HTTP server is closed and joined.
+Install the exact provider dependencies and the Core wheel, then run:
+
+```sh
+python -m pip install 'mem0ai==2.0.11' 'chromadb==1.5.9' pytest
+ALPHACORE_TEST_MEM0=1 python -I -m pytest -q tests/memory/test_mem0_real.py
+```
+
+The same actual provider configuration passed Apollo
+`7bc96fc2`'s `BioMemorySession` and its canonical `WorkflowMemorySession` in
+four additional processes. A new journal recalled an accepted observation after
+restart, while a different task, namespace, or run received no run-lifetime
+record. Explicit `cross_run=True` persisted an observation for a future run.
+This exercised 26 local embedding requests and zero LLM requests. It did not
+exercise a paid provider, semantic embedding quality, or new deletion/expiry APIs.
