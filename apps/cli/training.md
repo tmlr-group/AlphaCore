@@ -1,0 +1,29 @@
+# Training and checkpoint command ownership
+
+The Core interaction package exposes `alpha-hf-grpo`, `alpha-native-grpo`,
+`alpha-off-policy`, `alpha-pretrain`, `alpha-checkpoint-map` and
+`alpha-checkpoint-parity`. Install the optional `training` extra for Hydra and
+the separately validated Hebe/native-engine environment for actual training.
+Core base and ordinary command imports require no training libraries.
+
+HF and native rollout use Hebe's API version1. Their existing Hydra config names
+are `hf_grpo` and `ppo_trainer_sokoban`; off-policy defaults to `sft` with explicit
+`--config-name dpo` for paired-preference training. Config objects are passed
+unchanged to the owner. Native configuration retains the historical `alphaapollo`
+keys; off-policy uses Hebe's `alphahebe` keys. Do not interchange these namespaces.
+
+Megatron keeps its native argument parser. Core contributes the existing
+architecture/dataset/forward selector declarations through an explicit callback;
+Hebe owns tokenizer validation, native config conversion, component selection
+and training. The program-start timestamp is captured before heavy imports.
+The supported selectors are the current Hebe interface, including `--diff-t-min`.
+
+Mapping and parity commands call Hebe's public converter and numerical functions.
+Parity requires explicit decoder dimensions when enabled. No executed checks
+produces a nonzero SKIP, and missing fixtures never count as a pass.
+
+On Python3.13.18, 39 command/provider/import tests passed before the subsequent
+data-builder additions. They verify version failures, object identity, native
+argument callbacks, export arguments and absent-result exit behavior. They do
+not execute CUDA training. Installed native CPU/configuration validation is
+recorded separately by the Hebe owner and in final combination acceptance.

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "alphacore-cli"
 version = "0.1.0"
 description = "Command-line interaction for Alpha system public execution APIs"
 readme = "README.md"
-license = {file = "LICENSE"}
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 dependencies = []
 
@@ -19,6 +20,11 @@ dev = ["pytest>=7,<10", "build>=1.2,<2"]
 [project.scripts]
 alpha = "alphacore_cli.cli:main"
 alpha-hf-grpo = "alphacore_cli.hf_training:main"
+alpha-native-grpo = "alphacore_cli.native_training:main"
+alpha-off-policy = "alphacore_cli.off_policy:main"
+alpha-pretrain = "alphacore_cli.pretraining:main"
+alpha-checkpoint-map = "alphacore_cli.checkpoint_mapping:main"
+alpha-checkpoint-parity = "alphacore_cli.checkpoint_parity:main"
 alpha-eval = "alphacore_cli.evaluation.commands:main"
 alpha-eval-campaign = "alphacore_cli.evaluation.campaign:main"
 alpha-eval-single = "alphacore_cli.evaluation.single_rollout:main"
@@ -27,6 +33,7 @@ alpha-measure-evaluate = "alphacore_cli.evaluation.measurement_evaluation:main"
 alpha-measure-calibrate = "alphacore_cli.evaluation.measurement_calibration:main"
 alpha-bio-perturbhd = "alphacore_cli.evaluation.bio_perturbhd:main"
 alpha-bio-snapshot = "alphacore_cli.evaluation.bio_snapshot:main"
+alpha-data = "alphacore_cli.evaluation.data:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
