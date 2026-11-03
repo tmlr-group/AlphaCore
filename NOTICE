@@ -29,3 +29,10 @@ from AlphaApollo a3971445 (continuation of the Apache-2.0 baseline
 a7697092b32cbdef519597c76f1edda128c7b99e). Transport provider tests were moved
 with the implementations. Apollo local experiment ceilings, tool allowlists,
 request policies and workflow composition remain with Apollo.
+
+The optional tool records/catalog validation, output capture, process-group
+helpers and sandbox transports in alphacore/execution were extracted from
+AlphaApollo f86a617a under Apache License 2.0. Historical Pi source provenance,
+wire values and temporary names remain unchanged. The Pi-derived builtin catalog
+and named sandbox profiles remain application-owned; copies in Core tests are
+explicit compatibility data, not runtime defaults.

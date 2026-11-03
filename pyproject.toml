@@ -12,6 +12,8 @@ license = {file = "LICENSE"}
 dependencies = []
 
 [project.optional-dependencies]
+execution = ["pydantic>=2.7,<3"]
+docker = ["pydantic>=2.7,<3", "docker>=7,<8"]
 generation = ["openai>=1.0"]
 codex-subscription = ["openai-codex==0.147.0"]
 huggingface = ["torch>=2.6,<3", "transformers>=4.57,<6"]
