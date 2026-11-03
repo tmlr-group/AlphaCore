@@ -1,0 +1,171 @@
+# Copyright 2026 TMLR Group
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Run a validated AlphaApollo Workflow with stable command exit codes."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+import threading
+from collections.abc import Sequence
+from typing import NoReturn
+
+
+class _ArgumentExit(Exception):
+    def __init__(self, status: int, message: str | None = None) -> None:
+        self.status = status
+        self.message = message
+        super().__init__(message)
+
+
+class _ReturningArgumentParser(argparse.ArgumentParser):
+    def exit(self, status: int = 0, message: str | None = None) -> NoReturn:
+        raise _ArgumentExit(status, message)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run one configured Workflow and return a stable process exit code."""
+
+    parser = _argument_parser()
+    try:
+        namespace = parser.parse_args(argv)
+    except _ArgumentExit as exc:
+        if exc.message:
+            stream = sys.stderr if exc.status else sys.stdout
+            print(exc.message, end="", file=stream)
+        return exc.status
+
+    from alphaapollo.workflows.data import InputDataError
+    from alphaapollo.workflows.report import every_run_failed
+    from alphaapollo.workflows.run import (
+        ConfigError,
+        RunRecord,
+        load_configured_workflow,
+        load_prepared_inputs,
+        needs_repeated_run,
+        run,
+        run_repeated,
+        validate_composition_config,
+    )
+
+    try:
+        config = load_configured_workflow(namespace.config, overrides=namespace.overrides)
+    except (ConfigError, InputDataError) as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        validate_composition_config(config)
+        if needs_repeated_run(config):
+            shard = _parse_shard(namespace.shard)
+            total_inputs = len(load_prepared_inputs(config))
+            if config.execution.limit is not None:
+                total_inputs = min(config.execution.limit, total_inputs)
+            total = total_inputs * config.execution.samples
+            completed = 0
+            progress_lock = threading.Lock()
+
+            def progress(record: RunRecord) -> None:
+                nonlocal completed
+                with progress_lock:
+                    completed += 1
+                    current = completed
+                if not namespace.quiet:
+                    tag = "resume" if record.resumed else "run"
+                    mark = {True: "ok", False: "x", None: "?"}[record.correct]
+                    print(
+                        f"[{current}/{total}] {tag} {record.problem_id} "
+                        f"seed={record.seed} correct={mark}",
+                        file=sys.stderr,
+                    )
+
+            report = run_repeated(
+                config,
+                workdir=namespace.workdir,
+                resume=config.execution.resume and not namespace.no_resume,
+                progress=progress,
+                shard=shard,
+                reverse=namespace.reverse,
+            )
+        else:
+            report = None
+            run(config)
+    except (ConfigError, InputDataError) as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return 2
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        print("workflow cancelled", file=sys.stderr)
+        return 130
+    except BaseException as exc:  # noqa: BLE001 - command boundary reports without traceback
+        print(f"workflow failed: {exc}", file=sys.stderr)
+        return 1
+
+    # A run in which nothing ran is not a run that scored zero. Every cell ending
+    # in a typed error is how an unreachable server or an unserved model name
+    # arrives here, and exiting 0 beside a report of 0.000 hands that back as a
+    # measurement. The report is still written: it holds the evidence.
+    if report is not None and every_run_failed(report):
+        message = (
+            "workflow failed: all runs ended in a typed error and none produced an "
+            "answer, so the report's rates measure nothing; see the per-cell "
+            "result.json error field"
+        )
+        print(message, file=sys.stderr)
+        return 1
+    return 0
+
+
+def _argument_parser() -> _ReturningArgumentParser:
+    parser = _ReturningArgumentParser(
+        prog="python -m alphaapollo.workflows.main",
+        description="Run a validated AlphaApollo Reasoning Workflow.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--config", required=True, help="JSON or YAML RunConfig path")
+    parser.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=[],
+        metavar="A.B=VALUE",
+        help="override one mapping value; may be repeated",
+    )
+    parser.add_argument("--workdir", default=None, help="override output directory for this run")
+    parser.add_argument("--no-resume", action="store_true", help="ignore cached scored cells")
+    parser.add_argument("--quiet", action="store_true", help="suppress per-cell progress")
+    parser.add_argument("--shard", default=None, metavar="I/N", help="run cell shard I of N")
+    parser.add_argument("--reverse", action="store_true", help="process cells tail-first")
+    return parser
+
+
+def _parse_shard(value: str | None) -> tuple[int, int] | None:
+    from alphaapollo.workflows.config import ConfigError
+
+    if value is None:
+        return None
+    try:
+        index_text, count_text = value.split("/", 1)
+        shard = (int(index_text), int(count_text))
+    except ValueError as exc:
+        raise ConfigError(f"--shard expects I/N, got {value!r}") from exc
+    index, count = shard
+    if count < 1 or not 0 <= index < count:
+        raise ConfigError(f"invalid shard {value!r}: need 0 <= I < N")
+    return shard
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
