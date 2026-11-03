@@ -29,3 +29,7 @@ from AlphaApollo a3971445 (continuation of the Apache-2.0 baseline
 a7697092b32cbdef519597c76f1edda128c7b99e). Transport provider tests were moved
 with the implementations. Apollo local experiment ceilings, tool allowlists,
 request policies and workflow composition remain with Apollo.
+
+Scoped memory contracts, semantic and lexical retrieval, registry, and Mem0
+transport were migrated from AlphaApollo under Apache License, Version 2.0.
+Application content, permissions, and retention policy remain caller-owned.
