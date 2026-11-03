@@ -1,0 +1,10 @@
+Alpha command applications
+
+Evaluation and data command presentation was extracted from AlphaDiana's
+issue626 refactor branches, with public provider contracts version1. Diana
+retains evaluation, data preparation, analysis and persisted domain policy.
+
+Training selector declarations and checkpoint command presentation were
+extracted from AlphaHebe ae48113d6ea59a180be0ef4e4c40ae4f94105206 under Apache
+License2.0. Hebe retains algorithms, numerical checks and native training engine
+composition. Core supplies CLI presentation and calls explicit public APIs.
