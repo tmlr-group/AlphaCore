@@ -32,3 +32,11 @@ cases, including real child/descendant termination and resource-limit behavior.
 Evidence labels are `p6-tools-sandbox-provider313-verified` and
 `p6-native-backend-provider313`. Installed-only verification and application
 consumer compatibility are recorded separately after the wheel freeze.
+
+The frozen `f60d330e` wheel then passed all 144 provider cases in an independent
+Python 3.13 installation with only Core, Pydantic and pytest. RECORD validation
+and measured origins confirmed that Apollo, Diana, Hebe, Torch, Ray, verl,
+OpenAI, MCP and the Docker SDK were absent. Evidence is
+`p6-tools-independent-origin313`, `p6-tools-independent-provider313`, and the
+external measured record `tools-wheel-f60d330e.json`. Optional Docker SDK/image
+execution is not claimed by the daemon-free transport tests.
