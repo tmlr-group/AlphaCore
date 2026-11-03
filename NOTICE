@@ -37,3 +37,9 @@ Application content, permissions, and retention policy remain caller-owned.
 Bounded file access and atomic JSON persistence originated in AlphaApollo's
 workbench storage module, under Apache License, Version 2.0. Caller-owned
 permissions and record policies remain outside these shared mechanisms.
+The optional tool records/catalog validation, output capture, process-group
+helpers and sandbox transports in alphacore/execution were extracted from
+AlphaApollo f86a617a under Apache License 2.0. Historical Pi source provenance,
+wire values and temporary names remain unchanged. The Pi-derived builtin catalog
+and named sandbox profiles remain application-owned; copies in Core tests are
+explicit compatibility data, not runtime defaults.

@@ -1,0 +1,34 @@
+# Optional tool and sandbox mechanisms
+
+`alphacore.execution` owns immutable invocation/response records, strict tool
+schema validation, bounded output capture, process-group cleanup, validated
+sandbox descriptors and lifecycle tracking, and local/Docker/Podman transports.
+Install the `execution` extra for record validation, or `docker` for the optional
+Docker SDK. Importing the Core foundation does not import these extras.
+
+The catalog constructor requires explicit tool specifications. Lifecycle
+management requires an explicit default profile. Neither registers an
+application's tools, chooses an image, grants an actor access or selects a
+workflow. Apollo retains its catalog descriptions, named profiles, grants,
+approved-Python admission and manager composition. Historic descriptor defaults,
+wire values, provenance markers and temporary-path prefixes remain compatible.
+
+Artifact persistence is a structural caller-owned `ArtifactWriter` port. Core
+only requests `put_file` and `ref`; it does not choose a run directory, archive
+format or retention policy. Stream limits, full durable output, cancellation,
+resource-limit refusal and process-group ownership retain their prior semantics.
+On macOS the local backend still reports unenforceable address-space limits and
+refuses per-sandbox process caps. Host subprocesses are not container isolation.
+
+Provider tests retain historical catalog/profile values as explicit test data.
+They cover schema rejection, UTF-8 output, lifecycle identity, container command
+construction and real local kernel limits/descendant cleanup. Container command
+tests use a scripted transport; real Docker/Podman image execution is a separate
+platform gate. File/shell tool composition, MCP presentation, HTTP/PDF mechanisms
+and application policy are subsequent slices.
+
+Initial Mac arm64 validation passed 130 provider cases plus 14 native backend
+cases, including real child/descendant termination and resource-limit behavior.
+Evidence labels are `p6-tools-sandbox-provider313-verified` and
+`p6-native-backend-provider313`. Installed-only verification and application
+consumer compatibility are recorded separately after the wheel freeze.
