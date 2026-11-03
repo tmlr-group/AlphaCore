@@ -24,6 +24,13 @@ state are explicitly reported.
 LaTeX wrapper removal. It does not select a benchmark extraction protocol, judge
 correctness, remove units, or define voting policy.
 
+`alphacore.process` (the optional `process` extra) owns private process records,
+atomic persistence and exact PID/creation-time cleanup. Callers retain their
+record schema and public exception class through explicit `schema` and
+`error_type` arguments. Sandbox profiles, candidate attribution and resource
+limits remain in their execution owners. The mechanism does not attest that a
+platform sandbox prevents access; platform enforcement requires its own checks.
+
 ```sh
 python -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
