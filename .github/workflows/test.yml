@@ -31,3 +31,32 @@ jobs:
       - run: python -m pip install -e 'apps/cli[dev]'
       - run: python -m pytest -q apps/cli/tests
       - run: python apps/cli/scripts/check_wheel.py
+  gui:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ['3.10', '3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e 'apps/gui[dev]'
+      - run: python -m pytest -q apps/gui/tests
+      - run: python apps/gui/scripts/check_wheel.py
+  browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/gui/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chrome
+      - run: pnpm check
+      - run: pnpm test

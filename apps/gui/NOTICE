@@ -1,0 +1,7 @@
+Alpha workbench
+
+The loopback HTTP boundary, browser assets, browser regression fixtures, and
+live acceptance driver were extracted from AlphaApollo at
+045f5dbcb79d2a3e8ff9fa451017104daa13b39d under Apache License 2.0.
+The public service remains owned by AlphaApollo. This package preserves the
+existing interaction behavior while using its versioned service API.
