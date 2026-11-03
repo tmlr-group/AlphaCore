@@ -1,11 +1,17 @@
-'Prepare canonical LIBERO task metadata from the packaged harness catalog.\n\nThe catalog was generated from the simulator revision pinned by the harness\nimage. Preparation needs no simulator checkout or import and emits one immutable\nrow per Task. Episode ordinals select Initial States at evaluation time.'
+"""Prepare canonical LIBERO task metadata from the packaged harness catalog.
+
+The catalog was generated from the simulator revision pinned by the harness
+image. Preparation needs no simulator checkout or import and emits one immutable
+row per Task. Episode ordinals select Initial States at evaluation time."""
+
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 from .data import preparation_provider
+
 
 def _parser(api, provider) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -44,8 +50,9 @@ def _parser(api, provider) -> argparse.ArgumentParser:
     parser.add_argument("--original-content-license", default="unverified")
     return parser
 
+
 def main(argv: Sequence[str] | None = None) -> int:
-    api, provider = preparation_provider('robotics.prepare_libero')
+    api, provider = preparation_provider("robotics.prepare_libero")
     parser = _parser(api, provider)
     args = parser.parse_args(argv)
     splits = (

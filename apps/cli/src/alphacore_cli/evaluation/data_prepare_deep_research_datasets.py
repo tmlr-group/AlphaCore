@@ -1,14 +1,15 @@
-'Prepare local DeepResearch Bench, DeepResearchGym, and DeepConsult data.'
+"Prepare local DeepResearch Bench, DeepResearchGym, and DeepConsult data."
+
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from collections.abc import Sequence
 
 from .data import preparation_provider
 
+
 def main(argv=None) -> None:
-    api, provider = preparation_provider('prepare_deep_research_datasets')
+    api, provider = preparation_provider("prepare_deep_research_datasets")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--benchmark", choices=provider.BENCHMARKS, required=True)
     parser.add_argument("--input-path", type=Path, required=True)

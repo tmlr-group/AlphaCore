@@ -12,20 +12,28 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"Prepare official RoboCasa target50 tasks without constructing simulator scenes.\n\nEach row identifies one task. The evaluator owns the fifty reset ordinals;\nthe official Gym reset supplies each episode's sampled instruction.\nLegacy fixed-scene snapshots must be regenerated, never relabeled."
+"""Prepare official RoboCasa target50 tasks without constructing simulator scenes.
+
+Each row identifies one task. The evaluator owns the fifty reset ordinals;
+the official Gym reset supplies each episode's sampled instruction.
+Legacy fixed-scene snapshots must be regenerated, never relabeled."""
+
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 from .data import preparation_provider
+
 
 def _parser(api, provider) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--data-source",
-        help=f"Local task catalog path. Omitted, the vendored {provider.SNAPSHOT_PATH.name} is used.",
+        help=(
+            f"Local task catalog path. Omitted, the vendored {provider.SNAPSHOT_PATH.name} is used."
+        ),
     )
     parser.add_argument(
         "--environment-version",
@@ -81,8 +89,9 @@ def _parser(api, provider) -> argparse.ArgumentParser:
     )
     return parser
 
+
 def main(argv: Sequence[str] | None = None) -> int:
-    api, provider = preparation_provider('robotics.prepare_robocasa')
+    api, provider = preparation_provider("robotics.prepare_robocasa")
     args = _parser(api, provider).parse_args(argv)
     prepared = provider.prepare(
         environment_version=args.environment_version,

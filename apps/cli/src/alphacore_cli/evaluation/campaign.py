@@ -2,18 +2,19 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 from ._provider import parsed_provider
-
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    args.provider = parsed_provider(parser, "alphadiana.engine.campaign_api", "CAMPAIGN_API_VERSION")
+    args.provider = parsed_provider(
+        parser, "alphadiana.engine.campaign_api", "CAMPAIGN_API_VERSION"
+    )
     if args.manifest is None:
         args.manifest = str(args.provider.DEFAULT_MANIFEST_PATH)
 
@@ -54,9 +55,15 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[shared],
         help="Run rollout preflight checks.",
     )
-    preflight_parser.add_argument("--probe-vllm", action="store_true", help="Probe /models on each vLLM endpoint.")
-    preflight_parser.add_argument("--check-docker", action="store_true", help="Check Docker availability and required images.")
-    preflight_parser.add_argument("--check-rock", action="store_true", help="Check ROCK admin/proxy/redis health.")
+    preflight_parser.add_argument(
+        "--probe-vllm", action="store_true", help="Probe /models on each vLLM endpoint."
+    )
+    preflight_parser.add_argument(
+        "--check-docker", action="store_true", help="Check Docker availability and required images."
+    )
+    preflight_parser.add_argument(
+        "--check-rock", action="store_true", help="Check ROCK admin/proxy/redis health."
+    )
     preflight_parser.add_argument(
         "--skip-config-validation",
         action="store_true",
@@ -101,8 +108,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _selected_runs(args: argparse.Namespace):
-    return args.provider.select_runs(args.manifest, model=args.model, benchmark=args.benchmark,
-        harness=args.harness, wave=args.wave, risk=args.risk)
+    return args.provider.select_runs(
+        args.manifest,
+        model=args.model,
+        benchmark=args.benchmark,
+        harness=args.harness,
+        wave=args.wave,
+        risk=args.risk,
+    )
 
 
 def _cmd_summary(args: argparse.Namespace) -> int:
@@ -117,12 +130,18 @@ def _cmd_summary(args: argparse.Namespace) -> int:
 
     print("")
     print("By wave:")
-    for wave, count in sorted(summary["waves"].items(), key=lambda item: (args.provider.WAVE_ORDER.get(item[0], 999), item[0])):
+    for wave, count in sorted(
+        summary["waves"].items(),
+        key=lambda item: (args.provider.WAVE_ORDER.get(item[0], 999), item[0]),
+    ):
         print(f"  {wave}: {count}")
 
     print("")
     print("By risk:")
-    for risk, count in sorted(summary["risks"].items(), key=lambda item: (args.provider.RISK_ORDER.get(item[0], 999), item[0])):
+    for risk, count in sorted(
+        summary["risks"].items(),
+        key=lambda item: (args.provider.RISK_ORDER.get(item[0], 999), item[0]),
+    ):
         print(f"  {risk}: {count}")
 
     print("")

@@ -1,11 +1,20 @@
-"Prepare the official CALVIN LH-MTLC evaluation chains from pinned checkouts.\n\nThe formal sources are ``third_party/calvin`` and ``third_party/calvin_env`` at\nthe revisions recorded by the repository gitlinks. Preparation enumerates the\nofficial 1,000 chains through upstream ``get_sequences(1000)`` and emits one row\nper chain. It reads no ``.npz`` frames, downloads no corpus, and starts no\nsimulator: a chain's ``(robot_obs, scene_obs)`` is reconstructed at reset from\nits recorded symbolic initial condition, exactly as upstream does."
+"""Prepare the official CALVIN LH-MTLC evaluation chains from pinned checkouts.
+
+The formal sources are ``third_party/calvin`` and ``third_party/calvin_env`` at
+the revisions recorded by the repository gitlinks. Preparation enumerates the
+official 1,000 chains through upstream ``get_sequences(1000)`` and emits one row
+per chain. It reads no ``.npz`` frames, downloads no corpus, and starts no
+simulator: a chain's ``(robot_obs, scene_obs)`` is reconstructed at reset from
+its recorded symbolic initial condition, exactly as upstream does."""
+
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 from .data import preparation_provider
+
 
 def _parser(api, provider) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -47,8 +56,9 @@ def _parser(api, provider) -> argparse.ArgumentParser:
     parser.add_argument("--original-content-license", default="unverified")
     return parser
 
+
 def main(argv: Sequence[str] | None = None) -> int:
-    api, provider = preparation_provider('robotics.prepare_calvin')
+    api, provider = preparation_provider("robotics.prepare_calvin")
     parser = _parser(api, provider)
     args = parser.parse_args(argv)
     splits = (

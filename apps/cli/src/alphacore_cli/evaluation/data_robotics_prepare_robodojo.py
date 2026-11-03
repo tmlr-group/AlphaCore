@@ -1,14 +1,15 @@
-'Prepare the pinned 60-case RoboDojo layout panel in the shared dataset format.'
+"Prepare the pinned 60-case RoboDojo layout panel in the shared dataset format."
+
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from collections.abc import Sequence
 
 from .data import preparation_provider
 
+
 def main(argv=None):
-    api, provider = preparation_provider('robotics.prepare_robodojo')
+    api, provider = preparation_provider("robotics.prepare_robodojo")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-checkout", required=True)
     parser.add_argument("--eval-seed", type=int, choices=(0, 1, 2), default=0)

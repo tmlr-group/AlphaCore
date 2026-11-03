@@ -38,3 +38,17 @@ source revision, and output-root defaults from Diana preparation API version 1;
 that builder's detailed help therefore requires the public data provider. Core
 does not copy benchmark catalogs or source pins. Catalog generation/checking and
 persistence remain public Diana operations.
+
+The remaining operator commands are `analysis_action_space:main`,
+`analysis_behavior_insights:main`, `analysis_gpqa_trajectories:main`,
+`evox_catalog:main`, `math_pack:main`, and `math_evaluate:main` under the same
+`alphacore_cli.evaluation` package. These use public analysis and benchmark
+command APIs, both version 1. Analysis selection, metric computation, defaults,
+and artifact writing remain in Diana; Core reads the completed report only to
+implement `--stdout`. The old Math recipe command retains its explicit migration
+message and status 2 through `data_math_legacy`.
+
+The exported math task's `python -m math_task.evaluate` interface is a separate
+worker protocol. Diana packages its small fixed worker and shared evaluation
+implementation; it requires no Core/Diana/Apollo/Hebe installation. This exception
+does not put operator CLI parsing back in the provider's user-facing entrypoint.
