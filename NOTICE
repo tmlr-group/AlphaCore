@@ -1,0 +1,8 @@
+AlphaCore
+
+The streaming file_sha256 implementation was extracted from AlphaApollo
+common/generation/local.py at a7697092b32cbdef519597c76f1edda128c7b99e
+(Apache License 2.0). AlphaDiana harness/pi/harbor_results.py at
+64e1ff754ed98e3319ec4bf6c29b2d96bcf7753c contains the equivalent consumer
+implementation. Their domain policies and historical records remain with their
+respective owners.
