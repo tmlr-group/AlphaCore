@@ -134,9 +134,7 @@ def test_expected_validator_invalid_return_rejects_before_acquisition(port, valu
 @pytest.mark.parametrize("value", [None, [], "identity"])
 def test_metadata_validator_invalid_return_releases_acquisition(port, value):
     with pytest.raises(TypeError, match="validate_metadata must return a mapping"):
-        BoundedOpenPIClient(
-            **{**options(port), "validate_metadata": lambda frame, expected: value}
-        )
+        BoundedOpenPIClient(**{**options(port), "validate_metadata": lambda frame, expected: value})
     assert len(Connection.instances) == 1
     assert Connection.instances[0].closed == 1
 
