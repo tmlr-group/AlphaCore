@@ -1,0 +1,64 @@
+"""Independent evaluation HTTP application over Diana's public services."""
+
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .providers import load_diana
+
+
+def create_app(*, results_dir=None, configs_dir=None, dotenv_path=None, frontend_dir=None):
+    provider = load_diana()
+    from .analysis_api import create_router as create_analysis_router
+    from .api import create_router
+
+    default_results, default_configs = provider.default_dashboard_paths()
+    results_dir = default_results if results_dir is None else Path(results_dir)
+    configs_dir = default_configs if configs_dir is None else Path(configs_dir)
+    service = provider.DashboardService(results_dir, configs_dir, dotenv_path=dotenv_path)
+    analyses = provider.AnalysisJobs(results_dir)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        try:
+            yield
+        finally:
+            analyses.close()
+
+    app = FastAPI(title="AlphaDiana Dashboard", version="1.0.0", lifespan=lifespan)
+    app.state.service = service
+    app.state.analysis_jobs = analyses
+
+    @app.exception_handler(provider.DashboardError)
+    async def domain_error(request, error):
+        return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
+
+    port = os.environ.get("ALPHADIANA_FRONTEND_PORT", "5173")
+    origins = [f"http://localhost:{port}", f"http://127.0.0.1:{port}"]
+    if port != "5173":
+        origins += ["http://localhost:5173", "http://127.0.0.1:5173"]
+    app.add_middleware(
+        CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"]
+    )
+    app.include_router(create_router(service))
+    app.include_router(create_analysis_router(analyses))
+
+    frontend = Path(frontend_dir) if frontend_dir is not None else Path(__file__).parent / "web"
+    if (frontend / "index.html").is_file():
+        app.mount("/assets", StaticFiles(directory=str(frontend / "assets")), name="assets")
+
+        @app.get("/{path:path}")
+        async def serve_spa(path: str):
+            if path == "api" or path.startswith("api/"):
+                raise HTTPException(404, "Not Found")
+            file_path = (frontend / path).resolve()
+            if path and file_path.is_relative_to(frontend.resolve()) and file_path.is_file():
+                return FileResponse(file_path)
+            return FileResponse(frontend / "index.html")
+
+    return app

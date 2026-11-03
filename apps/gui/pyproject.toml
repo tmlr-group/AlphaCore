@@ -13,15 +13,18 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "build>=1.2,<2"]
+evaluation = ["fastapi>=0.100", "uvicorn[standard]>=0.20", "httpx>=0.24"]
 
 [project.scripts]
 alpha-workbench = "alphacore_gui.__main__:main"
+alpha-evaluation-dashboard = "alphacore_gui.evaluation.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 alphacore_gui = ["web/*"]
+"alphacore_gui.evaluation" = ["run.sh", "web/*", "web/assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

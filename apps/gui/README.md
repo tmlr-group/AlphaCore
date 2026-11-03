@@ -18,8 +18,8 @@ mutations; the GUI does not read its private state directories. Existing data
 locations remain unchanged. Evaluate and Improve views remain unavailable until
 their public backend operations are migrated and tested.
 
-This is one P8 migration slice. Existing domain CLIs and the Diana dashboard
-remain separate follow-up work; this package does not claim their migration.
+This is one P8 migration slice. Existing domain CLI migration and final combined acceptance remain follow-up
+work.
 
 ## Validation
 
@@ -34,3 +34,31 @@ authentication, bootstrap/task resources, business rejection, SIGTERM cleanup,
 and reopening the same state directory. Run `scripts/check_apollo.py` with the
 Python interpreter that has both candidate wheels installed. Full live-model
 journeys and final combined installation acceptance remain additional gates.
+
+## Evaluation dashboard
+
+`alpha-evaluation-dashboard` serves the existing Diana React application over
+`alphadiana.dashboard.api` version 1. Install the GUI `evaluation` extra and the
+compatible Diana wheel with its `analysis` extra. Explicit data paths are
+recommended for installed packages:
+
+```bash
+alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
+```
+
+Core owns HTTP, forms, browser assets and launchers. Diana owns evaluations,
+credential resolution, saved jobs, resume/deploy policy and canonical analyses.
+Every app instance has separate service objects. Shutdown closes only its own
+analysis workers. Existing Diana ASGI and shell launchers forward to this app.
+
+The original frontend source and npm lock were moved from Diana e5038d3a. Run
+`npm ci`, `npm run lint`, and `npm run build` in `evaluation-frontend`; the build
+writes the wheel's `evaluation/web` assets. Node is unnecessary at runtime.
+
+The migrated frontend build and ESLint passed. Thirty-seven service, HTTP,
+compatibility, real analysis worker/export, abrupt parent exit and permission
+race cases passed on Python 3.13.18/macOS arm64. The constructed saved records
+exercise analysis and persistence without solver calls. An exiting process-group
+EPERM is ignored only after the child is reaped and a read-only group probe proves
+the group disappeared; permission failures for live/residual groups remain errors.
+Installed-wheel browser acceptance is a separate recorded gate.
