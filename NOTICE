@@ -53,3 +53,7 @@ The isolated HTTP/PDF workers, model-media bounds/validation and MCP registratio
 transport were extracted from AlphaApollo 45d51390 under Apache License 2.0.
 Historical user-agent and request markers remain compatible. Search-provider,
 catalog, observation projection and recovery-guidance policy remain caller-owned.
+
+Workspace lease and deterministic snapshot/restore mechanisms were extracted
+from AlphaApollo 577aba6e under Apache License 2.0. Workspace acquisition,
+retention, export and verification policies remain application-owned.

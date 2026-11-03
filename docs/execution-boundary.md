@@ -64,3 +64,14 @@ remain with the application. Existing public-address pinning, redirect checks,
 worker deadlines, media size limits and queued-request cancellation are retained.
 All 55 transport/media cases passed with actual loopback proxy and in-memory MCP
 sessions plus constructed PDFs (`p6-web-mcp-provider313`).
+
+Frozen HTTP/PDF/MCP wheel `845099c0` also passed all 55 cases under `python -I`.
+Its RECORD and measured origins were verified with no Alpha applications or
+training providers installed (`p6-web-mcp-independent-provider313`,
+`web-mcp-wheel-845099c0.json`).
+
+Workspace leases and deterministic snapshot/restore are standard-library-only
+Core mechanisms. Callers supply the workspace and snapshot-store roots; Core
+does not select run retention or a verifier policy. The existing tar/git
+round-trip, symlink validation, Python 3.10 fallback and retryable lease release
+tests passed all 21 cases (`p6-workspace-provider313`).
