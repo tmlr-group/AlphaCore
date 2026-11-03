@@ -75,3 +75,16 @@ Core mechanisms. Callers supply the workspace and snapshot-store roots; Core
 does not select run retention or a verifier policy. The existing tar/git
 round-trip, symlink validation, Python 3.10 fallback and retryable lease release
 tests passed all 21 cases (`p6-workspace-provider313`).
+
+Frozen workspace wheel `72a37695` passed the same 21 cases with installed-only
+imports (`p6-workspace-independent-provider313`).
+
+Neutral VLA protocols/results and the MessagePack/WebSocket connection now have
+a Core owner. `BoundedOpenPIClient` requires caller-supplied expected-identity and
+server-metadata validators plus an explicit client identity. It provides the
+existing readiness/handshake/inference deadlines, no-retry behavior, late-client
+cleanup and idempotent close. Apollo retains accepted OpenPI revisions, benchmark
+adapters and required JAX-GPU provenance policy. The official OpenPI client is a
+caller-provisioned optional dependency; no model runtime is installed by Core.
+Ten source provider cases passed with real loopback readiness and controlled
+connection replies (`p6-vla-transport-provider313`).

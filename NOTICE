@@ -57,3 +57,7 @@ catalog, observation projection and recovery-guidance policy remain caller-owned
 Workspace lease and deterministic snapshot/restore mechanisms were extracted
 from AlphaApollo 577aba6e under Apache License 2.0. Workspace acquisition,
 retention, export and verification policies remain application-owned.
+
+Neutral VLA contracts/results and bounded OpenPI transport mechanisms were
+extracted from AlphaApollo a437a52f under Apache License 2.0. Application source
+pins, benchmark adapters and GPU provenance policies remain caller-owned.
