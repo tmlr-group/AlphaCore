@@ -4,13 +4,39 @@ This evidence does not certify a trusted release. Consumers decide which frozen
 identity they accept; a Git revision alone never covers dirty or wheel content.
 """
 
+import base64
+import csv
 import hashlib
+import importlib.metadata
+import io
 import json
+import re
 import subprocess
 from pathlib import Path
+from types import ModuleType
+from urllib.parse import unquote, urlparse
 
 from . import __version__
 from .hashing import file_sha256
+
+
+class PackageIdentityError(ValueError):
+    """An installed distribution does not account for the package being run."""
+
+
+def _package_files(package: Path) -> dict[str, str]:
+    return {
+        path.relative_to(package).as_posix(): file_sha256(path)
+        for path in sorted(package.rglob("*"))
+        if path.is_file()
+        and "__pycache__" not in path.relative_to(package).parts
+        and path.suffix not in {".pyc", ".pyo"}
+    }
+
+
+def _content_digest(files: dict[str, str]) -> str:
+    encoded = json.dumps(files, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _checkout_identity(package: Path) -> dict:
@@ -61,20 +87,123 @@ def component_identity() -> dict:
     cached because an editable checkout can change during development.
     """
     package = Path(__file__).resolve().parent
-    files = {
-        path.relative_to(package).as_posix(): file_sha256(path)
-        for path in sorted(package.rglob("*"))
-        if path.is_file()
-        and "__pycache__" not in path.relative_to(package).parts
-        and path.suffix not in {".pyc", ".pyo"}
-    }
-    encoded = json.dumps(files, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    files = _package_files(package)
     return {
         "schema_version": 1,
         "component": "alphacore",
         "version": __version__,
         "package_origin": str(package),
-        "package_sha256": hashlib.sha256(encoded).hexdigest(),
+        "package_sha256": _content_digest(files),
         "files": files,
         **_checkout_identity(package),
+    }
+
+
+def _distribution_name(value: str) -> str:
+    return re.sub(r"[-_.]+", "-", value).lower()
+
+
+def _verify_wheel_files(distribution, package: Path, files: dict[str, str]) -> None:
+    entries = {}
+    record = distribution.read_text("RECORD")
+    if not record:
+        raise PackageIdentityError("Installed distribution has no RECORD")
+    # Distribution.files filters missing paths on some Python versions. Read the
+    # original inventory so deleting a resource cannot make verification pass.
+    for row in csv.reader(io.StringIO(record)):
+        if len(row) != 3:
+            raise PackageIdentityError("Malformed installed file RECORD")
+        name, recorded_hash, recorded_size = row
+        located = Path(distribution.locate_file(name))
+        location = located.parent.resolve() / located.name
+        try:
+            relative = location.relative_to(package).as_posix()
+        except ValueError:
+            continue
+        if "__pycache__" in Path(relative).parts or Path(relative).suffix in {".pyc", ".pyo"}:
+            continue
+        if relative in entries:
+            raise PackageIdentityError(f"Duplicate installed file record: {relative}")
+        entries[relative] = (recorded_hash, recorded_size)
+    if set(entries) != set(files):
+        missing = sorted(set(entries) - set(files))
+        extra = sorted(set(files) - set(entries))
+        raise PackageIdentityError(
+            f"Package file inventory mismatch: missing={missing}, extra={extra}"
+        )
+    for relative, checksum in files.items():
+        path = package / relative
+        recorded_hash, recorded_size = entries[relative]
+        if path.is_symlink() or not path.resolve().is_relative_to(package):
+            raise PackageIdentityError(f"Installed package file escapes its package: {relative}")
+        mode, separator, expected_hash = recorded_hash.partition("=")
+        if not separator or mode not in {"sha256", "sha384", "sha512"}:
+            raise PackageIdentityError(f"Missing or unsupported installed file hash: {relative}")
+        if mode == "sha256":
+            digest_bytes = bytes.fromhex(checksum)
+        else:
+            digest = hashlib.new(mode)
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            digest_bytes = digest.digest()
+        actual = base64.urlsafe_b64encode(digest_bytes).decode("ascii").rstrip("=")
+        if actual != expected_hash or recorded_size != str(path.stat().st_size):
+            raise PackageIdentityError(f"Installed file differs from RECORD: {relative}")
+
+
+def measure_package(package_module: ModuleType, distribution_name: str) -> dict:
+    """Measure an imported package and validate its installed file ownership.
+
+    Editable source must belong to the distribution's declared local source.
+    Wheels must account for every effective package file in their RECORD. This
+    checks consistency, not authenticity: a consumer must compare ``files`` to
+    an independently trusted manifest before accepting a protected evaluation.
+    Absolute origins are diagnostics, not portable content identities.
+    """
+    if not getattr(package_module, "__path__", None) or not package_module.__file__:
+        raise PackageIdentityError("A regular imported package is required")
+    package = Path(package_module.__file__).resolve().parent
+    name = package_module.__name__
+    distribution = importlib.metadata.distribution(distribution_name)
+    normalized = _distribution_name(distribution_name)
+    if _distribution_name(distribution.metadata["Name"] or "") != normalized:
+        raise PackageIdentityError("Distribution name differs from the requested owner")
+    owners = {
+        _distribution_name(owner)
+        for owner in importlib.metadata.packages_distributions().get(name.split(".")[0], [])
+    }
+    if owners != {normalized}:
+        raise PackageIdentityError(f"Ambiguous package owners for {name}: {sorted(owners)}")
+    direct_url = distribution.read_text("direct_url.json")
+    try:
+        source = json.loads(direct_url) if direct_url else {}
+        editable = source.get("dir_info", {}).get("editable", False)
+    except (ValueError, TypeError, AttributeError) as error:
+        raise PackageIdentityError("Invalid distribution direct_url metadata") from error
+    files = _package_files(package)
+    if editable:
+        url = urlparse(source.get("url", ""))
+        if url.scheme != "file" or url.netloc not in {"", "localhost"}:
+            raise PackageIdentityError("Editable distribution must declare a local source")
+        source_root = Path(unquote(url.path)).resolve()
+        if not package.is_relative_to(source_root):
+            raise PackageIdentityError("Imported package is outside its distribution source")
+        install_kind = "source"
+        checkout = _checkout_identity(package)
+    else:
+        _verify_wheel_files(distribution, package, files)
+        install_kind = "wheel"
+        checkout = {"revision": None, "dirty": None}
+    return {
+        "schema_version": 1,
+        "component": name,
+        "distribution": normalized,
+        "version": distribution.version,
+        "package_origin": str(package),
+        "package_sha256": _content_digest(files),
+        "files": files,
+        "install_kind": install_kind,
+        "record_verified": install_kind == "wheel",
+        **checkout,
     }
