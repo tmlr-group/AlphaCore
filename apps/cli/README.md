@@ -23,3 +23,15 @@ returns 130; backend cleanup and termination guarantees remain with Apollo.
 
 The first operation does not replace every historical command. Existing CLI
 and GUI entry points are migrated separately with their compatibility tests.
+
+`scripts/check_wheel.py` builds and installs the CLI alone in a fresh environment.
+After installing exact Core, Apollo, and CLI wheels, run
+`python -I apps/cli/scripts/check_apollo.py` to exercise the actual public API and
+workflow outside the repositories, including trajectory persistence, rejection
+of output replay, and forbidden evaluation/optimization imports.
+
+On 2026-11-04 (Asia/Hong_Kong), this installed-wheel check passed on Mac arm64
+Python 3.13.18 with Core `04438e2`, Apollo `045f5dbc`, and CLI `4c9a6a8`.
+The model transport was Apollo's deterministic fake backend. This demonstrates
+the real cross-package execution seam, not live inference quality or final
+namespace migration; that Apollo candidate still contained the legacy Hebe copy.
