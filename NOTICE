@@ -36,3 +36,8 @@ AlphaApollo f86a617a under Apache License 2.0. Historical Pi source provenance,
 wire values and temporary names remain unchanged. The Pi-derived builtin catalog
 and named sandbox profiles remain application-owned; copies in Core tests are
 explicit compatibility data, not runtime defaults.
+
+The content-addressed artifact store and Bash/workspace file mechanisms were
+extracted from AlphaApollo 6236cb81 under Apache License 2.0. Caller-owned roots,
+tool selection, Python compatibility policy and retention decisions remain
+outside Core. Historical artifact flags and worker protocols are preserved.
