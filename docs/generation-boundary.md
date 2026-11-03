@@ -36,3 +36,13 @@ stream failures, cancellation, pool closure and incomplete-policy refusal.
 Evidence: `p6-generation-provider313`. These deterministic tests do not establish
 remote model or GPU equivalence. Apollo local-profile integration and independent
 installed-wheel acceptance are required before consuming this provider cut.
+
+
+The frozen `f2b602c` wheel also passed all 120 tests with OpenAI 2.54.0 in
+an independent Python 3.13 environment (`p6-generation-independent-sdk313`).
+Before installing that optional SDK, 115 tests passed and its five SDK checks
+were explicitly skipped; a separate isolated probe verified wheel RECORDs and
+actual generation origin with Apollo, Diana, Hebe, Torch, Ray, verl and OpenAI
+all absent (`p6-generation-independent-origin313-verified`). The first origin
+probe used the lighter component identity API instead of RECORD measurement;
+its failure is retained, and the corrected probe uses `measure_package`.
