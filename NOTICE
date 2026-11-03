@@ -11,3 +11,8 @@ The marker-scanning primitives in alphacore/text.py and normalize_latex were
 extracted from AlphaApollo common/grader/text.py and common/grader/math/latex.py
 at a7697092b32cbdef519597c76f1edda128c7b99e under Apache License 2.0.
 Answer selection, mathematical equivalence and grading remain application policy.
+
+FrozenMapping and freeze_mapping in alphacore/immutable.py were extracted from
+AlphaHebe alphahebe/_internal/immutable.py at
+e5bfc10ad66b72535bfcb5d56618d2c4e3526f9f. These mechanisms preserve the existing
+container and deepcopy semantics used by optimization and measurement records.
