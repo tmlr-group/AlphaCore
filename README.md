@@ -47,3 +47,8 @@ wheel hashes, environment and check outcomes in the compatibility record. A
 successful foundation test is not evidence that an untested consumer migrated.
 
 The coordinating scope is [Apollo issue #626](https://github.com/tmlr-group/AlphaApollo/issues/626).
+
+The [shared development skills](SKILLS.md) preserve the seven workflow entry
+names; each target repository retains its own policy and validation commands.
+The [compatibility register](docs/development/compatibility.md) is the canonical
+record of tested combinations and explicitly limited acceptance scopes.
