@@ -46,3 +46,16 @@ actual generation origin with Apollo, Diana, Hebe, Torch, Ray, verl and OpenAI
 all absent (`p6-generation-independent-origin313-verified`). The first origin
 probe used the lighter component identity API instead of RECORD measurement;
 its failure is retained, and the corrected probe uses `measure_package`.
+
+The final Python 3.10 matrix exposed an OpenAI 3.44.0 response-construction
+incompatibility: `dict[str, Any]` is reported as a class by Python 3.10's
+inspection helper, but the SDK's protocol subclass check rejects that generic
+alias. The tokenizer request now selects the SDK-supported plain `dict` response
+type. JSON values remain uncoerced, and Core retains its existing exact integer
+validation, context ceiling, reasoning-history rendering, and no-truncation
+behavior. The focused provider checks passed 40 cases on each of Python 3.10
+and 3.13, including actual SDK HTTP serialization and six malformed/exhausted
+tokenizer replies that must never dispatch a completion. No SDK pin was changed.
+Evidence: `core-sdk/py310-real-openai-generation` and
+`core-sdk/py313-real-openai-generation`; frozen installed-wheel checks are recorded
+separately with the exact artifact identity.

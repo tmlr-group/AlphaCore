@@ -517,7 +517,9 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             if remaining is not None:
                 client = self._client.with_options(max_retries=0)
                 options["timeout"] = min(self._stream_timeout, remaining)
-        counted = client.post(self._tokenize_url, cast_to=dict[str, Any], body=payload, **options)
+        # A plain dict preserves JSON values; parameterized dict aliases trigger
+        # the SDK's protocol subclass check incorrectly on Python 3.10.
+        counted = client.post(self._tokenize_url, cast_to=dict, body=payload, **options)
         if self._execution_control is not None:
             self._execution_control.check()
         count = counted.get("count")

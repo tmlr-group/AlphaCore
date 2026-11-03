@@ -432,16 +432,24 @@ def test_context_budget_rejects_bypass_options(extra):
 
 
 @pytest.mark.parametrize(
-    "reasoning_fields",
+    "reasoning_fields,tokenize_override,error",
     [
-        {},
-        {"reasoning_content": "preserved history"},
-        {"reasoning": None, "reasoning_content": "preserved history"},
-        {"reasoning": "canonical history", "reasoning_content": "legacy history"},
-        {"reasoning": "", "reasoning_content": "legacy history"},
+        ({}, {}, None),
+        ({"reasoning_content": "preserved history"}, {}, None),
+        ({"reasoning": None, "reasoning_content": "preserved history"}, {}, None),
+        ({"reasoning": "canonical history", "reasoning_content": "legacy history"}, {}, None),
+        ({"reasoning": "", "reasoning_content": "legacy history"}, {}, None),
+        ({}, {"count": True}, "positive prompt token count"),
+        ({}, {"count": "123"}, "positive prompt token count"),
+        ({}, {"count": None}, "positive prompt token count"),
+        ({}, {"count": 0}, "positive prompt token count"),
+        ({}, {"count": 262144}, "prompt exhausts context_limit"),
+        ({}, {"max_model_len": "262144"}, "server context is smaller"),
     ],
 )
-def test_context_budget_uses_real_sdk_tokenize_and_completion_routes(reasoning_fields):
+def test_context_budget_uses_real_sdk_tokenize_and_completion_routes(
+    reasoning_fields, tokenize_override, error
+):
     """Constructed HTTP fixture; exercises serialization, not a real model."""
     import json
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -466,6 +474,7 @@ def test_context_budget_uses_real_sdk_tokenize_and_completion_routes(reasoning_f
             count = 123 + len(reasoning or "")
             if self.path == "/tokenize":
                 response = {"count": count, "max_model_len": 262144, "tokens": []}
+                response.update(tokenize_override)
             else:
                 response = {
                     "id": "fixture",
@@ -512,6 +521,12 @@ def test_context_budget_uses_real_sdk_tokenize_and_completion_routes(reasoning_f
             messages=messages,
             sampling=SamplingOptions(temperature=0, max_tokens=262144),
         )
+        if error is not None:
+            with pytest.raises(GenerationError, match=error):
+                backend.generate_batch([request])
+            assert [path for path, body in received] == ["/tokenize"]
+            assert request.messages == messages
+            return
         result = backend.generate_batch([request])[0]
         assert [path for path, body in received] == ["/tokenize", "/v1/chat/completions"]
         assert received[1][1]["messages"] == messages
