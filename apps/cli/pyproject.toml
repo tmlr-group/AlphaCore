@@ -12,10 +12,12 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
+training = ["hydra-core>=1.3,<2"]
 dev = ["pytest>=7,<10", "build>=1.2,<2"]
 
 [project.scripts]
 alpha = "alphacore_cli.cli:main"
+alpha-hf-grpo = "alphacore_cli.hf_training:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

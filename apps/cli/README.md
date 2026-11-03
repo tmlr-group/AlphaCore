@@ -35,3 +35,15 @@ Python 3.13.18 with Core `04438e2`, Apollo `045f5dbc`, and CLI `4c9a6a8`.
 The model transport was Apollo's deterministic fake backend. This demonstrates
 the real cross-package execution seam, not live inference quality or final
 namespace migration; that Apollo candidate still contained the legacy Hebe copy.
+
+The optional `alpha-hf-grpo` launcher preserves the legacy Hydra argument and
+override syntax. Install the `training` extra and the matching Hebe/native verl
+environment before using it. The launcher composes Hebe's `hf_grpo` package
+configuration and sends that exact object to Hebe HF training API version 1.
+Training objectives, defaults, environment inputs and device allocation remain
+Hebe-owned. `--cfg job` inspects the composed configuration without starting
+training. The ordinary `alpha --help` remains independent of training packages.
+
+```sh
+alpha-hf-grpo --cfg job trainer.total_training_steps=2
+```
