@@ -19,6 +19,8 @@ dev = ["pytest>=7,<10", "build>=1.2,<2"]
 
 [project.scripts]
 alpha = "alphacore_cli.cli:main"
+alpha-math-prepare = "alphacore_cli.math_preparation:main"
+alpha-workbench-migrate = "alphacore_cli.workbench_migration:main"
 alpha-hf-grpo = "alphacore_cli.hf_training:main"
 alpha-native-grpo = "alphacore_cli.native_training:main"
 alpha-off-policy = "alphacore_cli.off_policy:main"
