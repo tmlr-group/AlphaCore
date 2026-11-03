@@ -517,11 +517,14 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             if remaining is not None:
                 client = self._client.with_options(max_retries=0)
                 options["timeout"] = min(self._stream_timeout, remaining)
-        # A plain dict preserves JSON values; parameterized dict aliases trigger
-        # the SDK's protocol subclass check incorrectly on Python 3.10.
-        counted = client.post(self._tokenize_url, cast_to=dict, body=payload, **options)
+        # SDK 2.x cannot construct a bare dict, while some SDK 3.x/Python
+        # combinations reject parameterized aliases. Preserve the raw JSON with
+        # the supported object target and validate its shape and values here.
+        counted = client.post(self._tokenize_url, cast_to=object, body=payload, **options)
         if self._execution_control is not None:
             self._execution_control.check()
+        if not isinstance(counted, dict):
+            raise GenerationError("tokenize must return a JSON object")
         count = counted.get("count")
         server_limit = counted.get("max_model_len")
         if type(count) is not int or count < 1:

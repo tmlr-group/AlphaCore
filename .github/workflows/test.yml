@@ -20,6 +20,21 @@ jobs:
       - run: ruff check src tests scripts
       - run: ruff format --check src tests scripts
       - run: python scripts/check_wheel.py
+  # The custom tokenizer endpoint uses the real SDK response parser. Exercise
+  # both supported SDK generations: their dictionary casting differs.
+  openai-sdk:
+    strategy:
+      matrix:
+        python: ['3.10', '3.13']
+        openai: ['2.54.0', '3.44.0']
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e '.[dev]' 'openai==${{ matrix.openai }}'
+      - run: python -m pytest -q tests/generation
   # Interaction packages test without business providers. Exact-wheel provider
   # integration uses an approved immutable system combination outside these jobs;
   # unpublished backend versions must not be resolved from an assumed index.

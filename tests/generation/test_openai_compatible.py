@@ -445,6 +445,9 @@ def test_context_budget_rejects_bypass_options(extra):
         ({}, {"count": 0}, "positive prompt token count"),
         ({}, {"count": 262144}, "prompt exhausts context_limit"),
         ({}, {"max_model_len": "262144"}, "server context is smaller"),
+        ({}, None, "tokenize must return a JSON object"),
+        ({}, [], "tokenize must return a JSON object"),
+        ({}, "not an object", "tokenize must return a JSON object"),
     ],
 )
 def test_context_budget_uses_real_sdk_tokenize_and_completion_routes(
@@ -473,8 +476,11 @@ def test_context_budget_uses_real_sdk_tokenize_and_completion_routes(
                 reasoning = assistant.get("reasoning_content")
             count = 123 + len(reasoning or "")
             if self.path == "/tokenize":
-                response = {"count": count, "max_model_len": 262144, "tokens": []}
-                response.update(tokenize_override)
+                if isinstance(tokenize_override, dict):
+                    response = {"count": count, "max_model_len": 262144, "tokens": []}
+                    response.update(tokenize_override)
+                else:
+                    response = tokenize_override
             else:
                 response = {
                     "id": "fixture",
