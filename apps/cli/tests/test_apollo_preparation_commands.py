@@ -6,7 +6,19 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("name", ["math_preparation", "workbench_migration"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "math_preparation",
+        "workbench_migration",
+        "workflow",
+        "robotics",
+        "robotics_report",
+        "optimization",
+        "trajectory_viewer",
+        "external_smoke",
+    ],
+)
 def test_preparation_help_does_not_import_business_packages(name):
     code = """
 import importlib.abc
