@@ -14,7 +14,7 @@ from alphacore_cli.evaluation import _provider, commands
 
 MODULES = (
     "commands", "campaign", "single_rollout", "measurement_data",
-    "measurement_evaluation", "measurement_calibration", "bio_perturbhd", "bio_snapshot",
+    "measurement_evaluation", "measurement_calibration", "bio_perturbhd", "bio_snapshot", "data",
 )
 
 

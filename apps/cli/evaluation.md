@@ -30,3 +30,11 @@ codes, campaign defaults, and Bio readiness statuses are retained. Bio's accepte
 representative unit remains provider-owned; it is validated after parsing so help
 does not load scientific dependencies. Campaign help likewise leaves the manifest
 default to the provider rather than copying a benchmark recipe into Core.
+
+The `alpha-data` dispatcher (`alphacore_cli.evaluation.data:main`) also owns the
+thirteen historical prepared-data and robotics catalog parsers. Its top-level
+help needs no backend. A selected builder reads its format choices, suite catalog,
+source revision, and output-root defaults from Diana preparation API version 1;
+that builder's detailed help therefore requires the public data provider. Core
+does not copy benchmark catalogs or source pins. Catalog generation/checking and
+persistence remain public Diana operations.
