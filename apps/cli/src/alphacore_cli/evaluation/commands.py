@@ -12,6 +12,7 @@ from ._provider import ProviderUnavailable, require_diana
 
 logger = logging.getLogger(__name__)
 
+
 def _command_api():
     try:
         return require_diana("alphadiana.command_api", "COMMAND_API_VERSION")
@@ -39,7 +40,10 @@ def _run_event(stage, value):
         click.echo(f"Terminal-Bench-2 tasks loaded: {value}")
     elif stage == "runtime" and value is not None:
         ports = value.ports
-        click.echo(f"Pre-flight: checking ROCK services (admin={ports.admin_port}, proxy={ports.proxy_port}, redis={ports.redis_port})...")
+        click.echo(
+            f"Pre-flight: checking ROCK services (admin={ports.admin_port}, "
+            f"proxy={ports.proxy_port}, redis={ports.redis_port})..."
+        )
         if not value.service_failures and not value.ownership_failures:
             click.echo("Pre-flight passed: admin ✓  proxy ✓  redis ✓")
 
@@ -51,13 +55,16 @@ def _show_runtime_failure(status):
             click.echo(f"  ✗ {svc}: {err}", err=True)
         click.echo("\nRun 'alphadiana env' to see full status and setup instructions.", err=True)
     else:
-        click.echo("Pre-flight FAILED — configured ROCK ports belong to another checkout:", err=True)
+        click.echo(
+            "Pre-flight FAILED — configured ROCK ports belong to another checkout:", err=True
+        )
         for svc, err in status.ownership_failures.items():
             click.echo(f"  ✗ {svc}: {err}", err=True)
         click.echo(
             "\nFix: regenerate isolated ports with "
             "'python scripts/setup/find_rock_ports.py --write-env scripts/.rock_ports.env' "
-            "and restart ROCK services from this checkout.", err=True,
+            "and restart ROCK services from this checkout.",
+            err=True,
         )
 
 
@@ -97,8 +104,7 @@ def run(config_yaml: str, override: tuple[str, ...], redo_all: bool):
         click.echo(f"  Tasks:      {summary.completed}/{summary.total_tasks} completed")
         for name, metric in sorted(summary.evaluation_metrics.items()):
             click.echo(
-                f"  Metric {name}: mean={metric['mean']:.3f} "
-                f"{metric['unit']} (n={metric['count']})"
+                f"  Metric {name}: mean={metric['mean']:.3f} {metric['unit']} (n={metric['count']})"
             )
         if config.strict_report and summary.strict_report_failed:
             click.echo(
@@ -129,15 +135,20 @@ main.add_command(run, name="run")
 
 @main.command()
 @click.argument(
-    "artifacts", nargs=-1, required=True,
+    "artifacts",
+    nargs=-1,
+    required=True,
     type=click.Path(exists=True, dir_okay=False),
 )
 @click.option(
-    "--output-dir", type=click.Path(file_okay=False),
+    "--output-dir",
+    type=click.Path(file_okay=False),
     help="Export tables and figures here; omit to print computed measurements as JSON.",
 )
 @click.option(
-    "--formats", multiple=True, type=click.Choice(["pdf", "svg", "png"]),
+    "--formats",
+    multiple=True,
+    type=click.Choice(["pdf", "svg", "png"]),
     help="Export format; repeat to select several. Default: pdf, svg, png.",
 )
 @click.option("--judge", is_flag=True, help="Enable model-based action and failure annotations.")
@@ -149,8 +160,13 @@ main.add_command(run, name="run")
 )
 @click.option("--cache-dir", type=click.Path(file_okay=False), help="Judge annotation cache.")
 def analyzer(
-    artifacts: tuple[str, ...], output_dir: str | None, formats: tuple[str, ...],
-    judge: bool, model: str | None, base_url: str | None, api_key: str | None,
+    artifacts: tuple[str, ...],
+    output_dir: str | None,
+    formats: tuple[str, ...],
+    judge: bool,
+    model: str | None,
+    base_url: str | None,
+    api_key: str | None,
     cache_dir: str | None,
 ):
     """Analyze saved artifacts with the same analyzer as the Python API."""
@@ -160,12 +176,17 @@ def analyzer(
         raise click.UsageError("--formats requires --output-dir")
     try:
         analysis = provider.analyzer(
-            artifacts, judge=judge, model=model, base_url=base_url,
-            api_key=api_key, cache_dir=cache_dir,
+            artifacts,
+            judge=judge,
+            model=model,
+            base_url=base_url,
+            api_key=api_key,
+            cache_dir=cache_dir,
         )
         result = (
             analysis.export(output_dir, formats=formats or ("pdf", "svg", "png"))
-            if output_dir is not None else analysis.compute()
+            if output_dir is not None
+            else analysis.compute()
         )
     except Exception as exc:
         raise click.ClickException(str(exc)) from exc
@@ -175,7 +196,8 @@ def analyzer(
 @main.command()
 @click.argument("config_yaml", type=click.Path(exists=True))
 @click.option(
-    "--override", "-o",
+    "--override",
+    "-o",
     multiple=True,
     help="Override config values, e.g. -o agent.config.temperature=0.5",
 )
@@ -231,16 +253,19 @@ def report(results_dir: str):
 def batch(config_yamls: tuple[str, ...], parallel: bool, override: tuple[str, ...]):
     """Run multiple experiment configs sequentially or in parallel."""
     provider = _command_api()
+
     def show_validation(validation):
         if not validation.errors:
             _emit_warnings(validation.warnings)
 
     try:
-        summaries = provider.run_batch(config_yamls, overrides=override,
-            parallel=parallel, observer=show_validation)
+        summaries = provider.run_batch(
+            config_yamls, overrides=override, parallel=parallel, observer=show_validation
+        )
     except provider.ConfigValidationError as exc:
         raise click.ClickException(
-            "Config validation failed:\n" + "\n".join(f"  - {error}" for error in exc.validation.errors)
+            "Config validation failed:\n"
+            + "\n".join(f"  - {error}" for error in exc.validation.errors)
         ) from exc
 
     for summary in summaries:
@@ -308,15 +333,23 @@ def env():
         click.echo()
         if ownership_failures:
             click.echo("Isolation fix:")
-            click.echo("  python scripts/setup/find_rock_ports.py --write-env scripts/.rock_ports.env")
+            click.echo(
+                "  python scripts/setup/find_rock_ports.py --write-env scripts/.rock_ports.env"
+            )
             click.echo("  source scripts/activate.sh")
-            click.echo("  bash scripts/setup/start_openclaw.sh   # or bash scripts/setup/start_zeroclaw.sh")
+            click.echo(
+                "  bash scripts/setup/start_openclaw.sh   # or bash scripts/setup/start_zeroclaw.sh"
+            )
             click.echo()
         click.echo("To start services, run:")
-        click.echo("  bash scripts/setup/start_openclaw.sh   # or bash scripts/setup/start_zeroclaw.sh")
+        click.echo(
+            "  bash scripts/setup/start_openclaw.sh   # or bash scripts/setup/start_zeroclaw.sh"
+        )
         click.echo("  # both paths run scripts/setup/security_guard.py --check first")
         click.echo()
-        click.echo("Or start manually (remember to run scripts/setup/security_guard.py --check first):")
+        click.echo(
+            "Or start manually (remember to run scripts/setup/security_guard.py --check first):"
+        )
         click.echo("  # Redis")
         click.echo(
             f"  docker run -d --name {redis_container} -p 127.0.0.1:{ports.redis_port}:6379 "

@@ -73,9 +73,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     freeze.add_argument("--output-root", type=Path, required=True)
     freeze.add_argument("--next-owner", default="@ZYM66")
     args = parser.parse_args(argv)
-    provider = parsed_provider(parser, "alphadiana.data_preprocess.bio.command_api", "BIO_COMMAND_API_VERSION")
-    if args.command == "build" and args.build_command == "unit" and args.unit != provider.REPRESENTATIVE_UNIT:
-        parser.error(f"argument --unit: invalid choice: {args.unit!r} (choose from {provider.REPRESENTATIVE_UNIT!r})")
+    provider = parsed_provider(
+        parser, "alphadiana.data_preprocess.bio.command_api", "BIO_COMMAND_API_VERSION"
+    )
+    if (
+        args.command == "build"
+        and args.build_command == "unit"
+        and args.unit != provider.REPRESENTATIVE_UNIT
+    ):
+        parser.error(
+            f"argument --unit: invalid choice: {args.unit!r} "
+            f"(choose from {provider.REPRESENTATIVE_UNIT!r})"
+        )
 
     if args.command == "acquire":
         path = provider.acquire_source(args.source, args.cache_root)

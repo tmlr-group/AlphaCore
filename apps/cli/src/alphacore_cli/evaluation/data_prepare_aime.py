@@ -1,11 +1,13 @@
-'Prepare an AIME dataset from Hugging Face Hub or local tabular files.'
+"Prepare an AIME dataset from Hugging Face Hub or local tabular files."
+
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 from .data import preparation_provider
+
 
 def _parser(api, provider) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -36,8 +38,9 @@ def _parser(api, provider) -> argparse.ArgumentParser:
     parser.add_argument("--dataset-license", default="CC-BY-NC-SA-4.0")
     return parser
 
+
 def main(argv: Sequence[str] | None = None) -> int:
-    api, provider = preparation_provider('prepare_aime')
+    api, provider = preparation_provider("prepare_aime")
     args = _parser(api, provider).parse_args(argv)
     prepared = provider.prepare(
         data_source=args.data_source,

@@ -1,14 +1,20 @@
-"Prepare harness-backed LIBERO-Pro rows from pinned published assets.\n\nTask order comes from AlphaApollo's verified packaged catalog. Task inputs come\nfrom one immutable Hugging Face revision. Preparation never imports a simulator\ncheckout or generates assets while preparing or scoring."
+"""Prepare harness-backed LIBERO-Pro rows from pinned published assets.
+
+Task order comes from AlphaApollo's verified packaged catalog. Task inputs come
+from one immutable Hugging Face revision. Preparation never imports a simulator
+checkout or generates assets while preparing or scoring."""
+
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 from .data import preparation_provider
 
+
 def main(argv: Sequence[str] | None = None) -> int:
-    api, provider = preparation_provider('robotics.prepare_liberopro')
+    api, provider = preparation_provider("robotics.prepare_liberopro")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--asset-root", type=Path, required=True)
     mode = parser.add_mutually_exclusive_group(required=True)

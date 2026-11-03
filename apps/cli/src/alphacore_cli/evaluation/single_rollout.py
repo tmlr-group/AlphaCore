@@ -1,13 +1,14 @@
 """Compatibility command for the public single-rollout provider."""
+
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-from pathlib import Path
-from typing import Sequence
-
+from collections.abc import Sequence
 from importlib import import_module
+from pathlib import Path
+
 from ._provider import require_diana
 
 
@@ -19,9 +20,7 @@ def run_single(*args, **kwargs):
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run one AlphaDiana task.")
     parser.add_argument("config_yaml", help="AlphaDiana experiment YAML config")
-    parser.add_argument(
-        "--task-id", help="Task ID when the config loads multiple tasks"
-    )
+    parser.add_argument("--task-id", help="Task ID when the config loads multiple tasks")
     parser.add_argument(
         "--override",
         "-o",

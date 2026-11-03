@@ -47,3 +47,18 @@ training. The ordinary `alpha --help` remains independent of training packages.
 ```sh
 alpha-hf-grpo --cfg job trainer.total_training_steps=2
 ```
+
+## Evaluation and improvement commands
+
+The optional evaluation presentation extra provides `alpha-eval`, `alpha-data`,
+`alpha-analysis-action-space`, `alpha-analysis-behavior`, `alpha-analysis-gpqa`,
+`alpha-evox-catalog`, `alpha-math-pack`, and `alpha-math-evaluate`. Install the
+compatible Diana provider and its workload extras to execute them. The model,
+benchmark, dataset, and scoring decisions remain Diana operations.
+
+`alpha-optimize`, `alpha-replay`, `alpha-model-evaluate`,
+`alpha-improvement-pipeline`, `alpha-runs`, and `alpha-dpo-reference` use the
+compatible optional Hebe provider. See [improvement commands](IMPROVEMENT_COMMANDS.md)
+for the public operations and history behavior. Help and parser validation do
+not require a training installation. The real history integration test requires
+Hebe; it is reported separately when testing a provider-free CLI installation.

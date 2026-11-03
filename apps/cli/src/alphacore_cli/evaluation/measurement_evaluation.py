@@ -9,7 +9,6 @@ from pathlib import Path
 from ._provider import parsed_provider
 
 
-
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True, type=Path)
@@ -19,13 +18,20 @@ def main(argv=None) -> int:
     parser.add_argument("--input-cost-per-million", type=float)
     parser.add_argument("--output-cost-per-million", type=float)
     args = parser.parse_args(argv)
-    provider = parsed_provider(parser, "alphadiana.measurement.commands", "MEASUREMENT_COMMAND_API_VERSION")
+    provider = parsed_provider(
+        parser, "alphadiana.measurement.commands", "MEASUREMENT_COMMAND_API_VERSION"
+    )
     prices = (args.input_cost_per_million, args.output_cost_per_million)
     if (prices[0] is None) != (prices[1] is None):
         parser.error("input and output prices must be supplied together")
     pricing = None if prices[0] is None else {"input": prices[0], "output": prices[1]}
-    report = provider.evaluate_from_files(dataset=args.dataset, results=args.results,
-        output=args.output, repeats=args.repeats, pricing_per_million=pricing)
+    report = provider.evaluate_from_files(
+        dataset=args.dataset,
+        results=args.results,
+        output=args.output,
+        repeats=args.repeats,
+        pricing_per_million=pricing,
+    )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if all(arm["valid"] for arm in report["arms"].values()) else 2
 

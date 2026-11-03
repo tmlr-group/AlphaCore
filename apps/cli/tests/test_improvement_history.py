@@ -2,6 +2,12 @@
 
 import json
 
+import pytest
+
+pytest.importorskip(
+    "alphahebe", reason="Actual history integration requires optional Hebe provider"
+)
+
 from alphacore_cli.improvement.runs import main as _cli
 from alphahebe.artifacts import ArtifactPayload
 from alphahebe.runs import RunRepository

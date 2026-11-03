@@ -1,4 +1,5 @@
 """Load optional, versioned evaluation providers only after parsing arguments."""
+
 from importlib import import_module
 
 
@@ -10,7 +11,11 @@ def require_diana(module: str, version_attribute: str):
     try:
         provider = import_module(module)
     except ModuleNotFoundError as error:
-        if error.name == "alphadiana" or module.startswith(str(error.name) + ".") or error.name == module:
+        if (
+            error.name == "alphadiana"
+            or module.startswith(str(error.name) + ".")
+            or error.name == module
+        ):
             raise ProviderUnavailable(
                 "Evaluation requires a compatible AlphaDiana installation. "
                 "Install the Diana wheel from your validated system combination."

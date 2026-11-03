@@ -1,8 +1,10 @@
 """Prepare a content-bound EvoX native catalog with the Diana provider."""
+
 import argparse
 from pathlib import Path
 
 from ._provider import parsed_provider
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -23,7 +25,9 @@ def main(argv=None):
         help="New catalog JSON outside that checkout",
     )
     args = parser.parse_args(argv)
-    provider = parsed_provider(parser, "alphadiana.benchmarks.command_api", "BENCHMARK_COMMAND_API_VERSION")
+    provider = parsed_provider(
+        parser, "alphadiana.benchmarks.command_api", "BENCHMARK_COMMAND_API_VERSION"
+    )
     if args.task not in provider.supported_evox_catalog_tasks():
         parser.error(f"unsupported task: {args.task!r}")
     try:

@@ -1,4 +1,5 @@
 """Explain migration of the former Math workflow recipe command."""
+
 import sys
 
 from .data import preparation_provider

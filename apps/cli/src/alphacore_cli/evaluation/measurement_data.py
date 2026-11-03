@@ -9,7 +9,6 @@ from pathlib import Path
 from ._provider import parsed_provider
 
 
-
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tasks", required=True, type=Path)
@@ -26,7 +25,9 @@ def main(argv=None) -> int:
     parser.add_argument("--dataset-path", default="skylenage/HLE-Verified")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
-    provider = parsed_provider(parser, "alphadiana.measurement.commands", "MEASUREMENT_COMMAND_API_VERSION")
+    provider = parsed_provider(
+        parser, "alphadiana.measurement.commands", "MEASUREMENT_COMMAND_API_VERSION"
+    )
 
     sources = []
     for value in args.solver_record:
@@ -35,9 +36,13 @@ def main(argv=None) -> int:
             parser.error("--solver-record must use SOURCE=PATH")
         sources.append((source.strip(), Path(raw_path)))
     dataset = provider.build_dataset_from_files(
-        tasks=args.tasks, solver_records=sources, calibration_ids=args.calibration_ids,
-        holdout_ids=args.holdout_ids, dataset_revision=args.dataset_revision,
-        dataset_path=args.dataset_path, output=args.output,
+        tasks=args.tasks,
+        solver_records=sources,
+        calibration_ids=args.calibration_ids,
+        holdout_ids=args.holdout_ids,
+        dataset_revision=args.dataset_revision,
+        dataset_path=args.dataset_path,
+        output=args.output,
     )
     print(
         json.dumps(

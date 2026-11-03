@@ -34,6 +34,19 @@ alpha-measure-calibrate = "alphacore_cli.evaluation.measurement_calibration:main
 alpha-bio-perturbhd = "alphacore_cli.evaluation.bio_perturbhd:main"
 alpha-bio-snapshot = "alphacore_cli.evaluation.bio_snapshot:main"
 alpha-data = "alphacore_cli.evaluation.data:main"
+alpha-analysis-action-space = "alphacore_cli.evaluation.analysis_action_space:main"
+alpha-analysis-behavior = "alphacore_cli.evaluation.analysis_behavior_insights:main"
+alpha-analysis-gpqa = "alphacore_cli.evaluation.analysis_gpqa_trajectories:main"
+alpha-evox-catalog = "alphacore_cli.evaluation.evox_catalog:main"
+alpha-math-pack = "alphacore_cli.evaluation.math_pack:main"
+alpha-math-evaluate = "alphacore_cli.evaluation.math_evaluate:main"
+
+alpha-optimize = "alphacore_cli.improvement.optimize:main"
+alpha-replay = "alphacore_cli.improvement.replay:main"
+alpha-model-evaluate = "alphacore_cli.improvement.model_evaluation:main"
+alpha-improvement-pipeline = "alphacore_cli.improvement.pipeline:main"
+alpha-runs = "alphacore_cli.improvement.runs:main"
+alpha-dpo-reference = "alphacore_cli.improvement.dpo_reference:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

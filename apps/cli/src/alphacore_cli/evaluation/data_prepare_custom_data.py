@@ -1,11 +1,13 @@
-'Prepare user-supplied Parquet, JSONL, or JSON data with explicit column mapping.'
+"Prepare user-supplied Parquet, JSONL, or JSON data with explicit column mapping."
+
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 from .data import preparation_provider
+
 
 def _parser(api, provider) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -92,8 +94,9 @@ def _parser(api, provider) -> argparse.ArgumentParser:
     )
     return parser
 
+
 def main(argv: Sequence[str] | None = None) -> int:
-    api, provider = preparation_provider('prepare_custom_data')
+    api, provider = preparation_provider("prepare_custom_data")
     args = _parser(api, provider).parse_args(argv)
     prepared = provider.prepare(
         data_source=args.data_source,
