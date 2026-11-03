@@ -33,3 +33,7 @@ request policies and workflow composition remain with Apollo.
 Scoped memory contracts, semantic and lexical retrieval, registry, and Mem0
 transport were migrated from AlphaApollo under Apache License, Version 2.0.
 Application content, permissions, and retention policy remain caller-owned.
+
+Bounded file access and atomic JSON persistence originated in AlphaApollo's
+workbench storage module, under Apache License, Version 2.0. Caller-owned
+permissions and record policies remain outside these shared mechanisms.

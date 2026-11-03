@@ -13,6 +13,8 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
+from alphacore.storage import read_bytes
+
 from .interface import MemoryEntry, MemoryKind
 
 try:  # Python 3.11+ moved the old sre modules under ``re``.
@@ -152,10 +154,8 @@ class FileSource:
             if path.is_symlink() or not path.is_file():
                 continue
             try:
-                if path.stat().st_size > self._max_bytes:
-                    continue
-                data = path.read_bytes()
-            except OSError:
+                data = read_bytes(self._root, relative.as_posix(), limit=self._max_bytes)
+            except (OSError, ValueError):
                 continue
             if b"\x00" in data:
                 continue
