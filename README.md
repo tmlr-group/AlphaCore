@@ -12,6 +12,18 @@ the streaming checksum used by Apollo model verification and Diana artifacts.
 resource hashes, import origin, version and available checkout revision. It is
 provenance evidence, not release authorization or a substitute for file isolation.
 
+`alphacore.identity.measure_package(module, distribution_name)` also checks that
+the imported package belongs to the named distribution. For installed wheels it
+validates the complete package inventory against RECORD, including missing,
+changed and additional resources. Applications must still compare the measured
+file hashes with an independently trusted manifest; self-consistent metadata
+does not establish a trusted source revision. Editable origins and dirty Git
+state are explicitly reported.
+
+`alphacore.text` provides the existing shared marker scanners and lightweight
+LaTeX wrapper removal. It does not select a benchmark extraction protocol, judge
+correctness, remove units, or define voting policy.
+
 ```sh
 python -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'

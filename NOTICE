@@ -6,3 +6,8 @@ common/generation/local.py at a7697092b32cbdef519597c76f1edda128c7b99e
 64e1ff754ed98e3319ec4bf6c29b2d96bcf7753c contains the equivalent consumer
 implementation. Their domain policies and historical records remain with their
 respective owners.
+
+The marker-scanning primitives in alphacore/text.py and normalize_latex were
+extracted from AlphaApollo common/grader/text.py and common/grader/math/latex.py
+at a7697092b32cbdef519597c76f1edda128c7b99e under Apache License 2.0.
+Answer selection, mathematical equivalence and grading remain application policy.
