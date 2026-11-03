@@ -17,3 +17,17 @@ jobs:
       - run: ruff check src tests scripts
       - run: ruff format --check src tests scripts
       - run: python scripts/check_wheel.py
+  cli:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ['3.10', '3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e 'apps/cli[dev]'
+      - run: python -m pytest -q apps/cli/tests
+      - run: python apps/cli/scripts/check_wheel.py

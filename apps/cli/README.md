@@ -1,0 +1,25 @@
+# Alpha command-line application
+
+This optional application is packaged separately from the Core foundation and
+from all three backend systems. Help and argument validation work without any
+backend installed. The initial `run` operation uses Apollo's public execution
+API; evaluation criteria, optimization and training remain backend policy.
+
+Install `alphacore-cli` and an Apollo build from the validated four-repository
+wheel combination. Do not substitute unrelated packages from a public index.
+
+```sh
+alpha --help
+alpha run --config run.yaml --task-id example-1 \
+  --problem 'Compute the requested result.' --output-dir runs/example-1
+```
+
+The output directory must be new or empty. Apollo validates the configuration,
+runs the existing workflow engine and persists its authoritative trajectory.
+The CLI prints a JSON summary with status, answer, known or unknown usage and
+the trajectory path. It never resumes an old run implicitly or scores an answer.
+An execution failure has a nonzero exit code. Ctrl-C requests cancellation and
+returns 130; backend cleanup and termination guarantees remain with Apollo.
+
+The first operation does not replace every historical command. Existing CLI
+and GUI entry points are migrated separately with their compatibility tests.
