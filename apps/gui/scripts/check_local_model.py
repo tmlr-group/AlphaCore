@@ -9,7 +9,9 @@ import hashlib
 import importlib
 import importlib.metadata
 import json
+import os
 import selectors
+import signal
 import socket
 import subprocess
 import sys
@@ -19,21 +21,30 @@ from urllib.request import ProxyHandler, build_opener
 
 
 def digest(path):
+    value = hashlib.sha256()
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(chunk)
+    return value.hexdigest()
 
 
 def save(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def stop(process):
+def stop(process, *, group=False):
     if process is not None and process.poll() is None:
-        process.terminate()
+        if group:
+            os.killpg(process.pid, signal.SIGTERM)
+        else:
+            process.terminate()
         try:
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:
-            process.kill()
+            if group:
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
             process.wait(timeout=5)
 
 
@@ -51,7 +62,7 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     report = {"status": "started", "origins": {}, "processes": {}}
-    server = gui = None
+    server = gui = browser = None
     try:
         for module_name, distribution in (
             ("alphacore", "alphacore"),
@@ -151,19 +162,23 @@ def main():
             readiness = json.loads(gui.stdout.readline())
         save(output / "gui-readiness.json", readiness)
         with (output / "browser.log").open("w") as log:
-            browser = subprocess.run([
+            browser = subprocess.Popen([
                 str(args.node), str(args.driver), readiness["url"], str(output / "browser"), "wheel"
-            ], cwd=output, stdout=log, stderr=subprocess.STDOUT, timeout=200)
+            ], cwd=output, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            browser.wait(timeout=200)
         assert browser.returncode == 0, "Browser failed; inspect browser.log"
-        browser_report = json.loads((output / "browser" / "report.json").read_text())
+        browser_report = json.loads((output / "browser" / "browser-report.json").read_text())
         assert browser_report["passed"] and len(browser_report["tasks"]) == 1
         task = browser_report["tasks"][0]
         assert task["status"] == "completed"
         assert "\n".join(row["text"] for row in task["evidence"]["outputs"]).strip() == "13"
         report["status"] = "passed"
     finally:
+        stop(browser, group=True)
         stop(gui)
         stop(server)
+        if report["status"] != "passed":
+            report["status"] = "failed"
         for name, process in (("gui", gui), ("server", server)):
             if process is not None:
                 report["processes"][name]["returncode"] = process.returncode
