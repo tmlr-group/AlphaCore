@@ -122,3 +122,38 @@ def test_inference_timeout_closes_and_never_retries(port):
     assert len(Connection.instances[0].calls) == 1
     assert Connection.instances[0].closed == 1
     time.sleep(0.05)
+
+
+@pytest.mark.parametrize("value", [None, [], "identity"])
+def test_expected_validator_invalid_return_rejects_before_acquisition(port, value):
+    with pytest.raises(TypeError, match="validate_expected must return a mapping"):
+        BoundedOpenPIClient(**{**options(port), "validate_expected": lambda _: value})
+    assert Connection.instances == []
+
+
+@pytest.mark.parametrize("value", [None, [], "identity"])
+def test_metadata_validator_invalid_return_releases_acquisition(port, value):
+    with pytest.raises(TypeError, match="validate_metadata must return a mapping"):
+        BoundedOpenPIClient(
+            **{**options(port), "validate_metadata": lambda frame, expected: value}
+        )
+    assert len(Connection.instances) == 1
+    assert Connection.instances[0].closed == 1
+
+
+def test_validator_results_are_snapshots(port):
+    expected = {"source": "explicit-fixture"}
+    metadata = {"source": "explicit-fixture", "extra": "preserved"}
+    client = BoundedOpenPIClient(
+        **{
+            **options(port),
+            "validate_expected": lambda _: expected,
+            "validate_metadata": lambda frame, identity: metadata,
+        }
+    )
+    try:
+        expected["source"] = metadata["source"] = "changed-after-validation"
+        assert client.provenance["expected"]["source"] == "explicit-fixture"
+        assert client.provenance["server_reported"]["source"] == "explicit-fixture"
+    finally:
+        client.close()

@@ -112,10 +112,12 @@ class BoundedOpenPIClient:
         if startup_probe is not None and not callable(startup_probe):
             raise TypeError("startup_probe must be callable or None")
         expected_identity = validate_expected(expected)
+        if not isinstance(expected_identity, Mapping):
+            raise TypeError("validate_expected must return a mapping")
         self._infer_timeout_s = infer_timeout_s
         self._closed = False
         self._client = None
-        self._expected = expected_identity
+        self._expected = dict(expected_identity)
 
         # startup_timeout_s is the whole startup bound: it covers every TCP
         # attempt and the metadata handshake together, so each attempt gets
@@ -180,9 +182,10 @@ class BoundedOpenPIClient:
             raise
 
         try:
-            self._server_metadata = validate_metadata(
-                self._client.get_server_metadata(), self._expected
-            )
+            metadata = validate_metadata(self._client.get_server_metadata(), self._expected)
+            if not isinstance(metadata, Mapping):
+                raise TypeError("validate_metadata must return a mapping")
+            self._server_metadata = dict(metadata)
             if startup_probe is not None:
                 startup_probe()
         except BaseException:
