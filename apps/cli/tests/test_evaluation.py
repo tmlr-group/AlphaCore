@@ -15,6 +15,7 @@ from alphacore_cli.evaluation import _provider, commands
 MODULES = (
     "commands", "campaign", "single_rollout", "measurement_data",
     "measurement_evaluation", "measurement_calibration", "bio_perturbhd", "bio_snapshot", "data",
+    "analysis_action_space", "analysis_behavior_insights", "analysis_gpqa_trajectories", "math_pack", "math_evaluate", "evox_catalog",
 )
 
 

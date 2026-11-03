@@ -6,7 +6,8 @@ import importlib
 
 from ._provider import parsed_provider
 
-_COMMANDS = {'prepare-aime': 'data_prepare_aime',
+_COMMANDS = {"math": "data_math_legacy",
+'prepare-aime': 'data_prepare_aime',
  'prepare-custom-data': 'data_prepare_custom_data',
  'prepare-deep-research': 'data_prepare_deep_research',
  'prepare-deep-research-datasets': 'data_prepare_deep_research_datasets',
