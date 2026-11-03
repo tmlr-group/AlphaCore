@@ -6,13 +6,15 @@ import argparse
 import subprocess
 import sys
 from collections.abc import Sequence
+from types import ModuleType
 
 from ._serving import provider
 
 MODULE = "alphaapollo.common.execution.robotics.containers"
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, operation: ModuleType | None = None) -> int:
+    """Parse arguments and call the installed or explicitly supplied API facade."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("build", "exec"))
     parser.add_argument(
@@ -32,7 +34,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     separator = values.index("--") if "--" in values else len(values)
     args = parser.parse_args(values[:separator])
     args.remainder = tuple(values[separator + 1 :])
-    operation = provider(parser, MODULE)
+    if operation is None:
+        operation = provider(parser, MODULE)
+    elif getattr(operation, "SERVING_API_VERSION", None) != 1:
+        parser.error(f"{MODULE} requires serving API version 1")
     try:
         request = operation.ContainerInvocation(**vars(args))
         operation.validate_invocation(request)

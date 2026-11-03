@@ -238,6 +238,30 @@ def test_invalid_container_request_uses_provider_validation(monkeypatch, capsys)
     assert "--runtime requires an explicit --gpu" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("version", [None, 1, 2])
+def test_container_explicit_facade_needs_no_provider_import(monkeypatch, version):
+    from alphacore_cli import robotics_containers as command
+
+    monkeypatch.setattr(command, "provider", lambda *args: pytest.fail("imported provider"))
+    operation = ModuleType("explicit_container_facade")
+    operation.SERVING_API_VERSION = version
+    calls = []
+    operation.ContainerInvocation = lambda **kw: SimpleNamespace(**kw)
+    operation.validate_invocation = lambda request: calls.append(("validate", request))
+    operation.execute_invocation = lambda request: calls.append(("execute", request)) or 17
+    argv = ["exec", "--env", "libero", "--root", "/workspace", "--", "python", "-V"]
+    if version != 1:
+        with pytest.raises(SystemExit) as error:
+            command.main(argv, operation=operation)
+        assert error.value.code == 2
+        assert calls == []
+    else:
+        assert command.main(argv, operation=operation) == 17
+        assert [stage for stage, _ in calls] == ["validate", "execute"]
+        assert calls[0][1] is calls[1][1]
+        assert calls[0][1].remainder == ("python", "-V")
+
+
 def test_container_provider_errors_preserve_exit_status(monkeypatch, capsys):
     def fail(request):
         raise OSError("engine failed")
