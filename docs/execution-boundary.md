@@ -49,3 +49,18 @@ are preserved. The Python compatibility adapter's preimports and final-expressio
 printing remain Apollo policy. All 52 Bash, workspace, output accumulator and CAS
 provider cases passed in the independent Core-only Python 3.13 profile
 (`p6-file-cas-provider313`); frozen installed verification follows separately.
+
+The frozen `7d0d53b2` wheel then passed the same 52 cases under `python -I` with
+verified RECORD and installed origins, without any Alpha application or training
+provider installed (`p6-file-cas-independent-provider313`,
+`file-cas-wheel-7d0d53b2.json`).
+
+Public HTTP and PDF worker mechanisms and bounded model-media validation also
+live in Core. The optional `mcp` extra registers explicitly supplied tools and
+uses a mandatory application result-projector callback. It does not choose tool
+catalogs, observation budgets or recovery guidance. The `pdf` extra supplies the
+document parser. Search providers, credentials, catalogs and feedback policy
+remain with the application. Existing public-address pinning, redirect checks,
+worker deadlines, media size limits and queued-request cancellation are retained.
+All 55 transport/media cases passed with actual loopback proxy and in-memory MCP
+sessions plus constructed PDFs (`p6-web-mcp-provider313`).
