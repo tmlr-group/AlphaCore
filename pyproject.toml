@@ -12,7 +12,8 @@ license = {file = "LICENSE"}
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7,<10", "ruff==0.15.6", "build>=1.2,<2"]
+process = ["psutil>=5.9,<8"]
+dev = ["psutil>=5.9,<8", "pytest>=7,<10", "ruff==0.15.6", "build>=1.2,<2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
