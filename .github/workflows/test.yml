@@ -1,6 +1,9 @@
 name: Foundation
 on: [push, pull_request]
 jobs:
+  # The foundation dev profile includes in-memory MCP transport and RGB image
+  # validation dependencies. Model SDK, PDF, Torch, FFmpeg and live-runtime opt-ins
+  # retain separate prerequisites; a skipped optional check is not acceptance.
   test:
     strategy:
       matrix:
@@ -17,6 +20,9 @@ jobs:
       - run: ruff check src tests scripts
       - run: ruff format --check src tests scripts
       - run: python scripts/check_wheel.py
+  # Interaction packages test without business providers. Exact-wheel provider
+  # integration uses an approved immutable system combination outside these jobs;
+  # unpublished backend versions must not be resolved from an assumed index.
   cli:
     strategy:
       matrix:
