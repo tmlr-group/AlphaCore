@@ -22,3 +22,10 @@ coordination, and STATE model/receipt contracts were extracted from AlphaApollo
 at a7697092b32cbdef519597c76f1edda128c7b99e under Apache License 2.0. Historical
 wire markers remain unchanged. Dataset mappings, benchmark panels, scoring,
 workflow configuration, and selected model recipes remain application-owned.
+
+The generation request/response/provenance contracts and injected OpenAI,
+verl-server and Codex SDK transports in alphacore/generation were extracted
+from AlphaApollo a3971445 (continuation of the Apache-2.0 baseline
+a7697092b32cbdef519597c76f1edda128c7b99e). Transport provider tests were moved
+with the implementations. Apollo local experiment ceilings, tool allowlists,
+request policies and workflow composition remain with Apollo.
