@@ -62,3 +62,21 @@ exercise analysis and persistence without solver calls. An exiting process-group
 EPERM is ignored only after the child is reaped and a read-only group probe proves
 the group disappeared; permission failures for live/residual groups remain errors.
 Installed-wheel browser acceptance is a separate recorded gate.
+
+That gate subsequently passed with GUI `678b8894`, Diana `31d60d39` and Core
+`7aad345` wheels in an isolated Python 3.13.18 environment. Chrome
+156.0.8078.80 selected the constructed saved run, submitted a real analysis,
+displayed six generated figures, downloaded the ZIP, and reopened the same
+analysis after a real server restart. Canonical reports and source hashes stayed
+identical; only one analysis was persisted. Desktop and a fresh 390-pixel browser
+context were visually checked; the latter recorded content width equal to its
+viewport. Reusing the desktop context for a narrow full-page capture produced a
+compositor artifact, so the driver uses an independent narrow context.
+
+Reproduce with `scripts/check_evaluation.py --node NODE --driver
+frontend/evaluation-live.mjs --output NEW_DIRECTORY`, using the isolated Python
+that contains those wheels. The driver verifies installed origins and package
+RECORDs, retains process logs/screenshots/downloads, and confirms graceful app
+shutdown. Evidence labels: `installed-evaluation-browser` and
+`installed-evaluation-browser-narrow`. This does not establish live ROCK or model
+evaluation behavior.
