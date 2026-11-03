@@ -27,3 +27,10 @@ data-builder additions. They verify version failures, object identity, native
 argument callbacks, export arguments and absent-result exit behavior. They do
 not execute CUDA training. Installed native CPU/configuration validation is
 recorded separately by the Hebe owner and in final combination acceptance.
+
+Historical bundled Hydra recipe names remain aliases: `ppo_trainer_hf` maps to
+`hf_grpo`, `alphaapollo_on_policy` to `native_on_policy`, and
+`sft_trainer_informal_math` / `dpo_trainer_informal_math` to `sft` / `dpo`. Both
+`--config-name NAME` and `--config-name=NAME` (including `-cn` and `.yaml`) work.
+Explicit `--config-path` or `--config-dir` disables this translation so caller
+recipes keep their own names. Ordinary Hydra overrides remain unchanged.

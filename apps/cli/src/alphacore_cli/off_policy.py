@@ -3,6 +3,8 @@
 import importlib
 import sys
 
+from ._hydra_compat import bundled_recipe_aliases
+
 
 def main_entry(config):
     provider = importlib.import_module("alphahebe.integrations.verl.off_policy")
@@ -33,7 +35,10 @@ def main():
     def dispatch(config):
         return main_entry(config)
 
-    return dispatch()
+    with bundled_recipe_aliases(
+        {"sft_trainer_informal_math": "sft", "dpo_trainer_informal_math": "dpo"}
+    ):
+        return dispatch()
 
 
 if __name__ == "__main__":

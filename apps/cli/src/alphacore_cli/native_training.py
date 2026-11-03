@@ -3,6 +3,8 @@
 import importlib
 import sys
 
+from ._hydra_compat import bundled_recipe_aliases
+
 
 def main_entry(config):
     provider = importlib.import_module("alphahebe.integrations.apollo.training")
@@ -33,7 +35,8 @@ def main():
     def dispatch(config):
         return main_entry(config)
 
-    return dispatch()
+    with bundled_recipe_aliases({"alphaapollo_on_policy": "native_on_policy"}):
+        return dispatch()
 
 
 if __name__ == "__main__":
