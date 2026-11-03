@@ -16,3 +16,9 @@ FrozenMapping and freeze_mapping in alphacore/immutable.py were extracted from
 AlphaHebe alphahebe/_internal/immutable.py at
 e5bfc10ad66b72535bfcb5d56618d2c4e3526f9f. These mechanisms preserve the existing
 container and deepcopy semantics used by optimization and measurement records.
+
+Optional artifact records, robot protocols/records/geometry, initial-state load
+coordination, and STATE model/receipt contracts were extracted from AlphaApollo
+at a7697092b32cbdef519597c76f1edda128c7b99e under Apache License 2.0. Historical
+wire markers remain unchanged. Dataset mappings, benchmark panels, scoring,
+workflow configuration, and selected model recipes remain application-owned.
