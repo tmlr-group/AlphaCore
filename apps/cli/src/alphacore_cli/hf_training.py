@@ -3,6 +3,8 @@
 import importlib
 import sys
 
+from ._hydra_compat import bundled_recipe_aliases
+
 
 def main_entry(config):
     """Submit the composed configuration unchanged to the Hebe training owner."""
@@ -22,8 +24,11 @@ def main():
     except ModuleNotFoundError as error:
         if error.name != "hydra":
             raise
-        print("alpha-hf-grpo: Install alphacore-cli[training] and a validated Hebe training environment.",
-              file=sys.stderr)
+        print(
+            "alpha-hf-grpo: Install alphacore-cli[training] "
+            "and a validated Hebe training environment.",
+            file=sys.stderr,
+        )
         return 2
 
     @hydra.main(
@@ -34,7 +39,8 @@ def main():
     def dispatch(config):
         return main_entry(config)
 
-    return dispatch()
+    with bundled_recipe_aliases({"ppo_trainer_hf": "hf_grpo"}):
+        return dispatch()
 
 
 if __name__ == "__main__":
