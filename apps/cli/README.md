@@ -1,8 +1,9 @@
 # Alpha command-line application
 
 This optional application is packaged separately from the Core foundation and
-from all three backend systems. Help and argument validation work without any
-backend installed. The initial `run` operation uses Apollo's public execution
+from all three backend systems. Help and syntactic argument parsing work without
+backend installation. Domain validation uses the corresponding public provider.
+The initial `run` operation uses Apollo's public execution
 API; evaluation criteria, optimization and training remain backend policy.
 
 Install `alphacore-cli` and an Apollo build from the validated four-repository
@@ -62,3 +63,21 @@ compatible optional Hebe provider. See [improvement commands](IMPROVEMENT_COMMAN
 for the public operations and history behavior. Help and parser validation do
 not require a training installation. The real history integration test requires
 Hebe; it is reported separately when testing a provider-free CLI installation.
+
+## Serving and robotics utilities
+
+`alpha-openpi-serve`, `alpha-robodojo-serve`, `alpha-sam3-serve`,
+`alpha-bio-mcp`, `alpha-state-image`, and `alpha-robotics-containers` compose
+Apollo serving API version 1. All six support help without Apollo, NumPy, JAX,
+Torch, MCP, or simulator imports. Execution requires the matching provider and
+its declared environment. OpenPI checkpoint admission, RoboDojo loopback policy,
+Bio tool defaults, STATE identity verification and container recipes remain
+Apollo-owned; the commands do not select alternative defaults or bypass guards.
+Container arguments following `--` remain an explicit argv tuple.
+
+The independent command profile passed 103 tests, with two separately reported
+optional Apollo/Hebe integration modules. Six subprocess help checks reject
+imports of business and model packages. Routing, provider-version refusal,
+provider validation, output fields and failure exit status are covered. Actual
+GPU serving and native robotics execution require their platform gates; passing
+the parser profile does not establish those capabilities.
