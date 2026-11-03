@@ -14,7 +14,7 @@ approved-Python admission and manager composition. Historic descriptor defaults,
 wire values, provenance markers and temporary-path prefixes remain compatible.
 
 Artifact persistence is a structural caller-owned `ArtifactWriter` port. Core
-only requests `put_file` and `ref`; it does not choose a run directory, archive
+only requests `put`, `put_file` and `ref`; it does not choose a run directory, archive
 format or retention policy. Stream limits, full durable output, cancellation,
 resource-limit refusal and process-group ownership retain their prior semantics.
 On macOS the local backend still reports unenforceable address-space limits and
@@ -32,3 +32,20 @@ cases, including real child/descendant termination and resource-limit behavior.
 Evidence labels are `p6-tools-sandbox-provider313-verified` and
 `p6-native-backend-provider313`. Installed-only verification and application
 consumer compatibility are recorded separately after the wheel freeze.
+
+The frozen `f60d330e` wheel then passed all 144 provider cases in an independent
+Python 3.13 installation with only Core, Pydantic and pytest. RECORD validation
+and measured origins confirmed that Apollo, Diana, Hebe, Torch, Ray, verl,
+OpenAI, MCP and the Docker SDK were absent. Evidence is
+`p6-tools-independent-origin313`, `p6-tools-independent-provider313`, and the
+external measured record `tools-wheel-f60d330e.json`. Optional Docker SDK/image
+execution is not claimed by the daemon-free transport tests.
+
+The next bounded slice owns the existing content-addressed `ArtifactStore` and
+`InMemoryArtifactStore`, Bash execution and workspace file worker. Store roots,
+sandbox profiles and tool selection remain explicit caller inputs. Existing
+byte digests, artifact flags, symlink/path checks, output caps and process cleanup
+are preserved. The Python compatibility adapter's preimports and final-expression
+printing remain Apollo policy. All 52 Bash, workspace, output accumulator and CAS
+provider cases passed in the independent Core-only Python 3.13 profile
+(`p6-file-cas-provider313`); frozen installed verification follows separately.
