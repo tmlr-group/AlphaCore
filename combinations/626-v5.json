@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "combination_id": "626-v5",
+  "status": "historical",
+  "packages": {
+    "alphacore": {
+      "version": "0.1.0",
+      "wheel_filename": "alphacore-0.1.0-py3-none-any.whl",
+      "sha256": "22ec3bf4cf7cb03bd26a1f4249ef4722d47ae82594abb01a001d8318141af95d",
+      "source": {
+        "repository": "https://github.com/tmlr-group/AlphaCore",
+        "revision": "221b944c5faefd1006c7b400309dd402fc6e2009",
+        "subdirectory": "."
+      }
+    },
+    "alphacore-cli": {
+      "version": "0.1.0",
+      "wheel_filename": "alphacore_cli-0.1.0-py3-none-any.whl",
+      "sha256": "753d693a0f17c704f81c4b93a79c0dba06c2c7a493b9bd73694f700322084bbf",
+      "source": {
+        "repository": "https://github.com/tmlr-group/AlphaCore",
+        "revision": "6597211f5c9c43479ebf019d0ec80e943fa6b5eb",
+        "subdirectory": "apps/cli"
+      }
+    },
+    "alphacore-gui": {
+      "version": "0.1.0",
+      "wheel_filename": "alphacore_gui-0.1.0-py3-none-any.whl",
+      "sha256": "4d2e52ab26680379be4947006d4953d8bc00b79c94caa115cdc79808a70a3672",
+      "source": {
+        "repository": "https://github.com/tmlr-group/AlphaCore",
+        "revision": "6ed3e6f511bb496aac5f6370f615e0129ff5a586",
+        "subdirectory": "apps/gui"
+      }
+    },
+    "alphaapollo": {
+      "version": "3.1.0.dev0",
+      "wheel_filename": "alphaapollo-3.1.0.dev0-py3-none-any.whl",
+      "sha256": "3c81712f1a03d9098abc28c4e7d35d5d7886e812fe38ebaf0b8a0880ce9daaff",
+      "source": {
+        "repository": "https://github.com/tmlr-group/AlphaApollo",
+        "revision": "055ceab8594e7f474c895ec1d60296c1f2e925c8",
+        "subdirectory": "."
+      }
+    },
+    "alphadiana": {
+      "version": "0.1.0",
+      "wheel_filename": "alphadiana-0.1.0-py3-none-any.whl",
+      "sha256": "13e3bae491c3462a4fcf04e7828ca0c99e29ebefdbcda37211448a0c270848d6",
+      "source": {
+        "repository": "https://github.com/tmlr-group/AlphaDiana",
+        "revision": "2d41e330c6772e9abf3cf2eb3992562435f968ea",
+        "subdirectory": "."
+      }
+    },
+    "alphahebe": {
+      "version": "0.1.0",
+      "wheel_filename": "alphahebe-0.1.0-py3-none-any.whl",
+      "sha256": "25f2de6c76e7e8604b855f00d2311d210ebdc8dec38e1eb78293f2fbaafd39ae",
+      "source": {
+        "repository": "https://github.com/tmlr-group/AlphaHebe",
+        "revision": "9a4b6e47f616461f4d5f6ff048a8dbc2333ddcac",
+        "subdirectory": "."
+      }
+    }
+  }
+}

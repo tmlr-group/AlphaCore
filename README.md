@@ -52,3 +52,8 @@ The [shared development skills](SKILLS.md) preserve the seven workflow entry
 names; each target repository retains its own policy and validation commands.
 The [compatibility register](docs/development/compatibility.md) is the canonical
 record of tested combinations and explicitly limited acceptance scopes.
+
+Use the [package-combination tool](docs/package-combinations.md) to validate and
+export a reviewed set of first-party wheels or run a full local installation
+gate. Portable manifests live in `combinations/`; ordinary dependency profiles
+and runtime trust approvals remain separate.
