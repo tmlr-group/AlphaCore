@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "manifest_sha256": "a67fcf52841dfbb8152ad0b5e12c8624c418275676133bce5c81de7fae812696",
+  "validator_sha256": "4c792dd6ba1c8a9573d7697eee8100d17a97d0315e1a5ef354a705c09d5bbcc0",
+  "images": {
+    "AlphaCore-dev": "ghcr.io/andrewzhou924/alphacore-wheels:626-training-cleanup",
+    "AlphaApollo-v3-dev": "ghcr.io/andrewzhou924/alphaapollo-wheels:626-training-cleanup",
+    "AlphaDiana-dev": "ghcr.io/andrewzhou924/alphadiana-wheels:626-training-cleanup",
+    "AlphaHebe-dev": "ghcr.io/andrewzhou924/alphahebe-wheels:626-training-cleanup"
+  }
+}
