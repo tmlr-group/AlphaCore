@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 import os
 import stat
+import threading
 import uuid
+from io import FileIO
 from pathlib import Path
+from weakref import WeakSet
 
 
 def _open_directory(path: Path) -> int:
@@ -87,3 +90,118 @@ def atomic_json(path: Path, value: object) -> None:
                 os.unlink(temporary, dir_fd=directory)
         finally:
             os.close(directory)
+
+
+class LeaseBusyError(RuntimeError):
+    """Another live owner holds the selected mutation lease."""
+
+
+class LeaseUnsupportedError(RuntimeError):
+    """The host cannot enforce the requested exclusive file lease."""
+
+
+_lease_mutex = threading.RLock()
+_live_leases: WeakSet[FileLease] = WeakSet()
+
+
+class FileLease:
+    """Exclusive local-filesystem mutation ownership, independent of run status.
+
+    All writers must acquire the same persistent lock pathname. The caller owns
+    its parent directory and must not remove or replace the file while any
+    writer is active. Advisory locking does not prevent an unrelated process
+    from ignoring this protocol, and is not distributed or network-filesystem
+    coordination. Releasing a lease says nothing about external-job cleanup.
+    """
+
+    def __init__(self, stream: FileIO) -> None:
+        self._stream: FileIO | None = stream
+
+    @classmethod
+    def acquire(cls, path: Path) -> FileLease:
+        """Acquire without waiting; reject symlinks and nonregular lock files.
+
+        The parent must already exist. The descriptor is not inherited across
+        exec; fork children discard it without unlocking their parent's lease.
+        """
+        try:
+            import fcntl
+        except ImportError as exc:
+            raise LeaseUnsupportedError("file leases require POSIX flock") from exc
+        if not all(hasattr(os, name) for name in ("O_NOFOLLOW", "O_DIRECTORY")):
+            raise LeaseUnsupportedError("file leases require no-follow directory access")
+        path = Path(path)
+        if not path.name or path.name in {".", ".."}:
+            raise ValueError("lease target must be a file path")
+        # Serialize descriptor creation/registration with fork's before hook.
+        with _lease_mutex:
+            directory = _open_directory(path.parent)
+            try:
+                fd = os.open(
+                    path.name,
+                    os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+                    0o600,
+                    dir_fd=directory,
+                )
+                stream = FileIO(fd, mode="r+", closefd=True)
+                try:
+                    info = os.fstat(fd)
+                    if not stat.S_ISREG(info.st_mode):
+                        raise ValueError("lease target must be a regular file")
+                    os.set_inheritable(fd, False)
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError as exc:
+                        raise LeaseBusyError("another owner holds the file lease") from exc
+                    current = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+                    if (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino):
+                        raise OSError("lease pathname changed during acquisition")
+                    lease = cls(stream)
+                    _live_leases.add(lease)
+                    return lease
+                except BaseException:
+                    stream.close()
+                    raise
+            finally:
+                os.close(directory)
+
+    @property
+    def closed(self) -> bool:
+        return self._stream is None
+
+    def close(self) -> None:
+        """Release once without unlinking the shared lock file."""
+        with _lease_mutex:
+            self._close_descriptor()
+            _live_leases.discard(self)
+
+    def _close_descriptor(self) -> None:
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
+
+    def __enter__(self) -> FileLease:
+        if self.closed:
+            raise RuntimeError("file lease is closed")
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
+
+def _discard_inherited_leases() -> None:
+    try:
+        for lease in list(_live_leases):
+            # close(), without LOCK_UN, drops only the child's descriptor.
+            lease._close_descriptor()
+        _live_leases.clear()
+    finally:
+        _lease_mutex.release()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(
+        before=_lease_mutex.acquire,
+        after_in_parent=_lease_mutex.release,
+        after_in_child=_discard_inherited_leases,
+    )
