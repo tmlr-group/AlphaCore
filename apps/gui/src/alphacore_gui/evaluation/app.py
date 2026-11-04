@@ -1,7 +1,7 @@
 """Independent evaluation HTTP application over Diana's public services."""
 
 import os
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -20,15 +20,39 @@ def create_app(*, results_dir=None, configs_dir=None, dotenv_path=None, frontend
     default_results, default_configs = provider.default_dashboard_paths()
     results_dir = default_results if results_dir is None else Path(results_dir)
     configs_dir = default_configs if configs_dir is None else Path(configs_dir)
-    service = provider.DashboardService(results_dir, configs_dir, dotenv_path=dotenv_path)
-    analyses = provider.AnalysisJobs(results_dir)
+    resources = ExitStack()
+    try:
+        service = provider.DashboardService(results_dir, configs_dir, dotenv_path=dotenv_path)
+        # Earlier dashboard API v1 providers did not own long-lived workers.
+        close_service = getattr(service, "close", None)
+        if close_service is not None:
+            resources.callback(close_service)
+        analyses = provider.AnalysisJobs(results_dir)
+        resources.callback(analyses.close)
+        return _create_application(
+            provider,
+            service,
+            analyses,
+            resources,
+            frontend_dir,
+            create_router,
+            create_analysis_router,
+        )
+    except BaseException:
+        resources.close()
+        raise
+
+
+def _create_application(
+    provider, service, analyses, resources, frontend_dir, create_router, create_analysis_router
+):
 
     @asynccontextmanager
     async def lifespan(app):
         try:
             yield
         finally:
-            analyses.close()
+            resources.close()
 
     app = FastAPI(title="AlphaDiana Dashboard", version="1.0.0", lifespan=lifespan)
     app.state.service = service
