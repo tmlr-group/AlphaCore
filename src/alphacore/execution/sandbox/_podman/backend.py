@@ -28,6 +28,7 @@ from alphacore.execution.sandbox._podman.cli import (
 )
 from alphacore.execution.sandbox._podman.runner import (
     PodmanCliError,
+    PodmanOutputError,
     PodmanResult,
     Runner,
     default_runner,
@@ -231,7 +232,7 @@ class PodmanBackend:
             return ToolCallRecord(
                 tool_id=self._tool_id,
                 exit_code=-1,
-                stderr="sandbox is unavailable after a timed-out command; release it",
+                stderr="sandbox is unavailable after a failed execution; release it",
             )
         result = exec_argv(
             self._name,
@@ -335,7 +336,7 @@ class PodmanBackend:
             return ToolCallRecord(
                 tool_id=self._tool_id,
                 exit_code=-1,
-                stderr="sandbox is unavailable after a timed-out command; release it",
+                stderr="sandbox is unavailable after a failed execution; release it",
             )
         try:
             result = exec_in_streaming(
@@ -345,6 +346,19 @@ class PodmanBackend:
                 on_output=on_output,
                 cancellation=cancellation,
                 runner=self._runner,
+            )
+        except PodmanOutputError:
+            self._poisoned = True
+            try:
+                killed = kill_container(self._name, runner=self._runner)
+                if killed.exit_code != 0:
+                    logger.error("failed to kill sandbox after output capture failure")
+            except Exception:  # noqa: BLE001 - preserve the capture failure
+                logger.warning("failed to kill sandbox after output capture failure")
+            return ToolCallRecord(
+                tool_id=self._tool_id,
+                stderr="podman output capture failed; sandbox is unavailable",
+                exit_code=-1,
             )
         except PodmanCliError:
             logger.warning("Podman exec failed with PodmanCliError")

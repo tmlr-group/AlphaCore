@@ -19,7 +19,9 @@ def main(argv=None) -> None:
     parser.add_argument("--config", required=True, help="HuggingFace config.json path")
     parser.add_argument("--num-layers", type=int, default=None)
     args = parser.parse_args(argv)
-    from alphahebe.integrations.megatron.converters import get_converter
+    from ._hebe_provider import operation
+
+    get_converter = operation("get_checkpoint_converter")
 
     get_converter("mapping").export(
         args.mcore,

@@ -68,12 +68,17 @@ def main(argv: list[str] | None = None) -> int:
         access_token = os.environ.get(args.protected_token_env)
         if not access_token:
             parser.error("The explicitly named protected-token environment variable is unset")
-    from alphahebe.runs import RunRepository
-    from alphahebe.runs.operations import export_artifact, inspect_run
+    from .._hebe_provider import operation
+
+    RunRepository = operation("RunRepository")
+    export_artifact = operation("export_artifact")
+    inspect_run = operation("inspect_run")
 
     repository = RunRepository(args.repository)
-    from alphahebe.runs.history import RunHistory
-    from alphahebe.runs.restoration import fork_version, materialize_version, restore_version
+    RunHistory = operation("RunHistory")
+    fork_version = operation("fork_version")
+    materialize_version = operation("materialize_version")
+    restore_version = operation("restore_version")
 
     history = RunHistory(repository)
     if args.command == "inspect":

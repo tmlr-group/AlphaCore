@@ -20,7 +20,9 @@ def main(argv: list[str] | None = None) -> int:
         "--trust-source", action="store_true", help="Allow trusted local source; not an OS sandbox"
     )
     args = parser.parse_args(argv)
-    from alphahebe.integrations.diana.replay import replay_saved_execution
+    from .._hebe_provider import operation
+
+    replay_saved_execution = operation("replay_diana_execution")
 
     result = replay_saved_execution(
         args.repository,
