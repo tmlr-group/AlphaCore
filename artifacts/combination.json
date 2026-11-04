@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "combination_id": "626-training-cleanup",
+  "combination_id": "652-foundation",
   "status": "approved",
   "build": {
     "python": "3.13.18",
@@ -13,10 +13,10 @@
     "alphacore": {
       "version": "0.1.0",
       "wheel_filename": "alphacore-0.1.0-py3-none-any.whl",
-      "sha256": "36197ca7adca0a973be45ab69460ff40d57cd782c4b04ba8f49cdc8459648ad9",
+      "sha256": "bf6bbfc4665a7ab9c985b73f35b6bd43f3e6cfbc85b755c03297553db7fcea0a",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaCore",
-        "revision": "221b944c5faefd1006c7b400309dd402fc6e2009",
+        "revision": "2c6e521625ba37d5e3b0caac6b23b8534a9c598b",
         "subdirectory": "."
       }
     },
@@ -33,10 +33,10 @@
     "alphacore-gui": {
       "version": "0.1.0",
       "wheel_filename": "alphacore_gui-0.1.0-py3-none-any.whl",
-      "sha256": "29f4dd92df82a71ca32bf06d1e510c3033f9f0e468f8bc0b13b1fd2ca4fc31ed",
+      "sha256": "0c1fbed9d34f3c0f668510bc1781c725ebf5880069efdc520b794197ae6ea46f",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaCore",
-        "revision": "6ed3e6f511bb496aac5f6370f615e0129ff5a586",
+        "revision": "67d565d03466595389f8eeff68698368c6fe2e4f",
         "subdirectory": "apps/gui"
       }
     },
@@ -63,10 +63,10 @@
     "alphahebe": {
       "version": "0.1.1",
       "wheel_filename": "alphahebe-0.1.1-py3-none-any.whl",
-      "sha256": "a3ca5499cf89197b20ea59053aba93a8dcc461d74db50ba89d69d33efc9e2add",
+      "sha256": "9f78714d2eb5a393146390081b338c49d06452f5ea382228ccfd17216d6a7af5",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaHebe",
-        "revision": "42968bd472093c969b55b12d3d2b9d38f8ff4dec",
+        "revision": "276004f94f6646652fe65794ce243625353950af",
         "subdirectory": "."
       }
     }

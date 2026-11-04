@@ -378,3 +378,35 @@ def test_workflow_records_digest_only_after_successful_push(tmp_path, push_exit)
     calls = (tmp_path / "calls").read_text().splitlines()
     assert calls == (["push", "inspect"] if push_exit == 0 else ["push"])
     assert (output / "registry-digests.json").exists() == (push_exit == 0)
+
+
+def test_registry_side_effects_require_explicit_manual_selection():
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/publish-artifacts.yml").read_text())
+    events = workflow.get("on", workflow.get(True))
+    choice = events["workflow_dispatch"]["inputs"]["publish_registry"]
+    assert choice["type"] == "boolean" and choice["default"] is False
+    assert events["push"]["branches"] == ["main"]
+    steps = workflow["jobs"]["publish"]["steps"]
+    guarded = [
+        step
+        for step in steps
+        if any(
+            command in step.get("run", "")
+            for command in ("docker build", "docker login", "docker push")
+        )
+    ]
+    assert len(guarded) == 3
+    assert all(
+        step["if"] == "github.event_name == 'workflow_dispatch' && inputs.publish_registry"
+        for step in guarded
+    )
+    verification = next(
+        step for step in steps if "scripts/publish_artifacts.py" in step.get("run", "")
+    )
+    assert "if" not in verification
+    evidence = next(
+        step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    assert evidence["if"] == "always()"
