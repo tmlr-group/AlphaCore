@@ -39,6 +39,10 @@ class PodmanCliError(Exception):
     """Raised on a malformed podman_cli invocation (fail-loud)."""
 
 
+class PodmanOutputError(PodmanCliError):
+    """The owned execution cannot provide a complete, trustworthy output capture."""
+
+
 @dataclass(frozen=True)
 class PodmanResult:
     """The captured result of one ``podman`` invocation."""
@@ -405,7 +409,45 @@ def _streaming_podman_exec(
     timed_out = False
     cancelled = False
 
-    def read_chunk(stream_name: str, remote_path: str) -> bool:
+    def remote_read(read_argv: list[str], deadline: float | None = None) -> bytes:
+        budget = _REMOTE_READ_TIMEOUT
+        if deadline is not None:
+            budget = min(budget, deadline - time.monotonic())
+            if budget <= 0:
+                raise PodmanOutputError("sandbox output drain deadline exceeded")
+        try:
+            with subprocess.Popen(  # noqa: S603 - fixed argv, never shell
+                read_argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            ) as reader:
+                try:
+                    data, _stderr = reader.communicate(timeout=budget)
+                except subprocess.TimeoutExpired as exc:
+                    signal_process_group(reader, signal.SIGKILL)
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        reader.communicate(timeout=_REMOTE_READ_TIMEOUT)
+                    raise PodmanOutputError("sandbox output read timed out") from exc
+                finally:
+                    if reader.poll() is None:
+                        signal_process_group(reader, signal.SIGKILL)
+                if reader.poll() != 0:
+                    raise PodmanOutputError("sandbox output read failed")
+        except OSError as exc:
+            raise PodmanOutputError("sandbox output transport failed") from exc
+        if deadline is not None and time.monotonic() >= deadline:
+            raise PodmanOutputError("sandbox output drain deadline exceeded")
+        return data
+
+    def read_chunk(
+        stream_name: str,
+        remote_path: str,
+        *,
+        remaining: int | None = None,
+        deadline: float | None = None,
+    ) -> bool:
+        count = 32768 if remaining is None else min(32768, remaining)
         start_byte = offsets[stream_name] + 1
         read_argv = [
             PODMAN,
@@ -413,42 +455,15 @@ def _streaming_podman_exec(
             name,
             "bash",
             "-c",
-            'test ! -f "$1" || tail -c "+$2" "$1" | head -c 32768',
+            'test ! -f "$1" || tail -c "+$2" "$1" | head -c "$3"',
             "alphaapollo-read",
             remote_path,
             str(start_byte),
+            str(count),
         ]
-        # Same process-group contract as every other spawn here: a read that has
-        # to be stopped must stop the whole client, not just its leader.
-        with subprocess.Popen(  # noqa: S603 - fixed argv, never shell
-            read_argv,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        ) as reader:
-            try:
-                data, _stderr = reader.communicate(timeout=_REMOTE_READ_TIMEOUT)
-            except subprocess.TimeoutExpired:
-                signal_process_group(reader, signal.SIGKILL)
-                # Kill before draining: a surviving helper holds these pipes.
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    reader.communicate(timeout=_REMOTE_READ_TIMEOUT)
-                # KNOWN GAP: ``poll_once`` cannot tell this from "no data yet", so a
-                # persistently timing-out read ends the drain loop as if the stream
-                # were complete and the captured output is silently short. Logged so
-                # a truncated capture is at least traceable; giving the caller a
-                # distinguishable signal would change the drain and truncation
-                # contract, so it is deliberately left for its own change.
-                logger.warning(
-                    "sandbox output read timed out after %ss for %s; "
-                    "captured output may be incomplete",
-                    _REMOTE_READ_TIMEOUT,
-                    stream_name,
-                )
-                return False
-            finally:
-                if reader.poll() is None:
-                    signal_process_group(reader, signal.SIGKILL)
+        data = remote_read(read_argv, deadline)
+        if len(data) > count or (remaining is not None and len(data) != count):
+            raise PodmanOutputError("sandbox output changed or was incompletely read")
         if not data:
             return False
         offsets[stream_name] += len(data)
@@ -500,22 +515,47 @@ def _streaming_podman_exec(
             signal_process_group(process, signal.SIGKILL)
             exit_code = process.wait()
 
-        # A normally completed command has closed both files, so drain every
-        # remaining bounded chunk. On cancellation/timeout the backend immediately
-        # kills the container; do not wait on a still-running sandbox process here.
-        # The drain is still bounded, and the process-group kill above does not
-        # shorten it: a background writer here runs *inside* the container, where
-        # no host-side signal reaches it — only ``kill_container`` does — so it
-        # keeps the remote files growing. Cap the drain by a wall-clock budget and
-        # stop early on cancellation, or the episode hangs here.
+        # Freeze each stream's size after the exec client exits. Background writes
+        # after that stream's snapshot cannot extend the capture. Skip completed
+        # streams, including empty stderr, rather than spending a remote round trip
+        # for every stdout chunk. Both the existing wall-clock ceiling and each
+        # read remain bounded; reaching a limit is an error, never successful EOF.
         if not timed_out and not cancelled:
             drain_deadline = time.monotonic() + _OUTPUT_DRAIN_TIMEOUT
-            while (
-                poll_once()
-                and (cancellation is None or not cancellation.cancelled)
-                and time.monotonic() < drain_deadline
-            ):
-                pass
+            if cancellation is not None and cancellation.cancelled:
+                cancelled = True
+            else:
+                sizes = remote_read(
+                    [
+                        PODMAN,
+                        "exec",
+                        name,
+                        "bash",
+                        "-c",
+                        'wc -c < "$1" && wc -c < "$2"',
+                        "alphaapollo-output-sizes",
+                        remote_stdout,
+                        remote_stderr,
+                    ],
+                    drain_deadline,
+                ).split()
+                if len(sizes) != 2 or any(not size.isdigit() or len(size) > 20 for size in sizes):
+                    raise PodmanOutputError("invalid sandbox output size snapshot")
+                targets = dict(zip(("stdout", "stderr"), map(int, sizes), strict=True))
+                if any(targets[stream] < offset for stream, offset in offsets.items()):
+                    raise PodmanOutputError("sandbox output shrank before capture")
+                while any(offsets[stream] < size for stream, size in targets.items()):
+                    for stream, path in (("stdout", remote_stdout), ("stderr", remote_stderr)):
+                        if cancellation is not None and cancellation.cancelled:
+                            cancelled = True
+                            break
+                        remaining = targets[stream] - offsets[stream]
+                        if remaining:
+                            read_chunk(stream, path, remaining=remaining, deadline=drain_deadline)
+                    if cancelled:
+                        break
+                if cancellation is not None and cancellation.cancelled:
+                    cancelled = True
         stdout_snapshot = stdout.finish()
         stderr_snapshot = stderr.finish()
         if timed_out:
