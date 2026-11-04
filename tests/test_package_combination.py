@@ -273,3 +273,116 @@ def test_optional_build_settings_are_exact_provenance_not_a_builder(artifacts):
     save(path, manifest)
     with pytest.raises(combination.InvalidCombination, match="exact version"):
         combination.validate(path, house)
+
+
+@pytest.mark.parametrize("dependency", ["local", "remote", "inactive_remote"])
+def test_direct_ordinary_dependency_is_refused_without_mutation(artifacts, tmp_path, dependency):
+    path, house, manifest = artifacts
+    ordinary = tmp_path / "ordinary_dep-0.1.0-py3-none-any.whl"
+    wheel(ordinary, "ordinary-dep")
+    references = {
+        "local": f"ordinary-dep @ {ordinary.as_uri()}",
+        "remote": "ordinary-dep @ https://invalid.example/ordinary_dep-0.1.0-py3-none-any.whl",
+        "inactive_remote": (
+            "ordinary-dep @ https://invalid.example/ordinary_dep-0.1.0-py3-none-any.whl"
+            " ; extra == 'unused'"
+        ),
+    }
+    package = manifest["packages"]["alphahebe"]
+    package["sha256"] = wheel(
+        house / package["wheel_filename"], "alphahebe", dependencies=(references[dependency],)
+    )
+    save(path, manifest)
+    environment = tmp_path / "environment"
+    venv.create(environment, with_pip=True, symlinks=sys.platform != "win32")
+    python = environment / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    approved, report = combination.validate(path, house)
+    if dependency == "inactive_remote":
+        combination.install(approved, report, house, python)
+        assert report["status"] == "installed"
+        return
+    with pytest.raises((combination.InvalidCombination, subprocess.CalledProcessError)) as raised:
+        combination.install(approved, report, house, python)
+    assert "-c" in raised.value.cmd  # Refused before invoking pip's resolver.
+    assert combination.DEPENDENCY_PREFLIGHT in raised.value.cmd
+    result = run(python, "-I", "-m", "pip", "--isolated", "list", "--format=json")
+    assert not set(combination.OWNERS) & {item["name"] for item in json.loads(result.stdout)}
+
+
+def test_resolver_plan_cannot_add_ordinary_or_changed_artifacts(artifacts):
+    _path, house, manifest = artifacts
+    package = manifest["packages"]["alphacore"]
+    item = {
+        "metadata": {"name": "alphacore", "version": package["version"]},
+        "download_info": {
+            "url": (house / package["wheel_filename"]).as_uri(),
+            "archive_info": {"hashes": {"sha256": package["sha256"]}},
+        },
+    }
+    plan = {"version": "1", "install": [item]}
+    assert combination.check_install_plan(plan, manifest, house) == ["alphacore"]
+    item["metadata"]["name"] = "ordinary-dep"
+    with pytest.raises(combination.InvalidCombination, match="ordinary package"):
+        combination.check_install_plan(plan, manifest, house)
+    item["metadata"]["name"] = "alphacore"
+    item["download_info"]["archive_info"]["hashes"]["sha256"] = "0" * 64
+    with pytest.raises(combination.InvalidCombination, match="differs"):
+        combination.check_install_plan(plan, manifest, house)
+
+
+def test_subset_exports_close_unselected_provider_even_if_already_installed(artifacts, tmp_path):
+    path, house, manifest = artifacts
+    environment = tmp_path / "environment"
+    venv.create(environment, with_pip=True, symlinks=sys.platform != "win32")
+    python = environment / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    approved, report = combination.validate(path, house)
+    combination.install(approved, report, house, python)
+    selected = {"alphacore", "alphahebe"}
+    for name, package in manifest["packages"].items():
+        if name not in selected:
+            (house / package["wheel_filename"]).unlink()
+    approved, report = combination.validate(path, house, selected)
+    assert report["selected_packages"] == sorted(selected)
+    assert report["full_combination"] is False
+    constraints = tmp_path / "subset.txt"
+    constraints.write_text(combination.requirements(approved, house, selected))
+    result = run(
+        python,
+        "-I",
+        "-m",
+        "pip",
+        "--isolated",
+        "install",
+        "--no-index",
+        "-c",
+        constraints,
+        "alphadiana",
+        check=False,
+    )
+    assert result.returncode != 0 and ".not-selected" in result.stderr
+    # An undeclared transitive first-party provider also fails with no index lookup.
+    item = manifest["packages"]["alphahebe"]
+    item["sha256"] = wheel(
+        house / item["wheel_filename"], "alphahebe", dependencies=("alphadiana>=0.1",)
+    )
+    save(path, manifest)
+    constraints.write_text(combination.requirements(manifest, house, selected))
+    result = run(
+        python,
+        "-I",
+        "-m",
+        "pip",
+        "--isolated",
+        "install",
+        "--no-index",
+        "-c",
+        constraints,
+        "alphahebe",
+        check=False,
+    )
+    assert result.returncode != 0 and ".not-selected" in result.stderr
+    missing = house / ".not-selected"
+    missing.mkdir()
+    (missing / manifest["packages"]["alphadiana"]["wheel_filename"]).touch()
+    with pytest.raises(combination.InvalidCombination, match="must be absent"):
+        combination.requirements(manifest, house, selected)
