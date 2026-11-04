@@ -2,11 +2,13 @@
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -220,6 +222,14 @@ def fake_backend(monkeypatch, wheels):
 def test_context_is_deterministic_and_uses_only_own_git_objects(
     tmp_path, inputs, monkeypatch, owner
 ):
+    original_extractall = tarfile.TarFile.extractall
+
+    def legacy_extractall(self, path=".", members=None, *, numeric_owner=False):
+        return original_extractall(self, path, members, numeric_owner=numeric_owner)
+
+    # Some supported Python 3.10 patch releases do not accept filter=.
+    # Exercise real Git archive staging with that historical method signature.
+    monkeypatch.setattr(tarfile.TarFile, "extractall", legacy_extractall)
     repo, manifest, wheels, data = prepare_repository(tmp_path, inputs, owner)
     commands = fake_backend(monkeypatch, wheels)
     outputs = []
@@ -247,6 +257,51 @@ def test_context_is_deterministic_and_uses_only_own_git_objects(
     assert not any(
         "clone" in command or "fetch" in command or "push" in command for command in commands
     )
+
+
+@pytest.mark.parametrize(
+    "kind", ["traversal", "absolute", "symlink", "hardlink", "fifo", "duplicate"]
+)
+def test_unsafe_source_archives_are_rejected_before_writing(tmp_path, kind):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        good = tarfile.TarInfo("safe.py")
+        good.size = 4
+        archive.addfile(good, io.BytesIO(b"safe"))
+        entry = tarfile.TarInfo(
+            {"traversal": "../outside", "absolute": "/outside", "duplicate": "safe.py"}.get(
+                kind, "unsafe"
+            )
+        )
+        if kind in {"symlink", "hardlink"}:
+            entry.type = tarfile.SYMTYPE if kind == "symlink" else tarfile.LNKTYPE
+            entry.linkname = "../outside"
+        elif kind == "fifo":
+            entry.type = tarfile.FIFOTYPE
+        archive.addfile(entry)
+    destination = tmp_path / "source"
+    destination.mkdir()
+    with pytest.raises(publisher.InvalidPublication):
+        publisher.extract_source_archive(buffer.getvalue(), destination)
+    assert list(destination.iterdir()) == []
+    assert not (tmp_path / "outside").exists()
+
+
+def test_source_archive_preserves_executable_files_without_special_mode_bits(tmp_path):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        entry = tarfile.TarInfo("scripts/run.sh")
+        entry.size = 7
+        entry.mode = 0o4777
+        entry.mtime = 1700000000
+        archive.addfile(entry, io.BytesIO(b"exit 0\n"))
+    destination = tmp_path / "source"
+    destination.mkdir()
+    publisher.extract_source_archive(buffer.getvalue(), destination)
+    extracted = destination / "scripts/run.sh"
+    assert extracted.read_bytes() == b"exit 0\n"
+    assert extracted.stat().st_mode & 0o7777 == 0o755
+    assert extracted.stat().st_mtime == 1700000000
 
 
 def test_bad_wheel_never_stages_a_publishable_context(tmp_path, inputs, monkeypatch):
