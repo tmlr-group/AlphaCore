@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -274,3 +275,51 @@ def test_existing_output_and_wrong_workflow_owner_are_refused(tmp_path, inputs, 
         publisher.stage(
             tmp_path, "tmlr-group/AlphaCore", path, Path(sys.executable), tmp_path / "new"
         )
+
+
+@pytest.mark.parametrize("push_exit", [0, 41])
+def test_workflow_records_digest_only_after_successful_push(tmp_path, push_exit):
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/publish-artifacts.yml").read_text())
+    steps = workflow["jobs"]["publish"]["steps"]
+    build = next(step for step in steps if step.get("id") == "image")
+    assert "docker build --platform linux/amd64 --network none" in build["run"]
+    push = next(
+        step for step in steps if step.get("name") == "Publish and record the registry digest"
+    )
+    assert push["shell"] == "bash"
+    script = tmp_path / "push.sh"
+    script.write_text(push["run"])
+    commands = tmp_path / "bin"
+    commands.mkdir()
+    docker = commands / "docker"
+    docker.write_text(
+        "#!/bin/bash\n"
+        'printf "%s\\n" "$1" >> "$CALLS"\n'
+        'case "$1" in\n'
+        'push) printf "fixture push output\\n"; exit "$PUSH_EXIT";;\n'
+        "inspect) printf '[\"ghcr.io/example/image@sha256:fixture\"]\\n';;\n"
+        "*) exit 99;;\nesac\n"
+    )
+    docker.chmod(0o755)
+    output = tmp_path / "alpha-artifact-publication"
+    output.mkdir()
+    environment = dict(os.environ)
+    environment.update(
+        PATH=f"{commands}:/usr/bin:/bin",
+        RUNNER_TEMP=str(tmp_path),
+        IMAGE="ghcr.io/example/image:fixture",
+        CALLS=str(tmp_path / "calls"),
+        PUSH_EXIT=str(push_exit),
+    )
+    # Exercise the exact step under the weaker implicit Actions shell as well:
+    # its own pipefail guard must preserve docker's failure across tee.
+    result = subprocess.run(
+        ["bash", "-e", str(script)], env=environment, capture_output=True, text=True
+    )
+    assert result.returncode == push_exit, result.stderr
+    assert (output / "push.log").read_text() == "fixture push output\n"
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls == (["push", "inspect"] if push_exit == 0 else ["push"])
+    assert (output / "registry-digests.json").exists() == (push_exit == 0)
