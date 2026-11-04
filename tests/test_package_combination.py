@@ -111,6 +111,104 @@ def test_validate_and_export_bind_all_six(artifacts, tmp_path):
     )
 
 
+def test_robotics_export_binds_required_providers_after_relocation(artifacts, tmp_path):
+    path, house, manifest = artifacts
+    selected = set(combination.ROBOTICS_PROVIDERS.values())
+    for name, item in manifest["packages"].items():
+        if name not in selected:
+            (house / item["wheel_filename"]).unlink()
+    for index in range(2):
+        output = tmp_path / f"robotics-{index}.json"
+        receipt = tmp_path / f"receipt-{index}.json"
+        assert (
+            combination.main(
+                [
+                    "export",
+                    str(path),
+                    "--wheelhouse",
+                    str(house),
+                    "--format",
+                    "robotics",
+                    "--output",
+                    str(output),
+                    "--report",
+                    str(receipt),
+                ]
+            )
+            == 0
+        )
+        exported = json.loads(output.read_text())
+        assert exported["combination_id"] == manifest["combination_id"]
+        assert exported["manifest_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+        assert set(exported["components"]) == {"core", "cli", "diana"}
+        for component, name in combination.ROBOTICS_PROVIDERS.items():
+            item = manifest["packages"][name]
+            assert exported["components"][component] == {
+                "wheel": str((house / item["wheel_filename"]).resolve()),
+                "sha256": item["sha256"],
+                "revision": item["source"]["revision"],
+            }
+        report = json.loads(receipt.read_text())
+        assert report["selected_packages"] == sorted(selected)
+        assert not report["full_combination"]
+        if index == 0:
+            relocated = tmp_path / "relocated wheels café"
+            house.rename(relocated)
+            house = relocated
+
+
+@pytest.mark.parametrize("change", ["tamper", "missing", "record", "revision", "metadata"])
+def test_robotics_export_refuses_invalid_inputs_without_output(artifacts, tmp_path, change):
+    path, house, manifest = artifacts
+    package = manifest["packages"]["alphadiana"]
+    artifact = house / package["wheel_filename"]
+    if change == "tamper":
+        artifact.write_bytes(artifact.read_bytes() + b"changed")
+    elif change == "missing":
+        artifact.unlink()
+    elif change == "record":
+        package["sha256"] = wheel(artifact, "alphadiana", corrupt_record=True)
+    elif change == "metadata":
+        package["sha256"] = wheel(artifact, "alphadiana", metadata_name="foreign")
+    else:
+        # Even unselected entries must retain a valid complete source manifest.
+        manifest["packages"]["alphahebe"]["source"]["revision"] = "latest"
+    save(path, manifest)
+    output = tmp_path / "robotics.json"
+    receipt = tmp_path / "receipt.json"
+    assert (
+        combination.main(
+            [
+                "export",
+                str(path),
+                "--wheelhouse",
+                str(house),
+                "--format",
+                "robotics",
+                "--output",
+                str(output),
+                "--report",
+                str(receipt),
+            ]
+        )
+        == 1
+    )
+    assert not output.exists() and not receipt.exists()
+
+
+@pytest.mark.parametrize("command", ["validate", "install", "export"])
+def test_robotics_export_rejects_conflicting_cli_options(artifacts, tmp_path, command):
+    path, house, _ = artifacts
+    args = [command, str(path), "--wheelhouse", str(house), "--format", "robotics"]
+    if command == "export":
+        args.extend(["--packages", "alphacore", "--output", str(tmp_path / "output.json")])
+    if command == "install":
+        args.extend(["--python", sys.executable])
+    with pytest.raises(SystemExit) as error:
+        combination.main(args)
+    assert error.value.code == 2
+
+
 @pytest.mark.parametrize(
     "change",
     [
