@@ -35,6 +35,8 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 alphacore = ["py.typed"]
+"alphacore.artifacts" = ["json/*.json"]
+"alphacore.execution.tools" = ["json/*.json"]
 "alphacore.environments.robotics" = ["versions.json"]
 
 [tool.pytest.ini_options]
