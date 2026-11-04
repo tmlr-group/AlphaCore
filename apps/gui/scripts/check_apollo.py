@@ -102,9 +102,9 @@ def main():
                     process.stdout.close()
             assert process.returncode == 0
             # The same state can be reopened: no leaked service ownership lock.
-            from alphaapollo.workbench.api import TaskService
+            from alphacore_gui.providers import load_apollo
 
-            service = TaskService(registry, outside / "state")
+            service = load_apollo().TaskService(registry, outside / "state")
             service.shutdown()
     print(json.dumps({"checks": "passed", "origins": origins}, indent=2))
 

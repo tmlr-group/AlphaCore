@@ -6,15 +6,16 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from importlib import import_module
 from pathlib import Path
 
-from ._provider import require_diana
+from ._provider import import_relocated, require_diana
 
 
 def run_single(*args, **kwargs):
     require_diana("alphadiana.command_api", "COMMAND_API_VERSION")
-    return import_module("alphadiana.engine.single_rollout").run_single(*args, **kwargs)
+    return import_relocated(
+        "alphadiana.workflows.single_rollout", "alphadiana.engine.single_rollout"
+    ).run_single(*args, **kwargs)
 
 
 def _parser() -> argparse.ArgumentParser:

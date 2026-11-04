@@ -2,7 +2,8 @@
 
 This independently packaged interaction application owns the existing browser
 assets, loopback HTTP boundary, and launcher. It composes Apollo's versioned
-`alphaapollo.workbench.api` service. Apollo owns sessions, conversations,
+`alphaapollo.task_service.api` service, with compatibility for historical
+`alphaapollo.workbench.api` providers. Apollo owns sessions, conversations,
 execution, model lifecycle, authorized projections, and durable running data.
 The Core foundation does not import this application or any business backend.
 
@@ -38,7 +39,10 @@ journeys and final combined installation acceptance remain additional gates.
 ## Evaluation dashboard
 
 `alpha-evaluation-dashboard` serves the existing Diana React application over
-`alphadiana.dashboard.api` version 1. Install the GUI `evaluation` extra and the
+`alphadiana.evaluation_service.api` version 1, retaining
+`alphadiana.dashboard.api` for historical installed providers. A missing dependency
+or incompatible API in the canonical provider is reported without falling back.
+Install the GUI `evaluation` extra and the
 compatible Diana wheel with its `analysis` extra. Explicit data paths are
 recommended for installed packages:
 
