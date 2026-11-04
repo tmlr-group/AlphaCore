@@ -1163,7 +1163,8 @@ function renderProgress(task) {
     if (follow) viewport.scrollTop = viewport.scrollHeight;
     else restoreAnchor(anchor);
     show("jump-latest", !follow);
-    if (pageBottom) $("chat-scroll").scrollTop = $("chat-scroll").scrollHeight;
+    if (pageBottom && follow)
+      $("chat-scroll").scrollTop = $("chat-scroll").scrollHeight;
   }
 }
 
