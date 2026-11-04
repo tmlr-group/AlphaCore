@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "combination_id": "626-pre-server",
-  "status": "candidate",
+  "status": "approved",
   "build": {
     "python": "3.13.18",
     "uv": "0.13.7",
