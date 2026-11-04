@@ -1,18 +1,14 @@
 """Compose the existing Hydra recipe and invoke the public Hebe operation."""
 
-import importlib
 import sys
 
+from ._hebe_provider import operation, training_config_resource
 from ._hydra_compat import bundled_recipe_aliases
 
 
 def main_entry(config):
-    provider = importlib.import_module("alphahebe.integrations.apollo.training")
-    if getattr(provider, "NATIVE_TRAINING_API_VERSION", None) != 1:
-        raise RuntimeError(
-            "Training requires compatible Hebe API version 1: NATIVE_TRAINING_API_VERSION."
-        )
-    return provider.run_native_training(config)
+    """Submit the composed configuration unchanged to the Hebe owner."""
+    return operation("run_native_training")(config)
 
 
 def main():
@@ -28,7 +24,7 @@ def main():
         return 2
 
     @hydra.main(
-        config_path="pkg://alphahebe.integrations.apollo.on_policy.configs",
+        config_path=training_config_resource("native"),
         config_name="ppo_trainer_sokoban",
         version_base=None,
     )

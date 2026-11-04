@@ -1,20 +1,14 @@
 """Legacy-compatible Hydra interaction for Hebe's native HF training operation."""
 
-import importlib
 import sys
 
+from ._hebe_provider import operation, training_config_resource
 from ._hydra_compat import bundled_recipe_aliases
 
 
 def main_entry(config):
-    """Submit the composed configuration unchanged to the Hebe training owner."""
-    provider = importlib.import_module("alphahebe.integrations.verl.hf_training")
-    if getattr(provider, "HF_TRAINING_API_VERSION", None) != 1:
-        raise RuntimeError("HF training requires Hebe HF training API version 1.")
-    operation = getattr(provider, "run_hf_training", None)
-    if not callable(operation):
-        raise RuntimeError("The Hebe installation does not expose run_hf_training.")
-    return operation(config)
+    """Submit the composed configuration unchanged to the Hebe owner."""
+    return operation("run_hf_training")(config)
 
 
 def main():
@@ -32,7 +26,7 @@ def main():
         return 2
 
     @hydra.main(
-        config_path="pkg://alphahebe.integrations.verl.configs",
+        config_path=training_config_resource("hf"),
         config_name="hf_grpo",
         version_base=None,
     )

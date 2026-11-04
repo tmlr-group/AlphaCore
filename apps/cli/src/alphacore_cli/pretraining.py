@@ -1,7 +1,8 @@
 """Megatron command presentation; Hebe owns native pretraining behavior."""
 
-import importlib
 import time
+
+from ._hebe_provider import operation
 
 _PROGRAM_START_TIME = time.time()
 
@@ -52,10 +53,7 @@ def extra_args(parser):
 
 
 def main_entry():
-    provider = importlib.import_module("alphahebe.integrations.megatron.main_pretrain")
-    if getattr(provider, "PRETRAINING_API_VERSION", None) != 1:
-        raise RuntimeError("Pretraining requires Hebe pretraining API version 1.")
-    return provider.main_entry(
+    return operation("run_pretraining")(
         extra_args_provider=extra_args, program_start_time=_PROGRAM_START_TIME
     )
 

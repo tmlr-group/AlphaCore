@@ -7,6 +7,7 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from alphacore_cli import _hebe_provider
 
 
 @pytest.mark.parametrize(
@@ -27,6 +28,7 @@ importlib.import_module('alphacore_cli.{module_name}')
     subprocess.run([sys.executable, "-I", "-c", code], check=True)
 
 
+@pytest.mark.parametrize("historical", [False, True])
 @pytest.mark.parametrize(
     "module_name,version,operation",
     [
@@ -35,18 +37,28 @@ importlib.import_module('alphacore_cli.{module_name}')
     ],
 )
 def test_training_dispatch_preserves_config_and_rejects_wrong_api(
-    monkeypatch, module_name, version, operation
+    monkeypatch, module_name, version, operation, historical
 ):
     module = importlib.import_module("alphacore_cli." + module_name)
     config = {"nested": {"model": "explicit-fixture"}}
     received = []
-    provider = SimpleNamespace(
-        **{version: 1, operation: lambda value: received.append(value) or "done"}
+    selected_version = version if historical else "IMPROVEMENT_SERVICE_API_VERSION"
+    selected_operation = (
+        operation if historical or module_name != "off_policy" else "run_off_policy"
     )
-    monkeypatch.setattr(module.importlib, "import_module", lambda name: provider)
+    provider = SimpleNamespace(
+        **{selected_version: 1, selected_operation: lambda value: received.append(value) or "done"}
+    )
+
+    def load(name):
+        if historical and name == "alphahebe.improvement_service.api":
+            raise ModuleNotFoundError("Historical provider", name="alphahebe.improvement_service")
+        return provider
+
+    monkeypatch.setattr(_hebe_provider, "import_module", load)
     assert module.main_entry(config) == "done"
     assert received[0] is config
-    setattr(provider, version, 2)
+    setattr(provider, selected_version, 2)
     with pytest.raises(RuntimeError, match="version 1"):
         module.main_entry(config)
     assert len(received) == 1
@@ -61,8 +73,8 @@ def test_pretraining_forwards_parser_and_initial_timestamp(monkeypatch):
         received.update(kwargs)
         return "submitted"
 
-    provider = SimpleNamespace(PRETRAINING_API_VERSION=1, main_entry=submit)
-    monkeypatch.setattr(pretraining.importlib, "import_module", lambda name: provider)
+    provider = SimpleNamespace(IMPROVEMENT_SERVICE_API_VERSION=1, run_pretraining=submit)
+    monkeypatch.setattr(_hebe_provider, "import_module", lambda name: provider)
     assert pretraining.main_entry() == "submitted"
     assert received["extra_args_provider"] is pretraining.extra_args
     assert received["program_start_time"] == pretraining._PROGRAM_START_TIME
@@ -75,7 +87,8 @@ def test_pretraining_forwards_parser_and_initial_timestamp(monkeypatch):
     assert args.diff_t_min == 0.2
 
 
-def test_mapping_preserves_export_arguments(monkeypatch):
+@pytest.mark.parametrize("historical", [False, True])
+def test_mapping_preserves_export_arguments(monkeypatch, historical):
     from alphacore_cli import checkpoint_mapping
 
     received = []
@@ -84,10 +97,26 @@ def test_mapping_preserves_export_arguments(monkeypatch):
         def export(self, *args, **kwargs):
             received.append((args, kwargs))
 
+    def get_converter(name):
+        return Converter() if name == "mapping" else None
+
     provider = SimpleNamespace(
-        get_converter=lambda name: Converter() if name == "mapping" else None
+        IMPROVEMENT_SERVICE_API_VERSION=1,
+        get_converter=get_converter,
+        get_checkpoint_converter=get_converter,
     )
-    monkeypatch.setitem(sys.modules, "alphahebe.integrations.megatron.converters", provider)
+
+    def load(name):
+        if historical and name == "alphahebe.improvement_service.api":
+            raise ModuleNotFoundError("Historical provider", name=name)
+        assert name == (
+            "alphahebe.integrations.megatron.converters"
+            if historical
+            else "alphahebe.improvement_service.api"
+        )
+        return provider
+
+    monkeypatch.setattr(_hebe_provider, "import_module", load)
     checkpoint_mapping.main(
         [
             "--mcore",
