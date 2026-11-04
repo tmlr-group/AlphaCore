@@ -13,7 +13,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     args.provider = parsed_provider(
-        parser, "alphadiana.engine.campaign_api", "CAMPAIGN_API_VERSION"
+        parser,
+        "alphadiana.workflows.campaign_api",
+        "CAMPAIGN_API_VERSION",
+        legacy="alphadiana.engine.campaign_api",
     )
     if args.manifest is None:
         args.manifest = str(args.provider.DEFAULT_MANIFEST_PATH)

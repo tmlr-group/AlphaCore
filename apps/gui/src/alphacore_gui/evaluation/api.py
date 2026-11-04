@@ -1,7 +1,10 @@
 """HTTP request and response declarations; Diana owns every domain operation."""
 
-from alphadiana.dashboard.api import models
 from fastapi import APIRouter, Query
+
+from .providers import load_diana
+
+models = load_diana().models
 
 CompareRunEntry = models.CompareRunEntry
 CreateJobRequest = models.CreateJobRequest

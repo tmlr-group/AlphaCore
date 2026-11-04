@@ -38,7 +38,10 @@ journeys and final combined installation acceptance remain additional gates.
 ## Evaluation dashboard
 
 `alpha-evaluation-dashboard` serves the existing Diana React application over
-`alphadiana.dashboard.api` version 1. Install the GUI `evaluation` extra and the
+`alphadiana.evaluation_service.api` version 1, retaining
+`alphadiana.dashboard.api` for historical installed providers. A missing dependency
+or incompatible API in the canonical provider is reported without falling back.
+Install the GUI `evaluation` extra and the
 compatible Diana wheel with its `analysis` extra. Explicit data paths are
 recommended for installed packages:
 
