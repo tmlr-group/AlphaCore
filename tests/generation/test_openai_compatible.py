@@ -213,6 +213,7 @@ def test_bounded_batch_is_really_concurrent_and_observable() -> None:
     class _DelayedCompletions:
         def __init__(self) -> None:
             self._lock = threading.Lock()
+            self._pair = threading.Barrier(2, timeout=5.0)
             self.active = 0
             self.max_active = 0
 
@@ -222,6 +223,8 @@ def test_bounded_batch_is_really_concurrent_and_observable() -> None:
                 self.active += 1
                 self.max_active = max(self.max_active, self.active)
             try:
+                # Both workers must enter each pair; timeout only bounds a broken test.
+                self._pair.wait()
                 time.sleep(0.06)
                 return response
             finally:
@@ -237,12 +240,9 @@ def test_bounded_batch_is_really_concurrent_and_observable() -> None:
     )
     requests = [_req(f"r{i}", sample_id=i) for i in range(4)]
 
-    started = time.monotonic()
     results = backend.generate_batch(requests)
-    elapsed = time.monotonic() - started
 
     assert completions.max_active == 2
-    assert elapsed < 0.21  # four 60ms calls cannot finish this fast sequentially
     assert [result.request_id for result in results] == [request.request_id for request in requests]
     assert backend.capabilities.batch_execution == BATCH_EXECUTION_CLIENT_CONCURRENT
     assert backend.capabilities.max_concurrency == 2
