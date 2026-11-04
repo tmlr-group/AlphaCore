@@ -22,36 +22,50 @@ def _call_with_deadline(
     failure: str,
     *,
     progress_probe: Callable[[], None] | None = None,
+    deadline: float | None = None,
 ) -> _T:
     """Run ``fn`` on a daemon thread and raise ``TimeoutError`` past the deadline.
 
     Daemon on purpose: an abandoned call may stay blocked on the socket
     forever, and it must not keep the process alive at exit.
+
+    The budget includes dispatch. A worker's completion time determines
+    validity even if the caller resumes later; an absolute deadline keeps
+    a multi-stage operation within its original budget.
     """
+    deadline = time.monotonic() + timeout_s if deadline is None else deadline
+    timed_out = f"{failure} exceeded {timeout_s}s; call abandoned (no retry)"
+    if time.monotonic() >= deadline:
+        raise TimeoutError(timed_out)
     outcome: list[_T] = []
     error: list[BaseException] = []
+    finished_at: float | None = None
 
     def run() -> None:
+        nonlocal finished_at
         try:
             outcome.append(fn())
         except BaseException as exc:  # surfaced to the caller below
             error.append(exc)
+        finally:
+            finished_at = time.monotonic()
 
     captured_context = copy_context()
     worker = threading.Thread(
         target=lambda: captured_context.run(run), daemon=True, name="openpi-policy-call"
     )
     worker.start()
-    deadline = time.monotonic() + timeout_s
-    while worker.is_alive():
+    while finished_at is None:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
         worker.join(min(0.1, remaining) if progress_probe is not None else remaining)
-        if worker.is_alive() and progress_probe is not None:
+        if finished_at is None and progress_probe is not None:
             progress_probe()
-    if worker.is_alive():
-        raise TimeoutError(f"{failure} exceeded {timeout_s}s; call abandoned (no retry)")
+    # Completion belongs to the worker's clock, not the caller's next time slice.
+    # A late result is invalid even if the worker has exited before we resume.
+    if finished_at is None or finished_at > deadline:
+        raise TimeoutError(timed_out)
     if error:
         raise error[0]
     return outcome[0]
@@ -150,16 +164,20 @@ class BoundedOpenPIClient:
         # client must close itself, or we close it, so no live socket is
         # orphaned by a failed construction.
         gave_up = threading.Event()
-        late_clients: list[Any] = []
+        ownership_lock = threading.Lock()
+        pending_client: Any | None = None
 
         def construct() -> Any:
+            nonlocal pending_client
             client = client_factory(
                 host=host, port=port, api_key=api_key, startup_timeout_s=handshake_budget
             )
-            late_clients.append(client)
-            if gave_up.is_set():
-                if late_clients and late_clients[-1] is client:
-                    late_clients.remove(client)
+            with ownership_lock:
+                abandoned = gave_up.is_set()
+                if not abandoned:
+                    pending_client = client
+            if abandoned:
+                with suppress(Exception):
                     _close_client(client)
                 raise TimeoutError(handshake_not_ready)
             return client
@@ -174,11 +192,17 @@ class BoundedOpenPIClient:
                 handshake_budget,
                 "OpenPI policy server handshake",
                 progress_probe=startup_probe,
+                deadline=deadline,
             )
+            with ownership_lock:
+                pending_client = None
         except BaseException:
-            gave_up.set()
-            while late_clients:
-                _close_client(late_clients.pop())
+            with ownership_lock:
+                gave_up.set()
+                client, pending_client = pending_client, None
+            if client is not None:
+                with suppress(Exception):
+                    _close_client(client)
             raise
 
         try:

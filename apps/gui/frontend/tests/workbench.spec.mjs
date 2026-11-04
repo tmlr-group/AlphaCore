@@ -1354,6 +1354,37 @@ test("artifact close prevents delayed content or focus theft", async ({
   );
 });
 
+async function waitForBrowserRendering(page) {
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+}
+
+async function readEarlierStream(page) {
+  await expect(page.locator("#activity-details")).toHaveJSProperty(
+    "open",
+    true,
+  );
+  await page
+    .locator(".stream-message")
+    .first()
+    .evaluate((element) => {
+      const viewport = document.getElementById("output-scroll");
+      viewport.scrollTop +=
+        element.getBoundingClientRect().top -
+        viewport.getBoundingClientRect().top;
+    });
+  await page.locator("#prompt").focus();
+  await expect(page.locator("#jump-latest")).toBeVisible();
+  // The scroll event reveals Jump, whose layout can move the outer scroller.
+  // Take the reading baseline only after that initial rendering has completed.
+  await waitForBrowserRendering(page);
+  await expect(page.locator(".stream-message").first()).toBeInViewport();
+}
+
 test("completed Markdown stays inert and stream reading position is preserved", async ({
   page,
   context,
@@ -1388,15 +1419,7 @@ test("completed Markdown stays inert and stream reading position is preserved", 
     })),
   };
   await expect(page.locator(".stream-message")).toHaveCount(12);
-  await page
-    .locator(".stream-message")
-    .first()
-    .evaluate((e) => {
-      const viewport = document.getElementById("output-scroll");
-      viewport.scrollTop +=
-        e.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-    });
-  await page.locator("#prompt").focus();
+  await readEarlierStream(page);
   const before = await page
     .locator(".stream-message")
     .first()
@@ -1405,6 +1428,7 @@ test("completed Markdown stays inert and stream reading position is preserved", 
   await expect(page.locator(".stream-text").last()).toContainText(
     "More output",
   );
+  await waitForBrowserRendering(page);
   // Browser scrollTop is integer-rounded while layout coordinates are fractional.
   expect(
     Math.abs(
@@ -1430,6 +1454,70 @@ test("completed Markdown stays inert and stream reading position is preserved", 
     await page
       .locator("#output-scroll")
       .evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight),
+  ).toBeLessThan(40);
+});
+
+test("reading older stream content remains anchored near the page bottom", async ({
+  page,
+  context,
+}) => {
+  const state = await fixture(context);
+  const task = state.tasks[0];
+  task.status = "running";
+  task.events = [{ seq: 1, state: "running" }];
+  task.progress = {
+    requests: Array.from({ length: 12 }, (_, index) => ({
+      text: `Turn ${index}\n` + "Long public text\n".repeat(20),
+      state: "receiving",
+      tools: [],
+    })),
+  };
+  await page.goto("http://127.0.0.1:49991/#fixture-prior");
+  await expect(page.locator(".stream-message")).toHaveCount(12);
+  await readEarlierStream(page);
+  await page.locator("#chat-scroll").evaluate((element) => {
+    element.scrollTop = element.scrollHeight - element.clientHeight - 20;
+  });
+  await waitForBrowserRendering(page);
+  expect(
+    await page
+      .locator("#chat-scroll")
+      .evaluate(
+        (element) =>
+          element.scrollHeight - element.scrollTop - element.clientHeight,
+      ),
+  ).toBe(20);
+  await expect(page.locator(".stream-message").first()).toBeInViewport();
+  const before = await page
+    .locator(".stream-message")
+    .first()
+    .evaluate((element) => element.getBoundingClientRect().top);
+  task.progress.requests.at(-1).text += "More output\n".repeat(20);
+  await expect(page.locator(".stream-text").last()).toContainText(
+    "More output",
+  );
+  await waitForBrowserRendering(page);
+  expect(
+    Math.abs(
+      (await page
+        .locator(".stream-message")
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().top)) - before,
+    ),
+  ).toBeLessThan(1);
+  await expect(page.locator("#prompt")).toBeFocused();
+  await expect(page.locator("#jump-latest")).toBeVisible();
+  await page.locator("#jump-latest").focus();
+  await page.locator("#jump-latest").press("Enter");
+  await expect(page.locator("#output-scroll")).toBeFocused();
+  await expect(page.locator("#jump-latest")).toBeHidden();
+  expect(
+    await page
+      .locator("#output-scroll")
+      .evaluate(
+        (element) =>
+          element.scrollHeight - element.scrollTop - element.clientHeight,
+      ),
   ).toBeLessThan(40);
 });
 
