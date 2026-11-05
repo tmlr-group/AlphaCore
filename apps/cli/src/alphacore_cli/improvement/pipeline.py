@@ -13,8 +13,10 @@ def main(argv=None):
         "--validate", action="store_true", help="Compile configuration without effects"
     )
     args = parser.parse_args(argv)
-    from alphahebe.pipeline.config import load_pipeline_config
-    from alphahebe.pipeline.runtime import run_pipeline
+    from .._hebe_provider import operation
+
+    load_pipeline_config = operation("load_pipeline_config")
+    run_pipeline = operation("run_pipeline")
 
     config = load_pipeline_config(args.recipe)
     result = config.identity if args.validate else run_pipeline(config)

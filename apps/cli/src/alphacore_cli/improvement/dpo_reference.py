@@ -57,7 +57,9 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 def main(argv=None):
     args = parse_args(argv)
-    from alphahebe.integrations.verl.prepare_dpo_reference import prepare_reference_cache
+    from .._hebe_provider import operation
+
+    prepare_reference_cache = operation("prepare_reference_cache")
 
     options = vars(args).copy()
     options["input_path"] = options.pop("input")

@@ -1,8 +1,11 @@
 """HTTP presentation for Diana's canonical analysis jobs and exports."""
 
-from alphadiana.dashboard.api import models
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
+
+from .providers import load_diana
+
+models = load_diana().models
 
 
 def create_router(jobs):

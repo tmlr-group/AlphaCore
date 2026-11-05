@@ -11,7 +11,9 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args(argv)
-    from alphahebe.integrations.diana.optimize import run_file
+    from .._hebe_provider import operation
+
+    run_file = operation("optimize_diana_file")
 
     print(json.dumps(run_file(args.config, args.output, resume=args.resume), indent=2))
 

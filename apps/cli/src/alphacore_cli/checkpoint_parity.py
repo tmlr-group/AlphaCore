@@ -42,13 +42,17 @@ def main(argv=None):
 
     ran, skipped = {}, []
     if not a.skip_decoder:
-        from alphahebe.integrations.megatron.converters.parity_check import decoder_weights_parity
+        from ._hebe_provider import operation
+
+        decoder_weights_parity = operation("decoder_weights_parity")
 
         ran["decoder"] = decoder_weights_parity(
             a.decoder_ckpt, a.num_layers, a.hidden, a.num_heads, a.num_query_groups, a.ffn_hidden
         )
     if not a.skip_causal_mlp:
-        from alphahebe.integrations.megatron.converters.parity_check import causal_mlp_logit_parity
+        from ._hebe_provider import operation
+
+        causal_mlp_logit_parity = operation("causal_mlp_logit_parity")
 
         r = causal_mlp_logit_parity(a.hf_modeling_dir)
         if r is None:  # SKIP (fixture missing) — must NOT be counted as PASS

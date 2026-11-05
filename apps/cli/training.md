@@ -6,7 +6,13 @@ The Core interaction package exposes `alpha-hf-grpo`, `alpha-native-grpo`,
 the separately validated Hebe/native-engine environment for actual training.
 Core base and ordinary command imports require no training libraries.
 
-HF and native rollout use Hebe's API version1. Their existing Hydra config names
+Commands resolve `alphahebe.improvement_service.api` version 1 and invoke its
+exact callable exports. The service supplies Hydra resource URIs without loading
+a trainer. Older Hebe installations use their existing versioned training ports
+only when the service module is absent; a broken dependency, missing operation,
+or incompatible service version is reported without falling back.
+
+HF and native rollout retain their API version 1 behavior. Existing Hydra config names
 are `hf_grpo` and `ppo_trainer_sokoban`; off-policy defaults to `sft` with explicit
 `--config-name dpo` for paired-preference training. Config objects are passed
 unchanged to the owner. Native configuration retains the historical `alphaapollo`

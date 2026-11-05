@@ -100,6 +100,9 @@ class SandboxProfile:
     # Empty tuple means no GPU. Values are operator-resolved device selectors,
     # never model-authored; they name an accelerator grant, not an env override.
     gpus: tuple[str, ...] = ()
+    # Explicit rootless Podman access to host loopback. None preserves Podman's
+    # default network when network=True; network=False remains fully disconnected.
+    podman_network_mode: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name or not self.name.strip():
@@ -138,6 +141,16 @@ class SandboxProfile:
                 )
         if not isinstance(self.network, bool):
             raise SandboxProfileError("SandboxProfile.network must be a bool")
+        if self.podman_network_mode is not None:
+            if self.podman_network_mode != "slirp4netns:allow_host_loopback=true":
+                raise SandboxProfileError(
+                    "SandboxProfile.podman_network_mode only supports "
+                    "'slirp4netns:allow_host_loopback=true'"
+                )
+            if self.kind != "podman" or not self.network:
+                raise SandboxProfileError(
+                    "SandboxProfile.podman_network_mode requires kind='podman' and network=True"
+                )
         if not isinstance(self.allow_host_mounts, bool):
             raise SandboxProfileError("SandboxProfile.allow_host_mounts must be a bool")
         for field_name in ("read_only_root", "drop_all_capabilities", "no_new_privileges"):

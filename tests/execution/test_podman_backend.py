@@ -97,6 +97,48 @@ def test_backend_starts_container_from_profile_image_no_network_no_mount() -> No
     assert backend.image_digest == f"sha256:{'a' * 64}"
 
 
+@pytest.mark.parametrize("mode", [None, "slirp4netns:allow_host_loopback=true"])
+def test_backend_forwards_explicit_profile_network_mode(mode) -> None:
+    runner = _ScriptedRunner()
+    profile = PODMAN_DEFAULT.with_overrides(network=True, podman_network_mode=mode)
+    backend = PodmanBackend(profile=profile, instance_id="network", runner=runner)
+    argv = runner.argvs_for("run")[0]
+    if mode is None:
+        assert "--network" not in argv
+    else:
+        assert argv.count("--network") == 1
+        assert argv[argv.index("--network") + 1] == mode
+    assert "host" not in argv
+    assert "--publish" not in argv and "-p" not in argv
+    backend.release()
+    assert runner.argvs_for("rm") == [["podman", "rm", "-f", "apollo_pod_network"]]
+
+
+@pytest.mark.parametrize("mode", ["host", "bridge", "slirp4netns", "", False, 1])
+def test_profile_rejects_unapproved_podman_network_modes(mode) -> None:
+    with pytest.raises(SandboxProfileError, match="podman_network_mode only supports"):
+        PODMAN_DEFAULT.with_overrides(network=True, podman_network_mode=mode)
+
+
+@pytest.mark.parametrize("profile", [PODMAN_DEFAULT, LEAN_DEFAULT, PYTHON_DEFAULT])
+def test_profile_requires_podman_kind_and_network_for_loopback(profile) -> None:
+    with pytest.raises(SandboxProfileError, match="requires kind='podman' and network=True"):
+        profile.with_overrides(
+            network=profile.kind != "podman",
+            podman_network_mode="slirp4netns:allow_host_loopback=true",
+        )
+
+
+def test_profile_cannot_disable_network_while_retaining_loopback_mode() -> None:
+    profile = PODMAN_DEFAULT.with_overrides(
+        network=True, podman_network_mode="slirp4netns:allow_host_loopback=true"
+    )
+    with pytest.raises(SandboxProfileError, match="requires kind='podman' and network=True"):
+        profile.with_overrides(network=False)
+    assert PODMAN_DEFAULT.network is False
+    assert PODMAN_DEFAULT.podman_network_mode is None
+
+
 def test_bio_profile_emits_the_complete_container_hardening_set() -> None:
     runner = _ScriptedRunner()
     PodmanBackend(profile=BIO_TOOL_SANDBOX_PROFILE, instance_id="bio", runner=runner)

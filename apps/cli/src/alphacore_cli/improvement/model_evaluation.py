@@ -22,9 +22,11 @@ def main(argv=None):
     parser.add_argument("execution_id")
     parser.add_argument("idempotency_key")
     args = parser.parse_args(argv)
-    from alphahebe.integrations.diana.execution import EvaluationEnvelope
-    from alphahebe.integrations.diana.model_evaluation import DianaModelEvaluator
-    from alphahebe.runs import RunRepository
+    from .._hebe_provider import operation
+
+    EvaluationEnvelope = operation("DianaEvaluationEnvelope")
+    DianaModelEvaluator = operation("DianaModelEvaluator")
+    RunRepository = operation("RunRepository")
 
     spec = json.loads(args.evaluation_spec.read_text())
     envelope = EvaluationEnvelope(**spec.pop("envelope"))

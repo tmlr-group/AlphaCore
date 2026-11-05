@@ -1,18 +1,14 @@
 """Compose the existing Hydra recipe and invoke the public Hebe operation."""
 
-import importlib
 import sys
 
+from ._hebe_provider import operation, training_config_resource
 from ._hydra_compat import bundled_recipe_aliases
 
 
 def main_entry(config):
-    provider = importlib.import_module("alphahebe.integrations.verl.off_policy")
-    if getattr(provider, "OFF_POLICY_TRAINING_API_VERSION", None) != 1:
-        raise RuntimeError(
-            "Training requires compatible Hebe API version 1: OFF_POLICY_TRAINING_API_VERSION."
-        )
-    return provider.main_entry(config)
+    """Submit the composed configuration unchanged to the Hebe owner."""
+    return operation("run_off_policy")(config)
 
 
 def main():
@@ -28,7 +24,7 @@ def main():
         return 2
 
     @hydra.main(
-        config_path="pkg://alphahebe.integrations.verl.configs",
+        config_path=training_config_resource("off_policy"),
         config_name="sft",
         version_base=None,
     )
