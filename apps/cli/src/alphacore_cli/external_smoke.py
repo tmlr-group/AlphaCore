@@ -26,7 +26,7 @@ from typing import Any
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parse_arguments(argv)
-    from alphaapollo.reasoning.runtime.external.smoke import (
+    from alphaapollo.reasoning.agents.external.smoke import (
         EXPECTED_ANSWER,
         UnknownAgentError,
         run_comparison,
@@ -82,7 +82,7 @@ def _print_table(rows: Sequence[dict[str, Any]], expected_answer: str) -> None:
 
 def _parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="python -m alphaapollo.reasoning.runtime.external.smoke",
+        prog="python -m alphacore_cli.external_smoke",
         description="Run one task through several external coding agents and compare them.",
     )
     parser.add_argument(

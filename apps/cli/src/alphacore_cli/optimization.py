@@ -15,7 +15,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    from alphaapollo.applications.optimization.main import (
+    from alphaapollo.integrations.hebe.main import (
         OptimizationEnvironmentError,
         run_configured_optimization,
     )

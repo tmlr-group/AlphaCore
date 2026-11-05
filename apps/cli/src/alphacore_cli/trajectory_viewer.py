@@ -7,7 +7,7 @@ user prompt, the tools offered, tool_choice, assistant output, tool calls and
 tool results, plus the scored outcome.
 
 Usage:
-    python -m alphaapollo.workflows.visualize RUN_DIR [RUN_DIR ...] -o OUT.html
+    python -m alphacore_cli.trajectory_viewer RUN_DIR [RUN_DIR ...] -o OUT.html
 
 A "run dir" is any directory containing cells of the shape
 ``<mode>/<problem>/sample-NNN/`` with ``canonical/trajectories.jsonl`` inside.
