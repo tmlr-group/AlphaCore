@@ -7,9 +7,19 @@ import importlib
 from types import ModuleType
 
 
-def provider(parser: argparse.ArgumentParser, module: str) -> ModuleType:
+def provider(
+    parser: argparse.ArgumentParser, module: str, *, legacy: str | None = None
+) -> ModuleType:
+    """Use the canonical owner; only a missing owner permits legacy fallback."""
     try:
-        result = importlib.import_module(module)
+        try:
+            result = importlib.import_module(module)
+        except ModuleNotFoundError as error:
+            if legacy is None or (
+                error.name != module and not module.startswith(str(error.name) + ".")
+            ):
+                raise
+            result = importlib.import_module(legacy)
     except ImportError as error:
         parser.error(f"serving provider is unavailable: {error}")
     if getattr(result, "SERVING_API_VERSION", None) != 1:

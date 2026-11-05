@@ -24,6 +24,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 alphacore_gui = ["web/*"]
+"alphacore_gui.replay" = ["static/*"]
 "alphacore_gui.evaluation" = ["run.sh", "web/*", "web/assets/*"]
 
 [tool.pytest.ini_options]
