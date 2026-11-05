@@ -2,8 +2,7 @@
 
 This independently packaged interaction application owns the existing browser
 assets, loopback HTTP boundary, and launcher. It composes Apollo's versioned
-`alphaapollo.task_service.api` service, with compatibility for historical
-`alphaapollo.task_service.api` providers (with a legacy `workbench.api` fallback). Apollo owns sessions, conversations,
+`alphaapollo.task_service.api` service, with a legacy `alphaapollo.workbench.api` fallback for historical providers. Apollo owns sessions, conversations,
 execution, model lifecycle, authorized projections, and durable running data.
 The Core foundation does not import this application or any business backend.
 
@@ -84,3 +83,19 @@ RECORDs, retains process logs/screenshots/downloads, and confirms graceful app
 shutdown. Evidence labels: `installed-evaluation-browser` and
 `installed-evaluation-browser-narrow`. This does not establish live ROCK or model
 evaluation behavior.
+
+## Recorded-run replay
+
+`alphacore_gui.replay` owns the recorded-run HTTP viewer, rendering components,
+URL selection state and packaged static assets extracted from Apollo's demo.
+An Apollo example launcher supplies a `ReplaySource` containing read-only
+discovery, BIO/Math/VLA projection and validated media-resolution callbacks.
+Call `render(..., source=source)` for an in-memory page or
+`serve(..., source=source)` for the loopback viewer. The GUI never imports a
+backend checkout or accesses domain data through an implicit sibling path.
+Domain calculations, fixtures and replay bundles remain owned by Apollo.
+
+The default bind remains `127.0.0.1:7860`; a wider interface is an explicit
+operator choice. This viewer displays local paths and is intended for trusted
+recorded data. Asset paths use an allowlist and media access is validated by the
+injected domain resolver.

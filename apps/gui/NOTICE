@@ -11,3 +11,8 @@ launcher were extracted from AlphaDiana at
 e5038d3af8edf4b1944223ea840e9832737af1d8 under Apache License 2.0.
 Evaluation, persisted jobs, credential references and canonical analysis remain
 owned by Diana through its public dashboard API.
+
+The recorded-run replay HTTP viewer, rendering components, URL selection state
+and static assets were extracted from AlphaApollo at
+e520bf3459b5456156febd2e3459f99b1910de87 under Apache License 2.0.
+Domain discovery, projections and media validation remain owned by Apollo.
