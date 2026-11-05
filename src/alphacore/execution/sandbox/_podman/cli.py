@@ -43,6 +43,7 @@ def _build_run_argv(
     run_as_user: str | None = None,
     workspace_tmpfs_bytes: int | None = None,
     tmp_tmpfs_bytes: int | None = None,
+    podman_network_mode: str | None = None,
 ) -> list[str]:
     """Build the ``podman run`` argv for a long-lived container.
 
@@ -55,6 +56,13 @@ def _build_run_argv(
         raise PodmanCliError("run_container requires a non-empty image")
     if not name or not name.strip():
         raise PodmanCliError("run_container requires a non-empty container name")
+    if podman_network_mode is not None:
+        if podman_network_mode != "slirp4netns:allow_host_loopback=true":
+            raise PodmanCliError(
+                "podman_network_mode only supports 'slirp4netns:allow_host_loopback=true'"
+            )
+        if network is not True:
+            raise PodmanCliError("podman_network_mode requires network=True")
     # Auto-removal makes a completed stop authoritative even when the process
     # owning this backend is itself being terminated before a follow-up rm can run.
     argv: list[str] = [PODMAN, "run", "-d", "--rm", "--name", name]
@@ -82,6 +90,8 @@ def _build_run_argv(
         ]
     if not network:
         argv += ["--network", "none"]
+    elif podman_network_mode is not None:
+        argv += ["--network", podman_network_mode]
     if memory_bytes is not None:
         if memory_bytes <= 0:
             raise PodmanCliError("memory_bytes must be positive when provided")
@@ -141,14 +151,16 @@ def run_container(
     run_as_user: str | None = None,
     workspace_tmpfs_bytes: int | None = None,
     tmp_tmpfs_bytes: int | None = None,
+    podman_network_mode: str | None = None,
     timeout_seconds: float | None = None,
     runner: Runner = default_runner,
 ) -> PodmanResult:
     """Start a long-lived detached container named ``name`` from ``image``.
 
-    No network unless ``network=True``; never mounts a host path. Returns the run
-    result (its stdout is the container id on success). A non-zero exit is returned,
-    not raised — the caller decides.
+    No network unless ``network=True``; never mounts a host path. With that grant,
+    ``podman_network_mode`` can explicitly enable slirp4netns host-loopback access.
+    Returns the run result (its stdout is the container id on success). A non-zero
+    exit is returned, not raised — the caller decides.
     """
     argv = _build_run_argv(
         image=image,
@@ -166,6 +178,7 @@ def run_container(
         run_as_user=run_as_user,
         workspace_tmpfs_bytes=workspace_tmpfs_bytes,
         tmp_tmpfs_bytes=tmp_tmpfs_bytes,
+        podman_network_mode=podman_network_mode,
     )
     logger.debug("podman run: %s", argv)
     return _invoke_runner(runner, argv, timeout_seconds=timeout_seconds)
