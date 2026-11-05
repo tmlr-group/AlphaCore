@@ -32,6 +32,10 @@ record schema and public exception class through explicit `schema` and
 limits remain in their execution owners. The mechanism does not attest that a
 platform sandbox prevents access; platform enforcement requires its own checks.
 
+Podman callers can explicitly grant [slirp4netns host-loopback access](docs/refactor/podman-loopback-network.md)
+through a validated sandbox profile. Default networking and isolation settings
+remain unchanged; the application owns endpoint restrictions and live acceptance.
+
 ```sh
 python -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'

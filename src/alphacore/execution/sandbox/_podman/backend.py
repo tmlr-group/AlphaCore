@@ -145,6 +145,7 @@ class PodmanBackend:
             self._name,
             profile.image,
             network=profile.network,
+            podman_network_mode=profile.podman_network_mode,
             memory_bytes=profile.memory_bytes,
             cpus=profile.cpus,
             cpu_seconds=profile.cpu_seconds,

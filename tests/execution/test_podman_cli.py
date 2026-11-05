@@ -77,6 +77,38 @@ def test_run_container_network_true_omits_network_none() -> None:
     assert "--network" not in r.last
 
 
+def test_run_container_emits_explicit_slirp_loopback_mode() -> None:
+    runner = _FakeRunner()
+    mode = "slirp4netns:allow_host_loopback=true"
+    run_container("box1", "img", network=True, podman_network_mode=mode, runner=runner)
+    assert runner.last.count("--network") == 1
+    assert runner.last[runner.last.index("--network") + 1] == mode
+    assert "--publish" not in runner.last and "-p" not in runner.last
+    assert "--volume" not in runner.last and "-v" not in runner.last
+
+
+@pytest.mark.parametrize("mode", ["host", "bridge", "slirp4netns", "", False, 1])
+def test_run_container_rejects_unapproved_network_modes_before_launch(mode) -> None:
+    runner = _FakeRunner()
+    with pytest.raises(PodmanCliError, match="podman_network_mode only supports"):
+        run_container("box1", "img", network=True, podman_network_mode=mode, runner=runner)
+    assert runner.calls == []
+
+
+@pytest.mark.parametrize("network", [False, 1, "true"])
+def test_run_container_requires_explicit_network_grant_for_loopback(network) -> None:
+    runner = _FakeRunner()
+    with pytest.raises(PodmanCliError, match="requires network=True"):
+        run_container(
+            "box1",
+            "img",
+            network=network,
+            podman_network_mode="slirp4netns:allow_host_loopback=true",
+            runner=runner,
+        )
+    assert runner.calls == []
+
+
 def test_run_container_resource_caps_emitted() -> None:
     r = _FakeRunner()
     run_container("box1", "img", memory_bytes=2 * 1024**3, cpus=1.5, pids_limit=64, runner=r)
