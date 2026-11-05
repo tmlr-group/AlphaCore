@@ -3,7 +3,7 @@
 This independently packaged interaction application owns the existing browser
 assets, loopback HTTP boundary, and launcher. It composes Apollo's versioned
 `alphaapollo.task_service.api` service, with compatibility for historical
-`alphaapollo.workbench.api` providers. Apollo owns sessions, conversations,
+`alphaapollo.task_service.api` providers (with a legacy `workbench.api` fallback). Apollo owns sessions, conversations,
 execution, model lifecycle, authorized projections, and durable running data.
 The Core foundation does not import this application or any business backend.
 
