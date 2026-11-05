@@ -2,7 +2,7 @@
 
 This independently packaged interaction application owns the existing browser
 assets, loopback HTTP boundary, and launcher. It composes Apollo's versioned
-`alphaapollo.task_service.api` service, with a legacy `alphaapollo.workbench.api` fallback for historical providers. Apollo owns sessions, conversations,
+`alphaapollo.task_service.api` service. Apollo owns sessions, conversations,
 execution, model lifecycle, authorized projections, and durable running data.
 The Core foundation does not import this application or any business backend.
 
@@ -38,9 +38,8 @@ journeys and final combined installation acceptance remain additional gates.
 ## Evaluation dashboard
 
 `alpha-evaluation-dashboard` serves the existing Diana React application over
-`alphadiana.evaluation_service.api` version 1, retaining
-`alphadiana.dashboard.api` for historical installed providers. A missing dependency
-or incompatible API in the canonical provider is reported without falling back.
+`alphadiana.evaluation_service.api` version 1. Missing canonical providers and
+incompatible APIs are reported directly; historical module paths are not loaded.
 Install the GUI `evaluation` extra and the
 compatible Diana wheel with its `analysis` extra. Explicit data paths are
 recommended for installed packages:
@@ -52,7 +51,7 @@ alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
 Core owns HTTP, forms, browser assets and launchers. Diana owns evaluations,
 credential resolution, saved jobs, resume/deploy policy and canonical analyses.
 Every app instance has separate service objects. Shutdown closes only its own
-analysis workers. Existing Diana ASGI and shell launchers forward to this app.
+analysis workers. Launch the dashboard with the Core entry point above.
 
 The original frontend source and npm lock were moved from Diana e5038d3a. Run
 `npm ci`, `npm run lint`, and `npm run build` in `evaluation-frontend`; the build
@@ -99,3 +98,11 @@ The default bind remains `127.0.0.1:7860`; a wider interface is an explicit
 operator choice. This viewer displays local paths and is intended for trusted
 recorded data. Asset paths use an allowlist and media access is validated by the
 injected domain resolver.
+
+## Canonical provider requirement
+
+Starting with 0.2.0, use Apollo 4.x for the workbench and Diana 0.2.x for the
+evaluation dashboard, from the approved offline combination. Historical
+provider modules are not loaded. Optional provider extras declare the supported
+version ranges without making the base GUI depend on a business package.
+See [the migration map](../../docs/migrations/canonical-only-clients.md).

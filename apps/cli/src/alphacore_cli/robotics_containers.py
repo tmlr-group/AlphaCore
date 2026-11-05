@@ -11,7 +11,6 @@ from types import ModuleType
 from ._serving import provider
 
 MODULE = "alphaapollo.domains.robotics.runtime.containers"
-LEGACY_MODULE = "alphaapollo.common.execution.robotics.containers"
 
 
 def main(argv: Sequence[str] | None = None, *, operation: ModuleType | None = None) -> int:
@@ -36,7 +35,7 @@ def main(argv: Sequence[str] | None = None, *, operation: ModuleType | None = No
     args = parser.parse_args(values[:separator])
     args.remainder = tuple(values[separator + 1 :])
     if operation is None:
-        operation = provider(parser, MODULE, legacy=LEGACY_MODULE)
+        operation = provider(parser, MODULE)
     elif getattr(operation, "SERVING_API_VERSION", None) != 1:
         parser.error(f"{MODULE} requires serving API version 1")
     try:

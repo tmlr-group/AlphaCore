@@ -10,7 +10,6 @@ from pathlib import Path
 from ._serving import provider
 
 MODULE = "alphaapollo.domains.bio.tools.state_image_identity"
-LEGACY_MODULE = "alphaapollo.common.execution.tools.bio.state_image_identity"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -19,7 +18,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--mapping", type=Path, required=True)
     parser.add_argument("--model-dir", type=Path, default=Path("/models/state-model"))
     args = parser.parse_args(argv)
-    identity = provider(parser, MODULE, legacy=LEGACY_MODULE).verify_state_image_identity(
+    identity = provider(parser, MODULE).verify_state_image_identity(
         identity_path=args.identity, mapping_path=args.mapping, model_dir=args.model_dir
     )
     print(json.dumps({"model_spec_digest": identity["model_spec_digest"], "status": "verified"}))

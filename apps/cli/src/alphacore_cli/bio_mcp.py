@@ -8,7 +8,6 @@ from collections.abc import Sequence
 from ._serving import provider
 
 MODULE = "alphaapollo.domains.bio.tools.mcp"
-LEGACY_MODULE = "alphaapollo.common.execution.tools.bio.mcp"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -25,7 +24,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     values["tool_ids"] = (
         None if tools is None else tuple(part.strip() for part in tools.split(",") if part.strip())
     )
-    provider(parser, MODULE, legacy=LEGACY_MODULE).serve_bio_mcp(**values)
+    provider(parser, MODULE).serve_bio_mcp(**values)
     return 0
 
 

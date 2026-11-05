@@ -1,11 +1,11 @@
 """Load only the public service selected by the workbench application."""
 
-from alphacore_gui._provider_import import load_relocated
+from importlib import import_module
 
 
 def load_apollo():
     try:
-        provider = load_relocated("alphaapollo.task_service.api", "alphaapollo.workbench.api")
+        provider = import_module("alphaapollo.task_service.api")
     except ModuleNotFoundError as error:
         raise RuntimeError(
             "The workbench requires a compatible Apollo service installation. "

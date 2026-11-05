@@ -81,3 +81,11 @@ imports of business and model packages. Routing, provider-version refusal,
 provider validation, output fields and failure exit status are covered. Actual
 GPU serving and native robotics execution require their platform gates; passing
 the parser profile does not establish those capabilities.
+
+## Canonical provider requirement
+
+Starting with 0.2.0, command execution requires canonical Apollo 4.x or
+Diana/Hebe 0.2.x providers from the approved offline combination. Historical
+provider paths are not tried. Optional `apollo`, `diana`, and `hebe` extras
+express these version ranges; ordinary import and help do not load providers.
+See [the migration map](../../docs/migrations/canonical-only-clients.md).

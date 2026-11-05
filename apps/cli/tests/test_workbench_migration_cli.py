@@ -4,7 +4,7 @@ import pytest
 from alphacore_cli import workbench_migration
 
 pytest.importorskip("alphaapollo", reason="Workbench migration requires the Apollo provider")
-from alphaapollo.workbench import migrate as provider
+from alphaapollo.task_service import migrate as provider
 from alphacore_cli.workbench_migration import main
 
 
@@ -39,33 +39,29 @@ def test_nested_destination_refuses_without_copying(tmp_path, capsys):
     assert not (source / "nested").exists()
 
 
-@pytest.mark.parametrize("historical", [False, True])
-def test_migration_prefers_canonical_module(monkeypatch, historical):
+def test_migration_prefers_canonical_module(monkeypatch):
     calls = []
     expected = object()
 
     def load(name):
         calls.append(name)
-        if historical and name == "alphaapollo.task_service.migrate":
-            raise ModuleNotFoundError("historical provider", name="alphaapollo.task_service")
         return expected
 
     monkeypatch.setattr(workbench_migration, "import_module", load)
     assert workbench_migration._load_migration() is expected
-    assert calls == ["alphaapollo.task_service.migrate"] + (
-        ["alphaapollo.workbench.migrate"] if historical else []
-    )
+    assert calls == ["alphaapollo.task_service.migrate"]
 
 
-def test_migration_does_not_hide_canonical_dependency_failure(monkeypatch):
+@pytest.mark.parametrize("missing", ["scientific_dependency", "alphaapollo.task_service"])
+def test_migration_does_not_hide_missing_provider_or_dependency(monkeypatch, missing):
     calls = []
 
     def load(name):
         calls.append(name)
-        raise ModuleNotFoundError("broken dependency", name="scientific_dependency")
+        raise ModuleNotFoundError("broken dependency", name=missing)
 
     monkeypatch.setattr(workbench_migration, "import_module", load)
     with pytest.raises(ModuleNotFoundError) as error:
         workbench_migration._load_migration()
-    assert error.value.name == "scientific_dependency"
+    assert error.value.name == missing
     assert calls == ["alphaapollo.task_service.migrate"]

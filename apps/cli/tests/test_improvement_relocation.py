@@ -1,4 +1,4 @@
-"""Preserve old clients and fail closed for broken canonical improvement services."""
+"""Require canonical improvement services and preserve command semantics."""
 
 from types import SimpleNamespace
 
@@ -6,8 +6,7 @@ import pytest
 from alphacore_cli import _hebe_provider, hf_training
 
 
-@pytest.mark.parametrize("historical", [False, True])
-def test_hf_dispatch_preserves_config_result_and_exception(monkeypatch, historical):
+def test_hf_dispatch_preserves_config_result_and_exception(monkeypatch):
     calls = []
     received = []
     config, result = object(), object()
@@ -27,8 +26,6 @@ def test_hf_dispatch_preserves_config_result_and_exception(monkeypatch, historic
 
     def load(name):
         calls.append(name)
-        if historical and name == "alphahebe.improvement_service.api":
-            raise ModuleNotFoundError("Historical provider", name="alphahebe.improvement_service")
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)
@@ -38,8 +35,6 @@ def test_hf_dispatch_preserves_config_result_and_exception(monkeypatch, historic
     assert error.value is failure
     assert received == [config, config]
     expected = ["alphahebe.improvement_service.api"]
-    if historical:
-        expected.append("alphahebe.integrations.verl.hf_training")
     assert calls == expected * 2
 
 
@@ -88,14 +83,11 @@ def test_missing_canonical_operation_never_selects_legacy(monkeypatch):
     assert calls == ["alphahebe.improvement_service.api"]
 
 
-@pytest.mark.parametrize("historical", [False, True])
-def test_resource_query_keeps_provider_authority_without_loading_trainer(monkeypatch, historical):
+def test_resource_query_keeps_provider_authority_without_loading_trainer(monkeypatch):
     observed = []
 
     def load(name):
         assert name == "alphahebe.improvement_service.api"
-        if historical:
-            raise ModuleNotFoundError("Historical provider", name=name)
         return SimpleNamespace(
             IMPROVEMENT_SERVICE_API_VERSION=1,
             training_config_resource=lambda profile: (
@@ -105,7 +97,21 @@ def test_resource_query_keeps_provider_authority_without_loading_trainer(monkeyp
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)
     result = _hebe_provider.training_config_resource("hf")
-    assert result == (
-        "pkg://alphahebe.integrations.verl.configs" if historical else "pkg://fixture.configs"
-    )
-    assert observed == ([] if historical else ["hf"])
+    assert result == "pkg://fixture.configs"
+    assert observed == ["hf"]
+
+
+@pytest.mark.parametrize("missing", ["alphahebe", "alphahebe.improvement_service", "alphahebe.improvement_service.api"])
+def test_missing_service_has_no_historical_fallback(monkeypatch, missing):
+    calls = []
+    failure = ModuleNotFoundError(name=missing)
+
+    def load(name):
+        calls.append(name)
+        raise failure
+
+    monkeypatch.setattr(_hebe_provider, "import_module", load)
+    with pytest.raises(ModuleNotFoundError) as error:
+        _hebe_provider.operation("run_off_policy")
+    assert error.value is failure
+    assert calls == ["alphahebe.improvement_service.api"]

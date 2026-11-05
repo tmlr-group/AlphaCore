@@ -9,7 +9,6 @@ from collections.abc import Callable, Sequence
 from ._serving import provider
 
 MODULE = "alphaapollo.domains.robotics.policy.serving.openpi.openpi_policy_server"
-LEGACY_MODULE = "alphaapollo.common.generation.vla.serving.openpi.openpi_policy_server"
 
 
 def parse_args(
@@ -22,7 +21,7 @@ def parse_args(
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
     if validate is None:
-        validate = provider(parser, MODULE, legacy=LEGACY_MODULE).validate_serve_options
+        validate = provider(parser, MODULE).validate_serve_options
     try:
         validate(**vars(args))
     except ValueError as error:
@@ -32,7 +31,7 @@ def parse_args(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    operation = provider(argparse.ArgumentParser(description=__doc__), MODULE, legacy=LEGACY_MODULE)
+    operation = provider(argparse.ArgumentParser(description=__doc__), MODULE)
     logging.basicConfig(level=logging.INFO, force=True)
     operation.serve(**vars(args))
     return 0

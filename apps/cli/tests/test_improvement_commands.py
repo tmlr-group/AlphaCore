@@ -35,19 +35,16 @@ runpy.run_module(sys.argv[0], run_name='__main__')
     assert "usage:" in result.stdout
 
 
-@pytest.mark.parametrize("historical", [False, True])
-def test_reference_command_preserves_defaults_and_exact_explicit_values(monkeypatch, historical):
+def test_reference_command_preserves_defaults_and_exact_explicit_values(monkeypatch):
     from alphacore_cli.improvement import dpo_reference
 
     captured = {}
-    provider = types.ModuleType("alphahebe.integrations.verl.prepare_dpo_reference")
+    provider = types.ModuleType("alphahebe.improvement_service.api")
     provider.prepare_reference_cache = lambda **options: captured.update(options)
     provider.IMPROVEMENT_SERVICE_API_VERSION = 1
 
     def load(name):
-        if historical and name == "alphahebe.improvement_service.api":
-            raise ModuleNotFoundError("Historical provider", name=name)
-        assert name == (provider.__name__ if historical else "alphahebe.improvement_service.api")
+        assert name == "alphahebe.improvement_service.api"
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)
@@ -108,14 +105,13 @@ def test_reference_command_rejects_non_object_template_options(value):
     assert error.value.code == 2
 
 
-@pytest.mark.parametrize("historical", [False, True])
 def test_optimize_command_passes_recipe_location_and_resume_to_domain(
-    tmp_path, monkeypatch, capsys, historical
+    tmp_path, monkeypatch, capsys
 ):
     from alphacore_cli.improvement import optimize
 
     captured = {}
-    provider = types.ModuleType("alphahebe.integrations.diana.optimize")
+    provider = types.ModuleType("alphahebe.improvement_service.api")
 
     def run_file(config_path, output, *, resume):
         captured.update(config_path=config_path, output=output, resume=resume)
@@ -126,9 +122,7 @@ def test_optimize_command_passes_recipe_location_and_resume_to_domain(
     provider.IMPROVEMENT_SERVICE_API_VERSION = 1
 
     def load(name):
-        if historical and name == "alphahebe.improvement_service.api":
-            raise ModuleNotFoundError("Historical provider", name=name)
-        assert name == (provider.__name__ if historical else "alphahebe.improvement_service.api")
+        assert name == "alphahebe.improvement_service.api"
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)

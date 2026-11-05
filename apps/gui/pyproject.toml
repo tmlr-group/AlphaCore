@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphacore-gui"
-version = "0.1.0"
+version = "0.2.0"
 description = "Independent Alpha workbench over public backend services"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -12,6 +12,9 @@ license-files = ["LICENSE", "NOTICE"]
 dependencies = []
 
 [project.optional-dependencies]
+apollo = ["alphaapollo>=4.0.0.dev0,<5"]
+diana = ["alphadiana>=0.2,<0.3"]
+hebe = ["alphahebe>=0.2,<0.3"]
 dev = ["pytest>=8,<10", "build>=1.2,<2"]
 evaluation = ["fastapi>=0.100", "uvicorn[standard]>=0.20", "httpx>=0.24"]
 

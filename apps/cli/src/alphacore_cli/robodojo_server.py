@@ -9,7 +9,6 @@ from pathlib import Path
 from ._serving import provider
 
 MODULE = "alphaapollo.domains.robotics.policy.serving.robodojo_server"
-LEGACY_MODULE = "alphaapollo.common.generation.vla.serving.robodojo_server"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -19,7 +18,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1", choices=["127.0.0.1"])
     parser.add_argument("--port", type=int, default=18830)
     args = parser.parse_args(argv)
-    provider(parser, MODULE, legacy=LEGACY_MODULE).serve(**vars(args))
+    provider(parser, MODULE).serve(**vars(args))
     return 0
 
 

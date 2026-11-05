@@ -6,13 +6,7 @@ from pathlib import Path
 
 
 def _load_migration():
-    module = "alphaapollo.task_service.migrate"
-    try:
-        return import_module(module)
-    except ModuleNotFoundError as error:
-        if error.name != module and not module.startswith(str(error.name) + "."):
-            raise
-        return import_module("alphaapollo.workbench.migrate")
+    return import_module("alphaapollo.task_service.migrate")
 
 
 def main(argv=None):
