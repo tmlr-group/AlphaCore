@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "combination_id": "652-139-69-structure-mac",
+  "combination_id": "652-139-69-canonical-only-mac",
   "status": "approved",
   "build": {
     "python": "3.13.18",
@@ -11,62 +11,62 @@
   },
   "packages": {
     "alphacore": {
-      "version": "0.1.0",
-      "wheel_filename": "alphacore-0.1.0-py3-none-any.whl",
-      "sha256": "60d49505a790c50bde97203cb8fc1bb7da855a592360e82713e9a6d7b8826200",
+      "version": "0.1.1",
+      "wheel_filename": "alphacore-0.1.1-py3-none-any.whl",
+      "sha256": "fdaab96293a47e50c60ec21594e33b129755ddc83de9082bada876af391266e5",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaCore",
-        "revision": "8eee3c9b1a1405363c068f8daf24bdf8aefa62f7",
+        "revision": "4d84ce1304900793138bf1a73a79ce4818eee0d8",
         "subdirectory": "."
       }
     },
     "alphacore-cli": {
-      "version": "0.1.0",
-      "wheel_filename": "alphacore_cli-0.1.0-py3-none-any.whl",
-      "sha256": "f8c7bf74c23c128f02573749d63800b8014f0e51eb5c45ced010d9a53214744b",
+      "version": "0.2.0",
+      "wheel_filename": "alphacore_cli-0.2.0-py3-none-any.whl",
+      "sha256": "eaa662a9c272563edc1ab2184315a7edf2978602c1d4a5152a0bc332504a291f",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaCore",
-        "revision": "4733767f426a4ded1e4fb70e0e336d6a9209cc7a",
+        "revision": "6647d51f8943ca66eaf44a1ad8d61279d9748da0",
         "subdirectory": "apps/cli"
       }
     },
     "alphacore-gui": {
-      "version": "0.1.0",
-      "wheel_filename": "alphacore_gui-0.1.0-py3-none-any.whl",
-      "sha256": "449824a8f2d93b69567ff5c9d5ba5bee43fab37204180d08c6c14ddf54b69cb6",
+      "version": "0.2.0",
+      "wheel_filename": "alphacore_gui-0.2.0-py3-none-any.whl",
+      "sha256": "eba8f176237b4b02d1f2cabfdb361424b86b95c98aceceb3b43578d322fee5d8",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaCore",
-        "revision": "4733767f426a4ded1e4fb70e0e336d6a9209cc7a",
+        "revision": "3e70a199de76a33a1e97bca680726a8f6b9a6728",
         "subdirectory": "apps/gui"
       }
     },
     "alphaapollo": {
-      "version": "3.1.0.dev0",
-      "wheel_filename": "alphaapollo-3.1.0.dev0-py3-none-any.whl",
-      "sha256": "ac9a96449c0ed0a1aa33818a07d5588685fe406acefc18f8d57e37296b0be397",
+      "version": "4.0.0.dev0",
+      "wheel_filename": "alphaapollo-4.0.0.dev0-py3-none-any.whl",
+      "sha256": "0dbd08eb28c7216fd5a1c1eed346d87208b46a7564d064c63c40540bce6fc931",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaApollo",
-        "revision": "c1b45b243bcb97660be15c645afe9c0a95aad160",
+        "revision": "f4383c4e2f30cb26e501bb7ebd058565a00816fb",
         "subdirectory": "."
       }
     },
     "alphadiana": {
-      "version": "0.1.1",
-      "wheel_filename": "alphadiana-0.1.1-py3-none-any.whl",
-      "sha256": "a495adce821489b965ec13d9f22dc77dd86ccb7b94c74d4bd72417474ad50e66",
+      "version": "0.2.0",
+      "wheel_filename": "alphadiana-0.2.0-py3-none-any.whl",
+      "sha256": "ee1bf543ffc42072f330ac4d2cfe65802b30758fe1fdc99192309307275f9bf2",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaDiana",
-        "revision": "bb44beb6efb9ba8653c64482f692f96667b1fbae",
+        "revision": "1ae9b8e7b5508c6c913ea1043f439b5f36620d06",
         "subdirectory": "."
       }
     },
     "alphahebe": {
-      "version": "0.1.1",
-      "wheel_filename": "alphahebe-0.1.1-py3-none-any.whl",
-      "sha256": "493ef61bfc754fdd0613fe9677804698eb9c6c0b65b153e3879087b706e5dd79",
+      "version": "0.2.0",
+      "wheel_filename": "alphahebe-0.2.0-py3-none-any.whl",
+      "sha256": "c18f14cdd590b8e76ac8bab9143f5be85187a6cd3248416e42cce8a5f279842d",
       "source": {
         "repository": "https://github.com/tmlr-group/AlphaHebe",
-        "revision": "631ad02fb634d5e70c5c462a69527f4d2a7d2688",
+        "revision": "79c621b6f7010522f9a0ef2462c0cc23a0779c1a",
         "subdirectory": "."
       }
     }

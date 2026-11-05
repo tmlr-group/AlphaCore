@@ -81,3 +81,10 @@ every recorded path and the full component schema with the current Core app.
 
 Linux/NVIDIA, real model, container, and training validation remain separate
 and deferred under the user's existing scope limits.
+
+## Qualified offline delivery
+
+The bounded Mac structural qualification and exact wheel identities are now recorded in
+[the canonical-only delivery report](../validation/2026-11-05-canonical-only-mac.md).
+All four offline consumers and 77 distribution-metadata checks passed. Original
+issues remain open for the explicit owner-deferred acceptance listed in that report.
