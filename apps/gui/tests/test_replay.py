@@ -1,5 +1,7 @@
 """Replay transport owns presentation; injected providers own recorded data."""
 
+import subprocess
+import sys
 from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -96,3 +98,31 @@ def test_replay_http_assets_ranges_and_provider_media_boundary(tmp_path):
         server.server_close()
         thread.join(timeout=5)
         assert not thread.is_alive()
+
+
+def test_replay_can_render_without_importing_a_backend(tmp_path):
+    code = """
+import importlib.abc, sys
+from pathlib import Path
+class Forbid(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'alphaapollo', 'alphadiana', 'alphahebe', 'alphacore'}:
+            raise AssertionError('Unexpected backend import: ' + fullname)
+sys.meta_path.insert(0, Forbid())
+from alphacore_gui.replay import ReplaySource, render
+from alphacore_gui.replay.app import UI_ASSETS, STATIC_ROOT
+source = ReplaySource(lambda p: [], lambda p: [], lambda *a, **k: {},
+                      lambda p: {}, lambda *a: None, lambda *a: None)
+assert 'Nothing to show' in render(Path('.'), source=source)
+for filename, content_type in UI_ASSETS.values():
+    assert (STATIC_ROOT / filename).read_bytes()
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not list(tmp_path.iterdir())
