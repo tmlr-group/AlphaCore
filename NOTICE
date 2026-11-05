@@ -61,3 +61,10 @@ retention, export and verification policies remain application-owned.
 Neutral VLA contracts/results and bounded OpenPI transport mechanisms were
 extracted from AlphaApollo a437a52f under Apache License 2.0. Application source
 pins, benchmark adapters and GPU provenance policies remain caller-owned.
+
+The generic container command, GPU argument, port, proxy, socket, and local
+workspace mechanisms in alphacore/execution/container_runtime and
+alphacore/execution/local.py were extracted from AlphaDiana
+7400d50ef8d62fd8d1e5a86874728111a4434580 under Apache License 2.0.
+Evaluation sandbox registration, typed evaluation results, configured API
+version environment variables, and workload policy remain Diana-owned.
