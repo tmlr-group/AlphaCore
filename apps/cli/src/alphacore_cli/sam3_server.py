@@ -9,7 +9,6 @@ from pathlib import Path
 from ._serving import provider
 
 MODULE = "alphaapollo.domains.robotics.tools.serving.sam3"
-LEGACY_MODULE = "alphaapollo.common.execution.tools.robotics.serving.sam3"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -20,7 +19,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--artifact-root", required=True, type=Path)
     parser.add_argument("--device", default="cpu")
     args = parser.parse_args(argv)
-    provider(parser, MODULE, legacy=LEGACY_MODULE).serve(**vars(args))
+    provider(parser, MODULE).serve(**vars(args))
     return 0
 
 

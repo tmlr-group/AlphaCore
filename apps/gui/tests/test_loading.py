@@ -3,7 +3,7 @@ import sys
 from types import SimpleNamespace
 
 import pytest
-from alphacore_gui import _provider_import, providers
+from alphacore_gui import providers
 
 
 def test_help_never_imports_backend_or_foundation(tmp_path):
@@ -32,6 +32,6 @@ runpy.run_module('alphacore_gui', run_name='__main__')
     ],
 )
 def test_incompatible_service_has_actionable_error(monkeypatch, provider, message):
-    monkeypatch.setattr(_provider_import, "import_module", lambda name: provider)
+    monkeypatch.setattr(providers, "import_module", lambda name: provider)
     with pytest.raises(RuntimeError, match=message):
         providers.load_apollo()

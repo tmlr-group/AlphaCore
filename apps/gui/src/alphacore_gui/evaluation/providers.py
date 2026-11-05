@@ -1,11 +1,11 @@
 """Load the versioned Diana evaluation service without private imports."""
 
-from alphacore_gui._provider_import import load_relocated
+from importlib import import_module
 
 
 def load_diana():
     try:
-        provider = load_relocated("alphadiana.evaluation_service.api", "alphadiana.dashboard.api")
+        provider = import_module("alphadiana.evaluation_service.api")
     except ModuleNotFoundError as error:
         raise RuntimeError(
             "The evaluation dashboard requires a compatible Diana installation. "

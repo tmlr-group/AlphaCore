@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "manifest_sha256": "cc6562f9d3eacaef90b5086150cfdfe29eddb66df0df715b21ead7eb66b438e7",
+  "manifest_sha256": "ef9a273eac6f6d0f42c28e6ae3fbd74b678e6ed1f634f210c2107515d9ba6ddf",
   "validator_sha256": "4c792dd6ba1c8a9573d7697eee8100d17a97d0315e1a5ef354a705c09d5bbcc0",
   "images": {
-    "AlphaCore-dev": "ghcr.io/andrewzhou924/alphacore-wheels:652-139-69-structure-mac",
-    "AlphaApollo-v3-dev": "ghcr.io/andrewzhou924/alphaapollo-wheels:652-139-69-structure-mac",
-    "AlphaDiana-dev": "ghcr.io/andrewzhou924/alphadiana-wheels:652-139-69-structure-mac",
-    "AlphaHebe-dev": "ghcr.io/andrewzhou924/alphahebe-wheels:652-139-69-structure-mac"
+    "AlphaCore-dev": "ghcr.io/andrewzhou924/alphacore-wheels:652-139-69-canonical-only-mac",
+    "AlphaApollo-v3-dev": "ghcr.io/andrewzhou924/alphaapollo-wheels:652-139-69-canonical-only-mac",
+    "AlphaDiana-dev": "ghcr.io/andrewzhou924/alphadiana-wheels:652-139-69-canonical-only-mac",
+    "AlphaHebe-dev": "ghcr.io/andrewzhou924/alphahebe-wheels:652-139-69-canonical-only-mac"
   }
 }

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("fastapi")
-pytest.importorskip("alphadiana.dashboard.api")
+pytest.importorskip("alphadiana.evaluation_service.api")
 from alphacore_gui.evaluation.app import create_app
 from fastapi.testclient import TestClient
 
@@ -27,7 +27,7 @@ def test_public_provider_import_has_no_transport_or_startup_effects(tmp_path):
     code = """
 import os, pathlib, sys
 before = dict(os.environ)
-import alphadiana.dashboard.api as api
+import alphadiana.evaluation_service.api as api
 assert api.DASHBOARD_API_VERSION == 1
 assert dict(os.environ) == before
 for name in ('fastapi', 'uvicorn', 'alphacore_gui', 'alphaapollo', 'alphahebe'):
@@ -94,16 +94,13 @@ def test_packaged_frontend_and_unknown_api(tmp_path):
             assert client.get(f"/assets/{asset.name}").content == asset.read_bytes()
 
 
-def test_legacy_and_canonical_routes_keep_the_same_openapi_contract(tmp_path):
-    from alphadiana.dashboard.backend import analysis_api, api
-    from fastapi import FastAPI
+def test_routes_preserve_recorded_openapi_v1_contract(tmp_path):
+    import json
+    from pathlib import Path
 
-    legacy = FastAPI()
-    legacy.include_router(api.router)
-    legacy.include_router(analysis_api.router)
-    canonical = create_app(results_dir=tmp_path, configs_dir=tmp_path)
-    old = legacy.openapi()
-    new = canonical.openapi()
+    fixture = Path(__file__).parent / "fixtures" / "evaluation-openapi-v1.json"
+    old = json.loads(fixture.read_text())
+    new = create_app(results_dir=tmp_path, configs_dir=tmp_path).openapi()
     for path, contract in old["paths"].items():
         assert new["paths"][path] == contract
     assert new["components"] == old["components"]

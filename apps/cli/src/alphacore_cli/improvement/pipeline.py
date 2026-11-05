@@ -1,4 +1,4 @@
-"""Run a complete declared pipeline: python -m alphahebe.pipeline recipe.yaml."""
+"""Run a complete declared pipeline: alpha-improvement-pipeline recipe.yaml."""
 
 from __future__ import annotations
 

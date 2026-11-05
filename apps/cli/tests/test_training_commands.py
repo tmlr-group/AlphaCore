@@ -28,7 +28,6 @@ importlib.import_module('alphacore_cli.{module_name}')
     subprocess.run([sys.executable, "-I", "-c", code], check=True)
 
 
-@pytest.mark.parametrize("historical", [False, True])
 @pytest.mark.parametrize(
     "module_name,version,operation",
     [
@@ -37,22 +36,20 @@ importlib.import_module('alphacore_cli.{module_name}')
     ],
 )
 def test_training_dispatch_preserves_config_and_rejects_wrong_api(
-    monkeypatch, module_name, version, operation, historical
+    monkeypatch, module_name, version, operation
 ):
     module = importlib.import_module("alphacore_cli." + module_name)
     config = {"nested": {"model": "explicit-fixture"}}
     received = []
-    selected_version = version if historical else "IMPROVEMENT_SERVICE_API_VERSION"
+    selected_version = "IMPROVEMENT_SERVICE_API_VERSION"
     selected_operation = (
-        operation if historical or module_name != "off_policy" else "run_off_policy"
+        operation if module_name != "off_policy" else "run_off_policy"
     )
     provider = SimpleNamespace(
         **{selected_version: 1, selected_operation: lambda value: received.append(value) or "done"}
     )
 
     def load(name):
-        if historical and name == "alphahebe.improvement_service.api":
-            raise ModuleNotFoundError("Historical provider", name="alphahebe.improvement_service")
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)
@@ -87,8 +84,7 @@ def test_pretraining_forwards_parser_and_initial_timestamp(monkeypatch):
     assert args.diff_t_min == 0.2
 
 
-@pytest.mark.parametrize("historical", [False, True])
-def test_mapping_preserves_export_arguments(monkeypatch, historical):
+def test_mapping_preserves_export_arguments(monkeypatch):
     from alphacore_cli import checkpoint_mapping
 
     received = []
@@ -107,13 +103,7 @@ def test_mapping_preserves_export_arguments(monkeypatch, historical):
     )
 
     def load(name):
-        if historical and name == "alphahebe.improvement_service.api":
-            raise ModuleNotFoundError("Historical provider", name=name)
-        assert name == (
-            "alphahebe.integrations.megatron.converters"
-            if historical
-            else "alphahebe.improvement_service.api"
-        )
+        assert name == "alphahebe.improvement_service.api"
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)
