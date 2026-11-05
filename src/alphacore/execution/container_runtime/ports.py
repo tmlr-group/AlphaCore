@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-
 _PORT_LINE_RE = re.compile(
     r"^(?:(?P<container_port>\d+)/(?:tcp|udp)\s*->\s*)?"
     r"(?P<host>\[[^\]]+\]|[^:]+):(?P<host_port>\d+)$"

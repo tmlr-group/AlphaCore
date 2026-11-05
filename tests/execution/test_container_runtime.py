@@ -22,16 +22,37 @@ def test_container_create_keeps_explicit_options_and_never_uses_shell():
         return subprocess.CompletedProcess(argv, 0, "owned-id\n", "")
 
     cli = PodmanCLI(binary="explicit-podman", runner=run, default_timeout=31)
-    assert cli.create(
-        "org/image:tag", name="owned", command=["echo", "a;b"],
-        env={"TOKEN": "secret", "VISIBLE": "value"}, workdir="/work",
-        ports={8000: "127.0.0.1:19641"}, extra_args=["--label", "owner=fixture"],
-    ) == "owned-id"
+    assert (
+        cli.create(
+            "org/image:tag",
+            name="owned",
+            command=["echo", "a;b"],
+            env={"TOKEN": "secret", "VISIBLE": "value"},
+            workdir="/work",
+            ports={8000: "127.0.0.1:19641"},
+            extra_args=["--label", "owner=fixture"],
+        )
+        == "owned-id"
+    )
     argv, options = captured[0]
     assert argv == [
-        "explicit-podman", "create", "--name", "owned", "--workdir", "/work",
-        "--env", "TOKEN=secret", "--env", "VISIBLE=value", "-p", "127.0.0.1:19641:8000",
-        "--label", "owner=fixture", "docker.io/org/image:tag", "echo", "a;b",
+        "explicit-podman",
+        "create",
+        "--name",
+        "owned",
+        "--workdir",
+        "/work",
+        "--env",
+        "TOKEN=secret",
+        "--env",
+        "VISIBLE=value",
+        "-p",
+        "127.0.0.1:19641:8000",
+        "--label",
+        "owner=fixture",
+        "docker.io/org/image:tag",
+        "echo",
+        "a;b",
     ]
     assert options == dict(shell=False, capture_output=True, text=True, timeout=31, input=None)
 
@@ -81,13 +102,23 @@ def test_ownership_filter_is_mandatory():
 
 def test_ports_gpu_proxy_and_socket_are_generic(monkeypatch):
     port = parse_podman_port_output("8000/tcp -> 0.0.0.0:19641")[0]
-    assert (port.container_port, port.host_port, port.api_base) == (8000, 19641, "http://127.0.0.1:19641")
+    assert (port.container_port, port.host_port, port.api_base) == (
+        8000,
+        19641,
+        "http://127.0.0.1:19641",
+    )
     assert nvidia_cdi_args(["0", "1"]) == [
-        "--device", "nvidia.com/gpu=0", "--device", "nvidia.com/gpu=1",
-        "--security-opt", "label=disable",
+        "--device",
+        "nvidia.com/gpu=0",
+        "--device",
+        "nvidia.com/gpu=1",
+        "--security-opt",
+        "label=disable",
     ]
     assert nvidia_cdi_args(None) == []
-    proxy = podman_proxy_env({"HTTPS_PROXY": "http://user:pass@127.0.0.1:8080", "UNRELATED": "ignored"})
+    proxy = podman_proxy_env(
+        {"HTTPS_PROXY": "http://user:pass@127.0.0.1:8080", "UNRELATED": "ignored"}
+    )
     assert proxy["HTTPS_PROXY"] == "http://user:pass@host.containers.internal:8080"
     assert "UNRELATED" not in proxy
     assert "host.containers.internal" in proxy["NO_PROXY"].split(",")

@@ -10,10 +10,13 @@ from alphacore.execution.local import LocalWorkspace
 
 def test_execute_captures_exit_output_and_working_directory(tmp_path):
     workspace = LocalWorkspace(str(tmp_path))
-    result = workspace.execute([
-        sys.executable, "-c",
-        "import os,sys;print(os.getcwd());print('failure', file=sys.stderr);sys.exit(7)",
-    ])
+    result = workspace.execute(
+        [
+            sys.executable,
+            "-c",
+            "import os,sys;print(os.getcwd());print('failure', file=sys.stderr);sys.exit(7)",
+        ]
+    )
     assert result.exit_code == 7
     assert Path(result.stdout.strip()) == tmp_path
     assert result.stderr == "failure\n"
@@ -35,7 +38,9 @@ def test_owned_directory_is_removed_and_argv_is_not_a_shell():
     workspace.close()
 
 
-@pytest.mark.parametrize("command", ["echo x;y", "echo x|y", "echo x&y", "echo\nx", "echo `x`", "echo $(x)"])
+@pytest.mark.parametrize(
+    "command", ["echo x;y", "echo x|y", "echo x&y", "echo\nx", "echo `x`", "echo $(x)"]
+)
 def test_string_commands_reject_shell_syntax(tmp_path, command):
     with pytest.raises(ValueError, match="Unsafe shell"):
         LocalWorkspace(str(tmp_path)).execute(command)
@@ -44,7 +49,10 @@ def test_string_commands_reject_shell_syntax(tmp_path, command):
 @pytest.mark.parametrize("relative", ["../outside", "/absolute"])
 def test_file_operations_refuse_path_escape(tmp_path, relative):
     workspace = LocalWorkspace(str(tmp_path))
-    for operation in (lambda: workspace.upload(relative, b"x"), lambda: workspace.download(relative)):
+    for operation in (
+        lambda: workspace.upload(relative, b"x"),
+        lambda: workspace.download(relative),
+    ):
         with pytest.raises(ValueError, match="Path traversal"):
             operation()
 

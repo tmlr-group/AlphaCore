@@ -1,16 +1,15 @@
 """Shell-free local workspace operations; no isolation or evaluation policy."""
 
 import os
-import shutil
 import shlex
+import shutil
 import subprocess
 import tempfile
 import time
 import uuid
 from collections.abc import Sequence
-from pathlib import Path
-
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)

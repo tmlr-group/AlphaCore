@@ -39,8 +39,7 @@ class PodmanError(RuntimeError):
     def __init__(self, result: PodmanResult) -> None:
         self.result = result
         msg = (
-            f"podman command failed with exit {result.returncode}: "
-            f"{' '.join(result.redacted_argv)}"
+            f"podman command failed with exit {result.returncode}: {' '.join(result.redacted_argv)}"
         )
         if result.stderr.strip():
             msg = f"{msg}: {result.stderr.strip()}"
@@ -221,18 +220,20 @@ class PodmanCLI:
         timeout: float | None = None,
     ) -> str:
         args = ["create"]
-        args.extend(self._container_options(
-            name=name,
-            env=env,
-            workdir=workdir,
-            user=user,
-            entrypoint=entrypoint,
-            volumes=volumes,
-            ports=ports,
-            network=network,
-            remove=remove,
-            extra_args=extra_args,
-        ))
+        args.extend(
+            self._container_options(
+                name=name,
+                env=env,
+                workdir=workdir,
+                user=user,
+                entrypoint=entrypoint,
+                volumes=volumes,
+                ports=ports,
+                network=network,
+                remove=remove,
+                extra_args=extra_args,
+            )
+        )
         args.append(normalize_podman_image_ref(image))
         if command:
             args.extend(str(part) for part in command)
@@ -259,25 +260,31 @@ class PodmanCLI:
         args = ["run"]
         if detach:
             args.append("-d")
-        args.extend(self._container_options(
-            name=name,
-            env=env,
-            workdir=workdir,
-            user=user,
-            entrypoint=entrypoint,
-            volumes=volumes,
-            ports=ports,
-            network=network,
-            remove=remove,
-            extra_args=extra_args,
-        ))
+        args.extend(
+            self._container_options(
+                name=name,
+                env=env,
+                workdir=workdir,
+                user=user,
+                entrypoint=entrypoint,
+                volumes=volumes,
+                ports=ports,
+                network=network,
+                remove=remove,
+                extra_args=extra_args,
+            )
+        )
         args.append(normalize_podman_image_ref(image))
         if command:
             args.extend(str(part) for part in command)
         return self._run(args, timeout=timeout)
 
     def start_attached(
-        self, container_id: str, *, input_text: str, timeout: float | None,
+        self,
+        container_id: str,
+        *,
+        input_text: str,
+        timeout: float | None,
     ) -> PodmanResult:
         """Attach after owned creation; explicit None means no execution deadline.
 
@@ -286,7 +293,8 @@ class PodmanCLI:
         """
         return self._run(
             ["start", "--attach", "--interactive", container_id],
-            input_text=input_text, timeout=timeout,
+            input_text=input_text,
+            timeout=timeout,
             use_default_timeout=False,
         )
 
@@ -450,7 +458,9 @@ class PodmanCLI:
         for spec in volume_specs:
             if spec:
                 args.extend(["-v", spec])
-        for container_port, host_port in sorted((ports or {}).items(), key=lambda item: str(item[0])):
+        for container_port, host_port in sorted(
+            (ports or {}).items(), key=lambda item: str(item[0])
+        ):
             spec = str(container_port)
             if host_port not in (None, ""):
                 spec = f"{host_port}:{container_port}"

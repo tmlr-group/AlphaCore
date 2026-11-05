@@ -6,7 +6,6 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-
 DEFAULT_PODMAN_DOCKER_API_VERSION = "1.41"
 
 
