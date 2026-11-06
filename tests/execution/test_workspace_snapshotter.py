@@ -53,6 +53,33 @@ def test_malformed_archive_preserves_current_workspace(tmp_path):
     assert _read_tree(workspace) == {"unsaved.txt": b"keep current work"}
 
 
+@pytest.mark.parametrize("workspace", ["/tmp/..", "/tmp/../"])
+def test_root_alias_is_rejected_before_loading_or_touching_contents(workspace, monkeypatch):
+    snapshotter = WorkspaceSnapshotter()
+    monkeypatch.setattr(
+        snapshotter, "_load", lambda ref: pytest.fail("root alias reached archive loading")
+    )
+    with pytest.raises(SnapshotError, match="filesystem root"):
+        snapshotter.restore(workspace, "a" * 64)
+
+
+def test_snapshot_store_binds_its_actual_directory_once(tmp_path):
+    workspace, store, other = (tmp_path / name for name in ("workspace", "store", "other"))
+    for path in (workspace, store, other):
+        path.mkdir()
+    (workspace / "value").write_bytes(b"admitted contents")
+    alias = tmp_path / "store-link"
+    alias.symlink_to(store, target_is_directory=True)
+    snapshotter = WorkspaceSnapshotter(alias)
+    ref = snapshotter.snapshot(workspace)
+    alias.unlink()
+    alias.symlink_to(other, target_is_directory=True)
+    (workspace / "value").write_bytes(b"current work")
+    snapshotter.restore(workspace, ref)
+    assert (workspace / "value").read_bytes() == b"admitted contents"
+    assert not list(other.iterdir())
+
+
 def test_legacy_archive_must_match_its_reference_before_restore(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()

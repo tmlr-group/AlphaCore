@@ -43,7 +43,7 @@ class WorkspaceSnapshotter:
             adequate for in-process round-trips and unit tests.
         """
         self._store_root: pathlib.Path | None = (
-            pathlib.Path(store_root).absolute() if store_root is not None else None
+            pathlib.Path(store_root).resolve() if store_root is not None else None
         )
         self._mem_store: dict[str, bytes] | None = {} if self._store_root is None else None
         if self._store_root is not None:
@@ -76,7 +76,10 @@ class WorkspaceSnapshotter:
         only after staging succeeds; a failed commit rolls its moves back.
         """
         root = pathlib.Path(workspace).absolute()
-        if root.is_symlink() or root == pathlib.Path(root.anchor):
+        if root.is_symlink():
+            raise SnapshotError("workspace must be a real directory below the filesystem root")
+        root = root.resolve()
+        if root == pathlib.Path(root.anchor):
             raise SnapshotError("workspace must be a real directory below the filesystem root")
         if root.exists() and not root.is_dir():
             raise SnapshotError(f"workspace {root} is not a directory")
