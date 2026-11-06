@@ -134,6 +134,24 @@ def test_restore_keeps_workspace_inode(tmp_path):
     assert workspace.stat().st_ino == inode
 
 
+def test_restore_needs_no_write_access_to_workspace_parent(tmp_path):
+    if os.getuid() == 0:
+        pytest.skip("permission regression requires an ordinary user")
+    parent = tmp_path / "mounted-parent"
+    workspace = parent / "workspace"
+    workspace.mkdir(parents=True)
+    (workspace / "value").write_bytes(b"snapshot")
+    snapshotter = WorkspaceSnapshotter()
+    ref = snapshotter.snapshot(workspace)
+    (workspace / "value").write_bytes(b"current")
+    parent.chmod(0o555)
+    try:
+        snapshotter.restore(workspace, ref)
+        assert _read_tree(workspace) == {"value": b"snapshot"}
+    finally:
+        parent.chmod(0o755)
+
+
 def test_restore_rolls_back_a_failed_commit(tmp_path, monkeypatch):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -173,7 +191,7 @@ def test_failed_rollback_retains_originals_for_recovery(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "replace", refuse_workspace_write)
     with pytest.raises(SnapshotError, match="originals retained"):
         snapshotter.restore(workspace, ref)
-    backups = list(tmp_path.glob(".snapshot-previous-*"))
+    backups = list(workspace.glob(".snapshot-previous-*"))
     assert len(backups) == 1
     assert _read_tree(backups[0]) == {"unsaved": b"keep"}
 

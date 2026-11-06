@@ -78,7 +78,9 @@ tests passed all 21 cases (`p6-workspace-provider313`).
 
 Restore checks the bounded reference and extracts into private staging before
 changing the live workspace. Replacement preserves the workspace root inode and
-requires exclusive caller access. A failed replacement rolls back its moves;
+requires exclusive caller access throughout restore. Private staging and backup
+directories live inside the workspace, so mounts need no parent write access or
+cross-filesystem moves. A failed replacement rolls back its moves;
 if rollback also fails, the error identifies the retained recovery directory.
 Disk snapshots retain the existing `<ref>.tar` layout without retaining every
 archive in memory. Workspace and snapshot-store roots must not overlap.

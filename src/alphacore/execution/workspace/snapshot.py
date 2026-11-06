@@ -33,7 +33,7 @@ class WorkspaceSnapshotter:
 
     Canonical tar bytes live either in memory or in the caller's on-disk store.
     Restore validates and extracts in private staging before replacing contents.
-    The caller must hold exclusive workspace access during that replacement.
+    The caller must hold exclusive workspace access throughout restore.
     """
 
     def __init__(self, store_root: str | pathlib.Path | None = None) -> None:
@@ -86,15 +86,12 @@ class WorkspaceSnapshotter:
         self._check_store_separation(root)
         tar_bytes = self._load(ref)
         try:
-            root.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(
-                prefix=".snapshot-restore-", dir=root.parent
-            ) as holder:
+            root.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".snapshot-restore-", dir=root) as holder:
                 staging = pathlib.Path(holder) / "workspace"
                 staging.mkdir()
                 with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:") as tar:
                     self._extract_data_tar(tar, staging)
-                root.mkdir(exist_ok=True)
                 self._commit_restore(staging, root)
         except (OSError, tarfile.TarError, ValueError) as exc:
             raise SnapshotError(f"workspace restore failed: {exc}") from exc
@@ -109,13 +106,19 @@ class WorkspaceSnapshotter:
     @staticmethod
     def _commit_restore(staging: pathlib.Path, root: pathlib.Path) -> None:
         # Keep the root inode: mounted workspaces and leases can retain it.
-        backup = pathlib.Path(tempfile.mkdtemp(prefix=".snapshot-previous-", dir=root.parent))
+        # Both roots belong to the writable workspace filesystem, including
+        # when the workspace is a mount whose parent is read-only/different.
+        backup = pathlib.Path(tempfile.mkdtemp(prefix=".snapshot-previous-", dir=root))
         moved, installed = [], []
         try:
             for child in list(root.iterdir()):
+                if child in (backup, staging.parent):
+                    continue
                 os.replace(child, backup / child.name)
                 moved.append(child.name)
             for child in list(staging.iterdir()):
+                if child.name in (backup.name, staging.parent.name):
+                    raise SnapshotError("snapshot member conflicts with active restore staging")
                 os.replace(child, root / child.name)
                 installed.append(child.name)
         except BaseException:
