@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import shutil
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -150,59 +149,56 @@ class ArtifactStore:
         provenance: ProvenanceRef | None = None,
         contamination_flags: list[str] | None = None,
     ) -> Artifact:
-        """Store a file without loading its full content into memory."""
+        """Copy one source stream and publish its completed content-addressed file."""
         source = Path(source)
         if not source.is_file():
             raise ValueError(f"ArtifactStore.put_file source must be a file: {source}")
         _validate_put_metadata(type_, created_by)
 
-        digest_builder = hashlib.sha256()
-        with source.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                digest_builder.update(chunk)
-        digest = digest_builder.hexdigest()
-        path = self._path_for(digest)
-        shard_existed = path.parent.exists()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.parent.chmod(0o700)
-        if not shard_existed:
-            _fsync_directory(self._root)
-        if not path.exists():
-            with (
-                source.open("rb") as input_handle,
-                NamedTemporaryFile(
-                    dir=path.parent,
-                    delete=False,
-                ) as tmp,
-            ):
-                temporary_path = Path(tmp.name)
-                shutil.copyfileobj(input_handle, tmp, length=1024 * 1024)
-                tmp.flush()
-                os.fsync(tmp.fileno())
+        temporary = NamedTemporaryFile(dir=self._root, delete=False)
+        temporary_path = Path(temporary.name)
+        try:
+            digest_builder = hashlib.sha256()
+            with temporary, source.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    temporary.write(chunk)
+                    digest_builder.update(chunk)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            digest = digest_builder.hexdigest()
+            path = self._path_for(digest)
+            shard_existed = path.parent.exists()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.parent.chmod(0o700)
+            if not shard_existed:
+                _fsync_directory(self._root)
+
+            # Publishing must not replace a blob installed by another writer.
             try:
-                if not path.exists():
-                    os.replace(temporary_path, path)
-                    _fsync_directory(path.parent)
-            finally:
-                temporary_path.unlink(missing_ok=True)
+                os.link(temporary_path, path)
+            except FileExistsError:
+                path.chmod(0o600)
+                actual_builder = hashlib.sha256()
+                with path.open("rb") as handle:
+                    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                        actual_builder.update(chunk)
+                if actual_builder.hexdigest() != digest:
+                    raise ValueError(
+                        f"artifact content hash mismatch for {digest}; "
+                        "refusing false-success put_file"
+                    )
+            else:
+                _fsync_directory(path.parent)
 
-        path.chmod(0o600)
-        actual_builder = hashlib.sha256()
-        with path.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                actual_builder.update(chunk)
-        if actual_builder.hexdigest() != digest:
-            raise ValueError(
-                f"artifact content hash mismatch for {digest}; refusing false-success put_file"
+            return _artifact_for(
+                digest,
+                type_=type_,
+                created_by=created_by,
+                provenance=provenance,
+                contamination_flags=contamination_flags,
             )
-
-        return _artifact_for(
-            digest,
-            type_=type_,
-            created_by=created_by,
-            provenance=provenance,
-            contamination_flags=contamination_flags,
-        )
+        finally:
+            temporary_path.unlink(missing_ok=True)
 
     def ref(self, artifact: Artifact) -> ArtifactRef:
         return _ref_for(artifact)
