@@ -48,6 +48,21 @@ def test_put_is_write_once_and_get_detects_tampering(tmp_path: Path) -> None:
         store.get(store.ref(artifact))
 
 
+def test_new_bytes_publication_does_not_reread_the_completed_blob(tmp_path, monkeypatch):
+    store = ArtifactStore(tmp_path / "artifacts")
+    open_file = Path.open
+
+    def refuse_read(path, mode="r", *args, **kwargs):
+        if path.is_relative_to(store.root) and "r" in mode:
+            pytest.fail("new bytes publication must not reread its owned staged content")
+        return open_file(path, mode, *args, **kwargs)
+
+    with monkeypatch.context() as context:
+        context.setattr(Path, "open", refuse_read)
+        artifact = store.put(b"private immutable bytes", type_="output", created_by="test")
+    assert store.get(store.ref(artifact)) == b"private immutable bytes"
+
+
 @pytest.mark.parametrize(
     "bad_hash",
     [None, "../escape", "deadbeef", "g" * 64, "A" * 64],
@@ -221,7 +236,8 @@ def test_put_file_refuses_existing_corruption_without_replacing_it(tmp_path):
     assert len(tuple(store.root.glob("*/*"))) == 1
 
 
-def test_put_file_failed_staging_leaves_no_published_artifact(tmp_path, monkeypatch):
+@pytest.mark.parametrize("method", ["put", "put_file"])
+def test_put_file_failed_staging_leaves_no_published_artifact(tmp_path, monkeypatch, method):
     import alphacore.artifacts.store as storage
 
     source = tmp_path / "output.log"
@@ -233,7 +249,9 @@ def test_put_file_failed_staging_leaves_no_published_artifact(tmp_path, monkeypa
 
     monkeypatch.setattr(storage.os, "fsync", fail_sync)
     with pytest.raises(OSError, match="injected staging failure"):
-        store.put_file(source, type_="output", created_by="tool")
+        getattr(store, method)(
+            source if method == "put_file" else b"output", type_="output", created_by="tool"
+        )
 
     assert not tuple(store.root.iterdir())
 

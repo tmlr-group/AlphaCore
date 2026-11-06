@@ -76,6 +76,17 @@ does not select run retention or a verifier policy. The existing tar/git
 round-trip, symlink validation, Python 3.10 fallback and retryable lease release
 tests passed all 21 cases (`p6-workspace-provider313`).
 
+Restore checks the bounded reference and extracts into private staging before
+changing the live workspace. Replacement preserves the workspace root inode and
+requires exclusive caller access. A failed replacement rolls back its moves;
+if rollback also fails, the error identifies the retained recovery directory.
+Disk snapshots retain the existing `<ref>.tar` layout without retaining every
+archive in memory. Workspace and snapshot-store roots must not overlap.
+
+Artifact and snapshot publication share the standard-library `storage.publish_content`
+primitive. It publishes completed staging files without replacement. Fresh
+publications do not reread their bytes; an occupied address is checked before reuse.
+
 Frozen workspace wheel `72a37695` passed the same 21 cases with installed-only
 imports (`p6-workspace-independent-provider313`).
 

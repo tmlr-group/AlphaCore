@@ -38,6 +38,7 @@ Responsibility boundary (deliberately narrow):
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
@@ -162,8 +163,16 @@ class Provenance:
 
 
 def fingerprint(*parts: str) -> str:
-    """Stable short hash of the given identity parts (tokenizer/template stamp)."""
-    digest = hashlib.sha256(" ".join(parts).encode("utf-8")).hexdigest()
+    """Stamp identity parts using unambiguous JSON array encoding.
+
+    Legacy stamps remain opaque persisted values. A newly computed stamp uses
+    this encoding and requires an explicit new binding when compared to one
+    created by the former space-joined encoding.
+    """
+    if any(not isinstance(part, str) for part in parts):
+        raise TypeError("fingerprint parts must be strings")
+    encoded = json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    digest = hashlib.sha256(encoded).hexdigest()
     return digest[:16]
 
 

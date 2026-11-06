@@ -14,6 +14,12 @@ that remote computation stopped or interrupt a blocked filesystem operation.
 
 ## Explicit application admission
 
+`fingerprint(*parts)` encodes the ordered string tuple as a compact JSON array
+before hashing. Spaces and empty parts remain distinct. Its 16-character opaque
+shape is unchanged. Newly computed values differ from the former space-joined
+encoding; persisted historical values remain readable and are not rewritten.
+Consumers that compare against an old value must explicitly bind a new profile.
+
 An optional `local_profile` requires an explicit complete `ProfilePolicy`
 implementation. Missing hooks fail before constructing a provider client. The
 policy owns profile validation, local model identity, tool allowlists, resource

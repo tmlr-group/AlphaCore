@@ -13,18 +13,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from alphacore.artifacts.schemas import Artifact, ArtifactRef, ProvenanceRef
+from alphacore.storage import publish_content, sync_directory
 
 _SHA256_HEX_LENGTH = 64
 _HEX_CHARS = frozenset("0123456789abcdef")
-
-
-def _fsync_directory(directory: Path) -> None:
-    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    descriptor = os.open(directory, flags)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def _validate_sha256_digest(digest: str | None) -> str:
@@ -105,32 +97,16 @@ class ArtifactStore:
             raise TypeError("ArtifactStore.put expects bytes")
         _validate_put_metadata(type_, created_by)
         digest = hashlib.sha256(content).hexdigest()
-        path = self._path_for(digest)
-        shard_existed = path.parent.exists()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.parent.chmod(0o700)
-        if not shard_existed:
-            _fsync_directory(self._root)
-        if not path.exists():
-            with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-                temporary_path = Path(tmp.name)
-                tmp.write(content)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            try:
-                if not path.exists():
-                    os.replace(temporary_path, path)
-                    _fsync_directory(path.parent)
-            finally:
-                temporary_path.unlink(missing_ok=True)
-
-        path.chmod(0o600)
-        stored = path.read_bytes()
-        actual = hashlib.sha256(stored).hexdigest()
-        if actual != digest:
-            raise ValueError(
-                f"artifact content hash mismatch for {digest}; refusing false-success put"
-            )
+        temporary = NamedTemporaryFile(dir=self._root, delete=False)
+        temporary_path = Path(temporary.name)
+        try:
+            with temporary:
+                temporary.write(content)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            self._publish_staged(temporary_path, digest, operation="put")
+        finally:
+            temporary_path.unlink(missing_ok=True)
 
         return _artifact_for(
             digest,
@@ -166,29 +142,7 @@ class ArtifactStore:
                 temporary.flush()
                 os.fsync(temporary.fileno())
             digest = digest_builder.hexdigest()
-            path = self._path_for(digest)
-            shard_existed = path.parent.exists()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.parent.chmod(0o700)
-            if not shard_existed:
-                _fsync_directory(self._root)
-
-            # Publishing must not replace a blob installed by another writer.
-            try:
-                os.link(temporary_path, path)
-            except FileExistsError:
-                path.chmod(0o600)
-                actual_builder = hashlib.sha256()
-                with path.open("rb") as handle:
-                    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                        actual_builder.update(chunk)
-                if actual_builder.hexdigest() != digest:
-                    raise ValueError(
-                        f"artifact content hash mismatch for {digest}; "
-                        "refusing false-success put_file"
-                    )
-            else:
-                _fsync_directory(path.parent)
+            self._publish_staged(temporary_path, digest, operation="put_file")
 
             return _artifact_for(
                 digest,
@@ -199,6 +153,21 @@ class ArtifactStore:
             )
         finally:
             temporary_path.unlink(missing_ok=True)
+
+    def _publish_staged(self, temporary_path: Path, digest: str, *, operation: str) -> None:
+        """Publish completed private bytes without replacing another writer's blob."""
+        path = self._path_for(digest)
+        shard_existed = path.parent.exists()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.chmod(0o700)
+        if not shard_existed:
+            sync_directory(self._root)
+        try:
+            publish_content(temporary_path, path, digest=digest)
+        except ValueError as exc:
+            raise ValueError(
+                f"artifact content hash mismatch for {digest}; refusing false-success {operation}"
+            ) from exc
 
     def ref(self, artifact: Artifact) -> ArtifactRef:
         return _ref_for(artifact)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -10,6 +11,38 @@ import uuid
 from io import FileIO
 from pathlib import Path
 from weakref import WeakSet
+
+
+def sync_directory(directory: Path) -> None:
+    """Sync a caller-owned directory after publishing its completed files."""
+    descriptor = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def publish_content(staged: Path, destination: Path, *, digest: str) -> None:
+    """Publish closed, synced private content without replacing another writer.
+
+    The caller derives the address from the bytes it staged and owns both paths.
+    Only an already occupied address needs a content check; a fresh publication
+    reuses the completed staging inode without a second scan.
+    """
+    try:
+        os.link(staged, destination)
+    except FileExistsError:
+        if not stat.S_ISREG(destination.lstat().st_mode):
+            raise ValueError("existing content must be a regular file")
+        destination.chmod(0o600)
+        actual = hashlib.sha256()
+        with destination.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                actual.update(chunk)
+        if actual.hexdigest() != digest:
+            raise ValueError(f"existing content differs from its address {digest}")
+    else:
+        sync_directory(destination.parent)
 
 
 def _open_directory(path: Path) -> int:
