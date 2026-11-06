@@ -104,7 +104,7 @@ class PromptTokenizer(Protocol):
         *,
         add_generation_prompt: bool,
         tokenize: bool,
-    ) -> Sequence[int]: ...
+    ) -> Sequence[int] | Mapping[str, Any]: ...
 
     def decode(self, token_ids: Sequence[int]) -> str: ...
 
@@ -446,6 +446,10 @@ class VerlLLMServerGenerationBackend(GenerationBackend):
         ids = self._tokenizer.apply_chat_template(
             list(request.messages), add_generation_prompt=True, tokenize=True
         )
+        # Transformers 5 returns BatchEncoding unless return_dict=False is explicit.
+        # Preserve the tokenizer's actual token IDs; mapping iteration yields field names.
+        if isinstance(ids, Mapping):
+            ids = ids.get("input_ids", [])
         if isinstance(ids, (str, bytes)) or not isinstance(ids, Sequence) or not ids:
             raise GenerationError(
                 f"request {request.request_id!r}: tokenizer returned an empty prompt encoding"

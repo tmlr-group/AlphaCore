@@ -397,3 +397,48 @@ def test_span_without_logprobs_fails_loudly() -> None:
 def test_rejects_non_client() -> None:
     with pytest.raises(TypeError, match="VerlTokenClient"):
         VerlLLMServerGenerationBackend(object(), _FakeTokenizer(), model_name="m", tokenizer_id="t")
+
+
+def test_transformers_fast_batch_encoding_preserves_prompt_tokens():
+    pytest.importorskip("tokenizers")
+    pytest.importorskip("transformers")
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import Whitespace
+    from transformers import PreTrainedTokenizerFast
+
+    native = Tokenizer(WordLevel({"[UNK]": 0, "hi": 1, "user": 2}, unk_token="[UNK]"))
+    native.pre_tokenizer = Whitespace()
+    tokenizer = PreTrainedTokenizerFast(tokenizer_object=native, unk_token="[UNK]")
+    tokenizer.chat_template = "{% for m in messages %}{{ m['content'] }}{% endfor %}"
+    request = _req("real-transformers")
+    expected = tokenizer.apply_chat_template(
+        list(request.messages), tokenize=True, add_generation_prompt=True, return_dict=False
+    )
+    assert expected
+    client = _FakeClient()
+    response = _backend(client, tokenizer=tokenizer).generate(request)
+    assert response.prompt_token_ids == tuple(expected)
+    assert client.calls[0]["prompt_ids"] == expected
+
+
+@pytest.mark.parametrize(
+    "encoding",
+    [
+        {},
+        {"attention_mask": [1]},
+        {"input_ids": []},
+        {"input_ids": [[1, 2]]},
+        {"input_ids": [True]},
+        {"input_ids": "wrong"},
+    ],
+)
+def test_mapping_prompt_rejects_invalid_tokens_before_client(encoding):
+    class MappingTokenizer(_FakeTokenizer):
+        def apply_chat_template(self, conversation, *, add_generation_prompt, tokenize):
+            return encoding
+
+    client = _FakeClient()
+    with pytest.raises(GenerationError):
+        _backend(client, tokenizer=MappingTokenizer()).generate(_req("invalid-mapping"))
+    assert client.calls == []
