@@ -227,3 +227,9 @@ def test_fingerprint_is_stable_and_short() -> None:
     b = fingerprint("qwen", "rev1", "template-x")
     c = fingerprint("qwen", "rev2", "template-x")
     assert a == b and a != c and len(a) == 16
+
+
+def test_fingerprint_preserves_part_boundaries() -> None:
+    parts = [(), ("",), ("a b",), ("a", "b"), ("a ", "b"), ("a", " b")]
+    assert len({fingerprint(*value) for value in parts}) == len(parts)
+    assert fingerprint("tokenizer v1", "template") != fingerprint("tokenizer", "v1 template")

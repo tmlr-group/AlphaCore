@@ -11,11 +11,15 @@ No Docker/Ray imports at module top level (acceptance criterion).
 
 from __future__ import annotations
 
+import gc
+import hashlib
 import io
 import os
 import pathlib
 import subprocess
+import sys
 import tarfile
+import tracemalloc
 
 import pytest
 
@@ -29,6 +33,213 @@ def _read_tree(root: pathlib.Path) -> dict[str, bytes]:
         if path.is_file():
             out[path.relative_to(root).as_posix()] = path.read_bytes()
     return out
+
+
+def _legacy_archive(store, content):
+    store.mkdir(exist_ok=True)
+    ref = hashlib.sha256(content).hexdigest()
+    (store / f"{ref}.tar").write_bytes(content)
+    return ref
+
+
+def test_malformed_archive_preserves_current_workspace(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "unsaved.txt").write_bytes(b"keep current work")
+    store = tmp_path / "snapshots"
+    ref = _legacy_archive(store, b"not a tar archive")
+    with pytest.raises((SnapshotError, tarfile.TarError)):
+        WorkspaceSnapshotter(store).restore(workspace, ref)
+    assert _read_tree(workspace) == {"unsaved.txt": b"keep current work"}
+
+
+@pytest.mark.parametrize("workspace", ["/tmp/..", "/tmp/../"])
+def test_root_alias_is_rejected_before_loading_or_touching_contents(workspace, monkeypatch):
+    snapshotter = WorkspaceSnapshotter()
+    monkeypatch.setattr(
+        snapshotter, "_load", lambda ref: pytest.fail("root alias reached archive loading")
+    )
+    with pytest.raises(SnapshotError, match="filesystem root"):
+        snapshotter.restore(workspace, "a" * 64)
+
+
+def test_snapshot_store_binds_its_actual_directory_once(tmp_path):
+    workspace, store, other = (tmp_path / name for name in ("workspace", "store", "other"))
+    for path in (workspace, store, other):
+        path.mkdir()
+    (workspace / "value").write_bytes(b"admitted contents")
+    alias = tmp_path / "store-link"
+    alias.symlink_to(store, target_is_directory=True)
+    snapshotter = WorkspaceSnapshotter(alias)
+    ref = snapshotter.snapshot(workspace)
+    alias.unlink()
+    alias.symlink_to(other, target_is_directory=True)
+    (workspace / "value").write_bytes(b"current work")
+    snapshotter.restore(workspace, ref)
+    assert (workspace / "value").read_bytes() == b"admitted contents"
+    assert not list(other.iterdir())
+
+
+def test_legacy_archive_must_match_its_reference_before_restore(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "value").write_bytes(b"original")
+    store = tmp_path / "snapshots"
+    ref = _legacy_archive(store, WorkspaceSnapshotter._make_canonical_tar(workspace))
+    (workspace / "value").write_bytes(b"substituted")
+    (store / f"{ref}.tar").write_bytes(WorkspaceSnapshotter._make_canonical_tar(workspace))
+    with pytest.raises(SnapshotError):
+        WorkspaceSnapshotter(store).restore(workspace, ref)
+    assert (workspace / "value").read_bytes() == b"substituted"
+
+
+def test_snapshot_reference_cannot_select_a_foreign_archive(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "value").write_bytes(b"original")
+    (tmp_path / "foreign.tar").write_bytes(WorkspaceSnapshotter._make_canonical_tar(workspace))
+    (workspace / "value").write_bytes(b"current")
+    with pytest.raises(SnapshotError):
+        WorkspaceSnapshotter(tmp_path / "store").restore(workspace, "../foreign")
+    assert (workspace / "value").read_bytes() == b"current"
+
+
+def test_disk_snapshots_do_not_retain_all_archive_bytes(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "payload").write_bytes(b"x" * (256 * 1024))
+    snapshotter = WorkspaceSnapshotter(tmp_path / "store")
+    snapshotter.snapshot(workspace)
+    gc.collect()
+    tracemalloc.start()
+    try:
+        for number in range(8):
+            (workspace / "counter").write_text(str(number))
+            snapshotter.snapshot(workspace)
+        gc.collect()
+        retained, _ = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert retained < 256 * 1024, f"disk snapshots retained {retained} bytes in memory"
+
+
+def test_restore_keeps_workspace_inode(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "value").write_bytes(b"original")
+    snapshotter = WorkspaceSnapshotter()
+    ref = snapshotter.snapshot(workspace)
+    inode = workspace.stat().st_ino
+    snapshotter.restore(workspace, ref)
+    assert workspace.stat().st_ino == inode
+
+
+def test_restore_needs_no_write_access_to_workspace_parent(tmp_path):
+    if os.getuid() == 0:
+        pytest.skip("permission regression requires an ordinary user")
+    parent = tmp_path / "mounted-parent"
+    workspace = parent / "workspace"
+    workspace.mkdir(parents=True)
+    (workspace / "value").write_bytes(b"snapshot")
+    snapshotter = WorkspaceSnapshotter()
+    ref = snapshotter.snapshot(workspace)
+    (workspace / "value").write_bytes(b"current")
+    parent.chmod(0o555)
+    try:
+        snapshotter.restore(workspace, ref)
+        assert _read_tree(workspace) == {"value": b"snapshot"}
+    finally:
+        parent.chmod(0o755)
+
+
+def test_restore_rolls_back_a_failed_commit(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "restored").write_bytes(b"snapshot")
+    snapshotter = WorkspaceSnapshotter()
+    ref = snapshotter.snapshot(workspace)
+    (workspace / "restored").unlink()
+    (workspace / "unsaved").write_bytes(b"keep")
+    original_replace = os.replace
+
+    def refuse_install(source, target, *args, **kwargs):
+        if pathlib.Path(target) == workspace / "restored":
+            raise OSError("injected restore commit failure")
+        return original_replace(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", refuse_install)
+    with pytest.raises(SnapshotError, match="injected restore commit failure"):
+        snapshotter.restore(workspace, ref)
+    assert _read_tree(workspace) == {"unsaved": b"keep"}
+
+
+def test_failed_rollback_retains_originals_for_recovery(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "restored").write_bytes(b"snapshot")
+    snapshotter = WorkspaceSnapshotter()
+    ref = snapshotter.snapshot(workspace)
+    (workspace / "restored").unlink()
+    (workspace / "unsaved").write_bytes(b"keep")
+    original_replace = os.replace
+
+    def refuse_workspace_write(source, target, *args, **kwargs):
+        if pathlib.Path(target).parent == workspace:
+            raise OSError("workspace became unavailable")
+        return original_replace(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", refuse_workspace_write)
+    with pytest.raises(SnapshotError, match="originals retained"):
+        snapshotter.restore(workspace, ref)
+    backups = list(workspace.glob(".snapshot-previous-*"))
+    assert len(backups) == 1
+    assert _read_tree(backups[0]) == {"unsaved": b"keep"}
+
+
+def test_unsafe_late_member_does_not_change_live_workspace(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "unsaved").write_bytes(b"keep")
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:") as archive:
+        for name in ("valid", "../escape"):
+            member = tarfile.TarInfo(name)
+            member.size = 1
+            archive.addfile(member, io.BytesIO(b"x"))
+    store = tmp_path / "store"
+    ref = _legacy_archive(store, buffer.getvalue())
+    with pytest.raises(SnapshotError):
+        WorkspaceSnapshotter(store).restore(workspace, ref)
+    assert _read_tree(workspace) == {"unsaved": b"keep"}
+    assert not (tmp_path / "escape").exists()
+
+
+@pytest.mark.parametrize("operation", ["snapshot", "restore"])
+def test_workspace_must_not_contain_its_snapshot_store(tmp_path, operation):
+    snapshotter = WorkspaceSnapshotter(tmp_path / "store")
+    with pytest.raises(SnapshotError, match="overlap"):
+        if operation == "snapshot":
+            snapshotter.snapshot(tmp_path)
+        else:
+            snapshotter.restore(tmp_path, "0" * 64)
+
+
+def test_workspace_snapshot_import_requires_only_standard_library():
+    code = """
+import importlib.abc
+import sys
+class NoPydantic(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] == 'pydantic':
+            raise AssertionError('Workspace snapshots require no Pydantic')
+sys.meta_path.insert(0, NoPydantic())
+from alphacore.execution.workspace import WorkspaceSnapshotter
+assert WorkspaceSnapshotter is not None
+"""
+    # The subprocess explicitly loads this checkout, not an older installed wheel.
+    environment = dict(os.environ)
+    environment["PYTHONPATH"] = str(pathlib.Path(__file__).resolve().parents[2] / "src")
+    subprocess.run([sys.executable, "-c", code], env=environment, check=True)
 
 
 # ---------------------------------------------------------------------------
@@ -162,11 +373,12 @@ def test_python310_fallback_rejects_path_traversal(
 
     ws = tmp_path / "ws"
     ws.mkdir()
-    snapshotter = WorkspaceSnapshotter()
-    snapshotter._mem_store["malicious"] = buffer.getvalue()
+    store = tmp_path / "snapshots"
+    ref = _legacy_archive(store, buffer.getvalue())
+    snapshotter = WorkspaceSnapshotter(store)
 
     with pytest.raises(SnapshotError, match="escapes the workspace"):
-        snapshotter.restore(ws, "malicious")
+        snapshotter.restore(ws, ref)
 
     assert not (tmp_path / "escaped.txt").exists()
 
@@ -201,11 +413,12 @@ def test_python310_fallback_rejects_escaping_links(
     monkeypatch.delattr(tarfile, "data_filter", raising=False)
     ws = tmp_path / "ws"
     ws.mkdir()
-    snapshotter = WorkspaceSnapshotter()
-    snapshotter._mem_store["malicious"] = _link_tar("nested/link", link_type, linkname)
+    store = tmp_path / "snapshots"
+    ref = _legacy_archive(store, _link_tar("nested/link", link_type, linkname))
+    snapshotter = WorkspaceSnapshotter(store)
 
     with pytest.raises(SnapshotError, match=problem):
-        snapshotter.restore(ws, "malicious")
+        snapshotter.restore(ws, ref)
 
     assert not (ws / "nested" / "link").exists()
     assert not (tmp_path / "outside.txt").exists()

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -44,6 +46,21 @@ def test_put_is_write_once_and_get_detects_tampering(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="hash mismatch"):
         store.get(store.ref(artifact))
+
+
+def test_new_bytes_publication_does_not_reread_the_completed_blob(tmp_path, monkeypatch):
+    store = ArtifactStore(tmp_path / "artifacts")
+    open_file = Path.open
+
+    def refuse_read(path, mode="r", *args, **kwargs):
+        if path.is_relative_to(store.root) and "r" in mode:
+            pytest.fail("new bytes publication must not reread its owned staged content")
+        return open_file(path, mode, *args, **kwargs)
+
+    with monkeypatch.context() as context:
+        context.setattr(Path, "open", refuse_read)
+        artifact = store.put(b"private immutable bytes", type_="output", created_by="test")
+    assert store.get(store.ref(artifact)) == b"private immutable bytes"
 
 
 @pytest.mark.parametrize(
@@ -129,6 +146,114 @@ def test_put_file_streams_content_into_the_content_addressed_store(tmp_path: Pat
 
     assert store.get(ref) == content
     assert store.verify(ref) is None
+
+
+def test_put_file_publishes_the_bytes_read_before_source_replacement(tmp_path, monkeypatch):
+    source = tmp_path / "changing-output.log"
+    original, replacement = b"original-output", b"replaced-output"
+    source.write_bytes(original)
+    store = ArtifactStore(tmp_path / "artifacts")
+    open_file = Path.open
+    source_opens = 0
+    changed = False
+
+    class SourceReader:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return self.handle.__exit__(*args)
+
+        def read(self, size=-1):
+            nonlocal changed
+            content = self.handle.read(size)
+            if not content and not changed:
+                source.write_bytes(replacement)
+                changed = True
+            return content
+
+    def open_source(path, mode="r", *args, **kwargs):
+        nonlocal source_opens
+        handle = open_file(path, mode, *args, **kwargs)
+        if path == source and mode == "rb":
+            source_opens += 1
+            return SourceReader(handle)
+        return handle
+
+    monkeypatch.setattr(Path, "open", open_source)
+    artifact = store.put_file(source, type_="output", created_by="tool")
+
+    assert changed and source_opens == 1
+    assert artifact.hash == hashlib.sha256(original).hexdigest()
+    assert store.get(store.ref(artifact)) == original
+    assert len(tuple(store.root.glob("*/*"))) == 1
+
+
+def test_put_file_concurrent_publication_keeps_one_complete_blob(tmp_path, monkeypatch):
+    import alphacore.artifacts.store as storage
+
+    source = tmp_path / "output.log"
+    content = b"shared-output" * 1024
+    source.write_bytes(content)
+    store = ArtifactStore(tmp_path / "artifacts")
+    link = storage.os.link
+    publishers = Barrier(4)
+
+    def publish(*args, **kwargs):
+        publishers.wait(timeout=5)
+        return link(*args, **kwargs)
+
+    monkeypatch.setattr(storage.os, "link", publish)
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        artifacts = tuple(
+            workers.map(
+                lambda _: store.put_file(source, type_="output", created_by="tool"), range(4)
+            )
+        )
+
+    assert len({artifact.id for artifact in artifacts}) == 1
+    assert store.get(store.ref(artifacts[0])) == content
+    assert len(tuple(store.root.iterdir())) == 1
+    assert len(tuple(store.root.glob("*/*"))) == 1
+
+
+def test_put_file_refuses_existing_corruption_without_replacing_it(tmp_path):
+    source = tmp_path / "output.log"
+    source.write_bytes(b"original")
+    store = ArtifactStore(tmp_path / "artifacts")
+    artifact = store.put(b"original", type_="output", created_by="tool")
+    blob = store.root / artifact.content_ref
+    blob.write_bytes(b"corrupted")
+
+    with pytest.raises(ValueError, match="refusing false-success put_file"):
+        store.put_file(source, type_="output", created_by="tool")
+
+    assert blob.read_bytes() == b"corrupted"
+    assert len(tuple(store.root.iterdir())) == 1
+    assert len(tuple(store.root.glob("*/*"))) == 1
+
+
+@pytest.mark.parametrize("method", ["put", "put_file"])
+def test_put_file_failed_staging_leaves_no_published_artifact(tmp_path, monkeypatch, method):
+    import alphacore.artifacts.store as storage
+
+    source = tmp_path / "output.log"
+    source.write_bytes(b"output")
+    store = ArtifactStore(tmp_path / "artifacts")
+
+    def fail_sync(_):
+        raise OSError("injected staging failure")
+
+    monkeypatch.setattr(storage.os, "fsync", fail_sync)
+    with pytest.raises(OSError, match="injected staging failure"):
+        getattr(store, method)(
+            source if method == "put_file" else b"output", type_="output", created_by="tool"
+        )
+
+    assert not tuple(store.root.iterdir())
 
 
 def test_verify_streams_and_detects_tampering_without_returning_content(tmp_path: Path) -> None:

@@ -13,8 +13,13 @@ import io
 import logging
 import os
 import pathlib
+import re
+import shutil
 import subprocess
 import tarfile
+import tempfile
+
+from alphacore.storage import publish_content, read_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +31,9 @@ class SnapshotError(Exception):
 class WorkspaceSnapshotter:
     """Snapshot/restore a workspace directory by tar/copy (local) or git (Docker).
 
-    The tar/copy path keeps an in-memory (or on-disk, under ``store_root``) tar of
-    the workspace keyed by a deterministic content hash; ``restore`` wipes the live
-    tree and re-extracts the stored tar so deletions and mutations are both undone.
+    Canonical tar bytes live either in memory or in the caller's on-disk store.
+    Restore validates and extracts in private staging before replacing contents.
+    The caller must hold exclusive workspace access throughout restore.
     """
 
     def __init__(self, store_root: str | pathlib.Path | None = None) -> None:
@@ -37,10 +42,10 @@ class WorkspaceSnapshotter:
             omitted, snapshots are held in memory (keyed by their content ref) —
             adequate for in-process round-trips and unit tests.
         """
-        self._mem_store: dict[str, bytes] = {}
         self._store_root: pathlib.Path | None = (
-            pathlib.Path(store_root) if store_root is not None else None
+            pathlib.Path(store_root).resolve() if store_root is not None else None
         )
+        self._mem_store: dict[str, bytes] | None = {} if self._store_root is None else None
         if self._store_root is not None:
             self._store_root.mkdir(parents=True, exist_ok=True)
 
@@ -56,6 +61,7 @@ class WorkspaceSnapshotter:
         root = pathlib.Path(workspace)
         if not root.is_dir():
             raise SnapshotError(f"workspace {root} is not a directory")
+        self._check_store_separation(root)
 
         tar_bytes = self._make_canonical_tar(root)
         ref = hashlib.sha256(tar_bytes).hexdigest()
@@ -66,25 +72,70 @@ class WorkspaceSnapshotter:
     def restore(self, workspace: str | pathlib.Path, ref: str) -> None:
         """Restore ``workspace`` to the state captured by ``ref``.
 
-        Wipes the current contents of ``workspace`` and re-extracts the stored
-        snapshot tar — undoing both mutations and deletions.
+        Invalid input leaves the current workspace intact. Contents are moved
+        only after staging succeeds; a failed commit rolls its moves back.
         """
-        root = pathlib.Path(workspace)
+        root = pathlib.Path(workspace).absolute()
+        if root.is_symlink():
+            raise SnapshotError("workspace must be a real directory below the filesystem root")
+        root = root.resolve()
+        if root == pathlib.Path(root.anchor):
+            raise SnapshotError("workspace must be a real directory below the filesystem root")
+        if root.exists() and not root.is_dir():
+            raise SnapshotError(f"workspace {root} is not a directory")
+        self._check_store_separation(root)
         tar_bytes = self._load(ref)
-        if tar_bytes is None:
-            raise SnapshotError(f"unknown snapshot ref {ref!r}")
-
-        root.mkdir(parents=True, exist_ok=True)
-        # Clear the live tree (children only — keep the workspace dir itself).
-        for child in root.iterdir():
-            if child.is_dir() and not child.is_symlink():
-                self._rmtree(child)
-            else:
-                child.unlink()
-
-        with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:") as tar:
-            self._extract_data_tar(tar, root)
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".snapshot-restore-", dir=root) as holder:
+                staging = pathlib.Path(holder) / "workspace"
+                staging.mkdir()
+                with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:") as tar:
+                    self._extract_data_tar(tar, staging)
+                self._commit_restore(staging, root)
+        except (OSError, tarfile.TarError, ValueError) as exc:
+            raise SnapshotError(f"workspace restore failed: {exc}") from exc
         logger.debug("Restored %s from %s", root, ref)
+
+    def _check_store_separation(self, root: pathlib.Path) -> None:
+        if self._store_root is not None:
+            workspace, store = root.resolve(), self._store_root.resolve()
+            if workspace.is_relative_to(store) or store.is_relative_to(workspace):
+                raise SnapshotError("workspace and snapshot store must not overlap")
+
+    @staticmethod
+    def _commit_restore(staging: pathlib.Path, root: pathlib.Path) -> None:
+        # Keep the root inode: mounted workspaces and leases can retain it.
+        # Both roots belong to the writable workspace filesystem, including
+        # when the workspace is a mount whose parent is read-only/different.
+        backup = pathlib.Path(tempfile.mkdtemp(prefix=".snapshot-previous-", dir=root))
+        moved, installed = [], []
+        try:
+            for child in list(root.iterdir()):
+                if child in (backup, staging.parent):
+                    continue
+                os.replace(child, backup / child.name)
+                moved.append(child.name)
+            for child in list(staging.iterdir()):
+                if child.name in (backup.name, staging.parent.name):
+                    raise SnapshotError("snapshot member conflicts with active restore staging")
+                os.replace(child, root / child.name)
+                installed.append(child.name)
+        except BaseException:
+            try:
+                for name in reversed(installed):
+                    os.replace(root / name, staging / name)
+                for name in reversed(moved):
+                    os.replace(backup / name, root / name)
+            except BaseException as rollback_error:
+                # This directory owns the only recoverable old bytes. Never
+                # auto-delete it if the filesystem also refused rollback.
+                raise SnapshotError(
+                    f"restore rollback failed; originals retained at {backup}"
+                ) from rollback_error
+            shutil.rmtree(backup)
+            raise
+        shutil.rmtree(backup)
 
     # ------------------------------------------------------------------
     # git path (Docker workspaces) — reuses the CLISandboxEnv reset idiom
@@ -216,28 +267,36 @@ class WorkspaceSnapshotter:
                     tar.addfile(info)
         return buffer.getvalue()
 
-    @classmethod
-    def _rmtree(cls, path: pathlib.Path) -> None:
-        """Recursively remove a directory subtree (children of the workspace)."""
-        for child in path.iterdir():
-            if child.is_dir() and not child.is_symlink():
-                cls._rmtree(child)
-            else:
-                child.unlink()
-        path.rmdir()
+    def _load(self, ref: str) -> bytes:
+        """Read one bounded reference using the historical flat-tar layout."""
+        if not isinstance(ref, str) or re.fullmatch(r"[0-9a-f]{64}", ref) is None:
+            raise SnapshotError("snapshot ref must be a lowercase SHA-256 content address")
+        try:
+            if self._mem_store is not None:
+                if ref not in self._mem_store:
+                    raise SnapshotError(f"unknown snapshot ref {ref}")
+                return self._mem_store[ref]
+            path = self._store_root / f"{ref}.tar"
+            content = read_bytes(self._store_root, path.name, limit=max(1, path.stat().st_size))
+            if hashlib.sha256(content).hexdigest() != ref:
+                raise SnapshotError("snapshot contents differ from their reference")
+            return content
+        except (OSError, ValueError) as exc:
+            raise SnapshotError(f"snapshot {ref} is unavailable: {exc}") from exc
 
-    def _persist(self, ref: str, tar_bytes: bytes) -> None:
-        """Store snapshot bytes in memory and (if configured) on disk."""
-        self._mem_store[ref] = tar_bytes
-        if self._store_root is not None:
-            (self._store_root / (f"{ref}.tar")).write_bytes(tar_bytes)
-
-    def _load(self, ref: str) -> bytes | None:
-        """Load snapshot bytes from memory or the on-disk store."""
-        if ref in self._mem_store:
-            return self._mem_store[ref]
-        if self._store_root is not None:
-            path = self._store_root / (f"{ref}.tar")
-            if path.exists():
-                return path.read_bytes()
-        return None
+    def _persist(self, ref: str, content: bytes) -> None:
+        if self._mem_store is not None:
+            self._mem_store[ref] = content
+            return
+        temporary = tempfile.NamedTemporaryFile(dir=self._store_root, delete=False)
+        path = pathlib.Path(temporary.name)
+        try:
+            with temporary:
+                temporary.write(content)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            publish_content(path, self._store_root / f"{ref}.tar", digest=ref)
+        except (OSError, ValueError) as exc:
+            raise SnapshotError(f"snapshot publication failed: {exc}") from exc
+        finally:
+            path.unlink(missing_ok=True)
