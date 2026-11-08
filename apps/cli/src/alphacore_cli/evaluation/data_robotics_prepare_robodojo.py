@@ -8,6 +8,13 @@ from pathlib import Path
 from .data import preparation_provider
 
 
+def _nonnegative_steps(value):
+    steps = int(value)
+    if steps < 0:
+        raise argparse.ArgumentTypeError("extra episode steps must be nonnegative")
+    return steps
+
+
 def main(argv=None):
     api, provider = preparation_provider("robotics.prepare_robodojo")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -18,6 +25,12 @@ def main(argv=None):
     parser.add_argument("--dataset-version", default="v1")
     parser.add_argument("--output-format", choices=("parquet", "jsonl"), default="parquet")
     parser.add_argument("--memory", action="store_true", help="Four-task harness Memory comparison")
+    parser.add_argument(
+        "--extra-episode-steps",
+        type=_nonnegative_steps,
+        default=argparse.SUPPRESS,
+        help="Explicit diagnostic steps added to each native task horizon (default: 0)",
+    )
     args = parser.parse_args(argv)
     result = provider.prepare(**vars(args))
     print(result.root)
