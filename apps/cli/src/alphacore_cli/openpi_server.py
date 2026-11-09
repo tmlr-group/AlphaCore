@@ -19,6 +19,18 @@ def parse_args(
     parser.add_argument("--checkpoint-identity", required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--policy-seed",
+        type=int,
+        default=argparse.SUPPRESS,
+        help="Initial JAX policy RNG seed; any inference advances it",
+    )
+    parser.add_argument(
+        "--policy-rng-advance",
+        type=int,
+        default=argparse.SUPPRESS,
+        help="Advance the policy RNG by N splits without inference; requires --policy-seed",
+    )
     args = parser.parse_args(argv)
     if validate is None:
         validate = provider(parser, MODULE).validate_serve_options

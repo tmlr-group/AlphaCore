@@ -75,6 +75,11 @@ Bio tool defaults, STATE identity verification and container recipes remain
 Apollo-owned; the commands do not select alternative defaults or bypass guards.
 Container arguments following `--` remain an explicit argv tuple.
 
+OpenPI forwards an explicit `--policy-seed` and optional
+`--policy-rng-advance N` to Apollo. Positive advancement requires a seed and
+restores N key splits without model inference. Omitted options preserve the
+provider defaults; use the jointly validated Apollo/Core CLI artifacts.
+
 The independent command profile passed 103 tests, with two separately reported
 optional Apollo/Hebe integration modules. Six subprocess help checks reject
 imports of business and model packages. Routing, provider-version refusal,
