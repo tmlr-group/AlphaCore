@@ -97,7 +97,8 @@ def test_openpi_injected_validator_does_not_load_provider(monkeypatch):
     assert args.port == 9000
 
 
-def test_openpi_explicit_policy_seed_reaches_validation_and_provider(monkeypatch):
+@pytest.mark.parametrize("advance_args", [[], ["--policy-rng-advance", "304"]])
+def test_openpi_explicit_policy_seed_reaches_validation_and_provider(monkeypatch, advance_args):
     calls = []
     command, _ = install_provider(
         monkeypatch,
@@ -107,13 +108,22 @@ def test_openpi_explicit_policy_seed_reaches_validation_and_provider(monkeypatch
     )
     assert (
         command.main(
-            ["--checkpoint", "local", "--checkpoint-identity", "fixture", "--policy-seed", "7"]
+            [
+                "--checkpoint",
+                "local",
+                "--checkpoint-identity",
+                "fixture",
+                "--policy-seed",
+                "7",
+                *advance_args,
+            ]
         )
         == 0
     )
     assert [kind for kind, _ in calls] == ["validate", "serve"]
     assert calls[0][1] == calls[1][1]
     assert calls[0][1]["policy_seed"] == 7
+    assert calls[0][1].get("policy_rng_advance") == (304 if advance_args else None)
 
 
 @pytest.mark.parametrize(

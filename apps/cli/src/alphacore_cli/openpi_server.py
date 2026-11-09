@@ -25,6 +25,12 @@ def parse_args(
         default=argparse.SUPPRESS,
         help="Initial JAX policy RNG seed; any inference advances it",
     )
+    parser.add_argument(
+        "--policy-rng-advance",
+        type=int,
+        default=argparse.SUPPRESS,
+        help="Advance the policy RNG by N splits without inference; requires --policy-seed",
+    )
     args = parser.parse_args(argv)
     if validate is None:
         validate = provider(parser, MODULE).validate_serve_options
