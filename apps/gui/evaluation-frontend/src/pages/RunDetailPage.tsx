@@ -21,6 +21,8 @@ import ScoreChart from '../components/ScoreChart';
 import TokenChart from '../components/TokenChart';
 import TimeChart from '../components/TimeChart';
 import TrajectoryViewer from '../components/TrajectoryViewer';
+import WorkflowPanel from '../components/WorkflowPanel';
+import type { WorkflowReport } from '../components/WorkflowPanel';
 
 const { Paragraph, Text } = Typography;
 
@@ -33,6 +35,22 @@ export default function RunDetailPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterMode>('all');
   const [drawerTask, setDrawerTask] = useState<TaskResult | null>(null);
+  const [workflow, setWorkflow] = useState<{ runId: string; report: WorkflowReport | null; error: string } | null>(null);
+  const currentWorkflow = workflow?.runId === runId ? workflow : null;
+  const workflowSummary = currentWorkflow?.report?.tables.summary[0];
+
+  useEffect(() => {
+    if (!runId) return;
+    const abort = new AbortController();
+    fetch(`/api/runs/${encodeURIComponent(runId)}/workflow`, { signal: abort.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error(`Workflow evidence request failed (${response.status})`);
+        return await response.json() as WorkflowReport;
+      })
+      .then(report => { if (!abort.signal.aborted) setWorkflow({ runId, report, error: '' }); })
+      .catch(error => { if (!abort.signal.aborted) setWorkflow({ runId, report: null, error: String(error) }); });
+    return () => abort.abort();
+  }, [runId]);
 
   useEffect(() => {
     if (!runId) return;
@@ -177,11 +195,16 @@ export default function RunDetailPage() {
         Back to Runs
       </Button>
 
-      <SummaryCard summary={detail.summary} />
+      <SummaryCard summary={detail.summary} inputTokens={workflowSummary?.total_input_tokens} outputTokens={workflowSummary?.total_output_tokens} />
 
       <Tabs
         defaultActiveKey="charts"
         items={[
+          {
+            key: 'workflow',
+            label: 'Workflow efficiency & information flow',
+            children: <WorkflowPanel key={runId} runId={runId!} report={currentWorkflow?.report ?? null} error={currentWorkflow?.error ?? ''} />,
+          },
           {
             key: 'charts',
             label: 'Charts',

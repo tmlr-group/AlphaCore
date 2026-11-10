@@ -5,6 +5,7 @@ import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Column } from '@ant-design/charts';
 import type { CompareRunEntry } from '../types';
 import { compareRuns } from '../api';
+import WorkflowComparison from '../components/WorkflowComparison';
 
 const { Text } = Typography;
 
@@ -89,6 +90,7 @@ export default function ComparePage() {
         Back to Runs
       </Button>
 
+      <WorkflowComparison key={runsParam} runs={runsParam} />
       <Row gutter={16} style={{ marginBottom: 24 }}>
         {entries.map((e) => (
           <Col key={e.run_id} span={Math.min(8, Math.floor(24 / entries.length))}>

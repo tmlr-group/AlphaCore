@@ -1,0 +1,649 @@
+{
+  "provenance": {
+    "kind": "field projection of saved real native workflow",
+    "graph_sha256": "e8ba05650d84a3d12b518dbf56727e51e7ed301ca256dbd890f98d5d1ebbda3e",
+    "result_sha256": "4564ed6560c101e90b28c8e0cf3aee78b4382f628f3efa533d3b43c5800f74a4",
+    "note": "Content and resource payloads omitted; identities and relationships unchanged."
+  },
+  "nodes": [
+    {
+      "id": "input",
+      "type": "data",
+      "kind": "input",
+      "label": "Task input"
+    },
+    {
+      "id": "workflow",
+      "type": "behavior",
+      "kind": "workflow",
+      "label": "opencode"
+    },
+    {
+      "id": "output",
+      "type": "data",
+      "kind": "output",
+      "label": "Final output"
+    },
+    {
+      "id": "request-message:0",
+      "type": "data",
+      "kind": "request_message",
+      "label": "Recorded request message"
+    },
+    {
+      "id": "request-message:1",
+      "type": "data",
+      "kind": "request_message",
+      "label": "Recorded request message"
+    },
+    {
+      "id": "model:msg_1bf8ed5c3001fxlmZ0E18A5A3y",
+      "type": "behavior",
+      "kind": "model_response",
+      "label": "Model response",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "call_ceafccd3a6864df4ab285826:arguments",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "call_f32ac5a836a949f4ae55d7bf:arguments",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "model:msg_1bf8f54d0001st8PzbCEN2Fb01",
+      "type": "behavior",
+      "kind": "model_response",
+      "label": "Model response",
+      "agent_id": "ses_e4070ab39ffeX5rRaF5GtPXWlH/solver-a",
+      "agent_label": "solver-a"
+    },
+    {
+      "id": "prt_1bf8f580e001gecji7S9t07kee:text",
+      "type": "data",
+      "kind": "text",
+      "label": "Output"
+    },
+    {
+      "id": "model:msg_1bf8fb494001niWPxdju2vwjM3",
+      "type": "behavior",
+      "kind": "model_response",
+      "label": "Model response",
+      "agent_id": "ses_e40704b75ffe2w1jsIwqlLqeJt/solver-b",
+      "agent_label": "solver-b"
+    },
+    {
+      "id": "prt_1bf8fb847001AfSVax2To78b2y:text",
+      "type": "data",
+      "kind": "text",
+      "label": "Output"
+    },
+    {
+      "id": "model:msg_1bf90fd6600159E132OSGHP625",
+      "type": "behavior",
+      "kind": "model_response",
+      "label": "Model response",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "prt_1bf9105f9001ieQpEUJwavglxz:text",
+      "type": "data",
+      "kind": "text",
+      "label": "Output"
+    },
+    {
+      "id": "tool:call_ceafccd3a6864df4ab285826",
+      "type": "behavior",
+      "kind": "tool_call",
+      "label": "task",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "call_ceafccd3a6864df4ab285826:result",
+      "type": "data",
+      "kind": "tool_result",
+      "label": "Output"
+    },
+    {
+      "id": "tool:call_f32ac5a836a949f4ae55d7bf",
+      "type": "behavior",
+      "kind": "tool_call",
+      "label": "task",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "call_f32ac5a836a949f4ae55d7bf:result",
+      "type": "data",
+      "kind": "tool_result",
+      "label": "Output"
+    },
+    {
+      "id": "request:msg_1bf8ed555001DiLanc4mznvwEX",
+      "type": "behavior",
+      "kind": "message",
+      "label": "Retained user message"
+    },
+    {
+      "id": "prompt:msg_1bf8ed555001DiLanc4mznvwEX",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "request:msg_1bf8f54c90013eY61lbnWL7Vts",
+      "type": "behavior",
+      "kind": "message",
+      "label": "Retained user message"
+    },
+    {
+      "id": "prompt:msg_1bf8f54c90013eY61lbnWL7Vts",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "request:msg_1bf8fb48d001DbI4pABCVq0lrj",
+      "type": "behavior",
+      "kind": "message",
+      "label": "Retained user message"
+    },
+    {
+      "id": "prompt:msg_1bf8fb48d001DbI4pABCVq0lrj",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "tool:call_ceafccd3a6864df4ab285826:send",
+      "type": "behavior",
+      "kind": "message_send",
+      "label": "Send to solver-a",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "tool:call_ceafccd3a6864df4ab285826:send:content",
+      "type": "data",
+      "kind": "agent_message",
+      "label": "Output"
+    },
+    {
+      "id": "tool:call_ceafccd3a6864df4ab285826:receive",
+      "type": "behavior",
+      "kind": "message_receive",
+      "label": "Return from solver-a",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "tool:call_ceafccd3a6864df4ab285826:received-content",
+      "type": "data",
+      "kind": "agent_message",
+      "label": "Output"
+    },
+    {
+      "id": "tool:call_f32ac5a836a949f4ae55d7bf:send",
+      "type": "behavior",
+      "kind": "message_send",
+      "label": "Send to solver-b",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "tool:call_f32ac5a836a949f4ae55d7bf:send:content",
+      "type": "data",
+      "kind": "agent_message",
+      "label": "Output"
+    },
+    {
+      "id": "tool:call_f32ac5a836a949f4ae55d7bf:receive",
+      "type": "behavior",
+      "kind": "message_receive",
+      "label": "Return from solver-b",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "tool:call_f32ac5a836a949f4ae55d7bf:received-content",
+      "type": "data",
+      "kind": "agent_message",
+      "label": "Output"
+    },
+    {
+      "id": "provider-request:chatcmpl-8cffed443b310f3a",
+      "type": "behavior",
+      "kind": "model_request",
+      "label": "Captured provider request",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "provider-request:chatcmpl-8cffed443b310f3a:response",
+      "type": "data",
+      "kind": "response_payload",
+      "label": "Output"
+    },
+    {
+      "id": "provider-request:chatcmpl-8ecfade513699e91",
+      "type": "behavior",
+      "kind": "model_request",
+      "label": "Captured provider request",
+      "agent_id": "ses_e4070ab39ffeX5rRaF5GtPXWlH/solver-a",
+      "agent_label": "solver-a"
+    },
+    {
+      "id": "provider-request:chatcmpl-8ecfade513699e91:response",
+      "type": "data",
+      "kind": "response_payload",
+      "label": "Output"
+    },
+    {
+      "id": "provider-request:chatcmpl-ac7d15a5d3ed2ae4",
+      "type": "behavior",
+      "kind": "model_request",
+      "label": "Captured provider request",
+      "agent_id": "ses_e40704b75ffe2w1jsIwqlLqeJt/solver-b",
+      "agent_label": "solver-b"
+    },
+    {
+      "id": "provider-request:chatcmpl-ac7d15a5d3ed2ae4:response",
+      "type": "data",
+      "kind": "response_payload",
+      "label": "Output"
+    },
+    {
+      "id": "provider-request:chatcmpl-bd4b3adaa5e654b6",
+      "type": "behavior",
+      "kind": "model_request",
+      "label": "Captured provider request",
+      "agent_id": "ses_e40712ab9ffegMiimTQqyXvuma/coordinator",
+      "agent_label": "coordinator"
+    },
+    {
+      "id": "provider-request:chatcmpl-bd4b3adaa5e654b6:response",
+      "type": "data",
+      "kind": "response_payload",
+      "label": "Output"
+    },
+    {
+      "id": "reasoning-record:0",
+      "type": "data",
+      "kind": "reasoning",
+      "label": "Recorded reasoning"
+    },
+    {
+      "id": "reasoning-record:1",
+      "type": "data",
+      "kind": "reasoning",
+      "label": "Recorded reasoning"
+    },
+    {
+      "id": "reasoning-record:2",
+      "type": "data",
+      "kind": "reasoning",
+      "label": "Recorded reasoning"
+    },
+    {
+      "id": "reasoning-record:3",
+      "type": "data",
+      "kind": "reasoning",
+      "label": "Recorded reasoning"
+    }
+  ],
+  "edges": [
+    {
+      "source": "input",
+      "target": "workflow",
+      "kind": "consumes"
+    },
+    {
+      "source": "workflow",
+      "target": "output",
+      "kind": "produces"
+    },
+    {
+      "source": "request-message:0",
+      "target": "workflow",
+      "kind": "consumes"
+    },
+    {
+      "source": "request-message:1",
+      "target": "workflow",
+      "kind": "consumes"
+    },
+    {
+      "source": "workflow",
+      "target": "model:msg_1bf8ed5c3001fxlmZ0E18A5A3y",
+      "kind": "contains"
+    },
+    {
+      "source": "model:msg_1bf8ed5c3001fxlmZ0E18A5A3y",
+      "target": "call_ceafccd3a6864df4ab285826:arguments",
+      "kind": "produces"
+    },
+    {
+      "source": "model:msg_1bf8ed5c3001fxlmZ0E18A5A3y",
+      "target": "call_f32ac5a836a949f4ae55d7bf:arguments",
+      "kind": "produces"
+    },
+    {
+      "source": "prompt:msg_1bf8ed555001DiLanc4mznvwEX",
+      "target": "model:msg_1bf8ed5c3001fxlmZ0E18A5A3y",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "provider-request:chatcmpl-8cffed443b310f3a:response",
+      "target": "model:msg_1bf8ed5c3001fxlmZ0E18A5A3y",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "tool:call_ceafccd3a6864df4ab285826",
+      "target": "model:msg_1bf8f54d0001st8PzbCEN2Fb01",
+      "kind": "contains"
+    },
+    {
+      "source": "model:msg_1bf8f54d0001st8PzbCEN2Fb01",
+      "target": "prt_1bf8f580e001gecji7S9t07kee:text",
+      "kind": "produces"
+    },
+    {
+      "source": "prompt:msg_1bf8f54c90013eY61lbnWL7Vts",
+      "target": "model:msg_1bf8f54d0001st8PzbCEN2Fb01",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "provider-request:chatcmpl-8ecfade513699e91:response",
+      "target": "model:msg_1bf8f54d0001st8PzbCEN2Fb01",
+      "kind": "consumes",
+      "derivation": "protocol_derived"
+    },
+    {
+      "source": "tool:call_f32ac5a836a949f4ae55d7bf",
+      "target": "model:msg_1bf8fb494001niWPxdju2vwjM3",
+      "kind": "contains"
+    },
+    {
+      "source": "model:msg_1bf8fb494001niWPxdju2vwjM3",
+      "target": "prt_1bf8fb847001AfSVax2To78b2y:text",
+      "kind": "produces"
+    },
+    {
+      "source": "prompt:msg_1bf8fb48d001DbI4pABCVq0lrj",
+      "target": "model:msg_1bf8fb494001niWPxdju2vwjM3",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "provider-request:chatcmpl-ac7d15a5d3ed2ae4:response",
+      "target": "model:msg_1bf8fb494001niWPxdju2vwjM3",
+      "kind": "consumes",
+      "derivation": "protocol_derived"
+    },
+    {
+      "source": "workflow",
+      "target": "model:msg_1bf90fd6600159E132OSGHP625",
+      "kind": "contains"
+    },
+    {
+      "source": "model:msg_1bf90fd6600159E132OSGHP625",
+      "target": "prt_1bf9105f9001ieQpEUJwavglxz:text",
+      "kind": "produces"
+    },
+    {
+      "source": "prompt:msg_1bf8ed555001DiLanc4mznvwEX",
+      "target": "model:msg_1bf90fd6600159E132OSGHP625",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "provider-request:chatcmpl-bd4b3adaa5e654b6:response",
+      "target": "model:msg_1bf90fd6600159E132OSGHP625",
+      "kind": "consumes",
+      "derivation": "protocol_derived"
+    },
+    {
+      "source": "model:msg_1bf8ed5c3001fxlmZ0E18A5A3y",
+      "target": "tool:call_ceafccd3a6864df4ab285826",
+      "kind": "contains"
+    },
+    {
+      "source": "tool:call_ceafccd3a6864df4ab285826",
+      "target": "call_ceafccd3a6864df4ab285826:result",
+      "kind": "produces"
+    },
+    {
+      "source": "call_ceafccd3a6864df4ab285826:arguments",
+      "target": "tool:call_ceafccd3a6864df4ab285826",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "model:msg_1bf8ed5c3001fxlmZ0E18A5A3y",
+      "target": "tool:call_f32ac5a836a949f4ae55d7bf",
+      "kind": "contains"
+    },
+    {
+      "source": "tool:call_f32ac5a836a949f4ae55d7bf",
+      "target": "call_f32ac5a836a949f4ae55d7bf:result",
+      "kind": "produces"
+    },
+    {
+      "source": "call_f32ac5a836a949f4ae55d7bf:arguments",
+      "target": "tool:call_f32ac5a836a949f4ae55d7bf",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "request:msg_1bf8ed555001DiLanc4mznvwEX",
+      "kind": "contains"
+    },
+    {
+      "source": "request:msg_1bf8ed555001DiLanc4mznvwEX",
+      "target": "prompt:msg_1bf8ed555001DiLanc4mznvwEX",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "request:msg_1bf8f54c90013eY61lbnWL7Vts",
+      "kind": "contains"
+    },
+    {
+      "source": "request:msg_1bf8f54c90013eY61lbnWL7Vts",
+      "target": "prompt:msg_1bf8f54c90013eY61lbnWL7Vts",
+      "kind": "produces"
+    },
+    {
+      "source": "tool:call_ceafccd3a6864df4ab285826:send:content",
+      "target": "request:msg_1bf8f54c90013eY61lbnWL7Vts",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "request:msg_1bf8fb48d001DbI4pABCVq0lrj",
+      "kind": "contains"
+    },
+    {
+      "source": "request:msg_1bf8fb48d001DbI4pABCVq0lrj",
+      "target": "prompt:msg_1bf8fb48d001DbI4pABCVq0lrj",
+      "kind": "produces"
+    },
+    {
+      "source": "tool:call_f32ac5a836a949f4ae55d7bf:send:content",
+      "target": "request:msg_1bf8fb48d001DbI4pABCVq0lrj",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "tool:call_ceafccd3a6864df4ab285826:send",
+      "kind": "contains"
+    },
+    {
+      "source": "tool:call_ceafccd3a6864df4ab285826:send",
+      "target": "tool:call_ceafccd3a6864df4ab285826:send:content",
+      "kind": "produces"
+    },
+    {
+      "source": "tool:call_ceafccd3a6864df4ab285826",
+      "target": "tool:call_ceafccd3a6864df4ab285826:send",
+      "kind": "control"
+    },
+    {
+      "source": "workflow",
+      "target": "tool:call_ceafccd3a6864df4ab285826:receive",
+      "kind": "contains"
+    },
+    {
+      "source": "tool:call_ceafccd3a6864df4ab285826:receive",
+      "target": "tool:call_ceafccd3a6864df4ab285826:received-content",
+      "kind": "produces"
+    },
+    {
+      "source": "prt_1bf8f580e001gecji7S9t07kee:text",
+      "target": "tool:call_ceafccd3a6864df4ab285826:receive",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "tool:call_f32ac5a836a949f4ae55d7bf:send",
+      "kind": "contains"
+    },
+    {
+      "source": "tool:call_f32ac5a836a949f4ae55d7bf:send",
+      "target": "tool:call_f32ac5a836a949f4ae55d7bf:send:content",
+      "kind": "produces"
+    },
+    {
+      "source": "tool:call_f32ac5a836a949f4ae55d7bf",
+      "target": "tool:call_f32ac5a836a949f4ae55d7bf:send",
+      "kind": "control"
+    },
+    {
+      "source": "workflow",
+      "target": "tool:call_f32ac5a836a949f4ae55d7bf:receive",
+      "kind": "contains"
+    },
+    {
+      "source": "tool:call_f32ac5a836a949f4ae55d7bf:receive",
+      "target": "tool:call_f32ac5a836a949f4ae55d7bf:received-content",
+      "kind": "produces"
+    },
+    {
+      "source": "prt_1bf8fb847001AfSVax2To78b2y:text",
+      "target": "tool:call_f32ac5a836a949f4ae55d7bf:receive",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "provider-request:chatcmpl-8cffed443b310f3a",
+      "kind": "contains"
+    },
+    {
+      "source": "provider-request:chatcmpl-8cffed443b310f3a",
+      "target": "provider-request:chatcmpl-8cffed443b310f3a:response",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "provider-request:chatcmpl-8ecfade513699e91",
+      "kind": "contains"
+    },
+    {
+      "source": "provider-request:chatcmpl-8ecfade513699e91",
+      "target": "provider-request:chatcmpl-8ecfade513699e91:response",
+      "kind": "produces"
+    },
+    {
+      "source": "tool:call_ceafccd3a6864df4ab285826:send:content",
+      "target": "provider-request:chatcmpl-8ecfade513699e91",
+      "kind": "consumes",
+      "derivation": "protocol_derived"
+    },
+    {
+      "source": "workflow",
+      "target": "provider-request:chatcmpl-ac7d15a5d3ed2ae4",
+      "kind": "contains"
+    },
+    {
+      "source": "provider-request:chatcmpl-ac7d15a5d3ed2ae4",
+      "target": "provider-request:chatcmpl-ac7d15a5d3ed2ae4:response",
+      "kind": "produces"
+    },
+    {
+      "source": "tool:call_f32ac5a836a949f4ae55d7bf:send:content",
+      "target": "provider-request:chatcmpl-ac7d15a5d3ed2ae4",
+      "kind": "consumes",
+      "derivation": "protocol_derived"
+    },
+    {
+      "source": "workflow",
+      "target": "provider-request:chatcmpl-bd4b3adaa5e654b6",
+      "kind": "contains"
+    },
+    {
+      "source": "provider-request:chatcmpl-bd4b3adaa5e654b6",
+      "target": "provider-request:chatcmpl-bd4b3adaa5e654b6:response",
+      "kind": "produces"
+    },
+    {
+      "source": "call_ceafccd3a6864df4ab285826:result",
+      "target": "provider-request:chatcmpl-bd4b3adaa5e654b6",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "tool:call_ceafccd3a6864df4ab285826:received-content",
+      "target": "provider-request:chatcmpl-bd4b3adaa5e654b6",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "call_f32ac5a836a949f4ae55d7bf:result",
+      "target": "provider-request:chatcmpl-bd4b3adaa5e654b6",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "tool:call_f32ac5a836a949f4ae55d7bf:received-content",
+      "target": "provider-request:chatcmpl-bd4b3adaa5e654b6",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "reasoning-record:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "reasoning-record:1",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "reasoning-record:2",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "reasoning-record:3",
+      "kind": "produces"
+    }
+  ]
+}

@@ -83,6 +83,23 @@ shutdown. Evidence labels: `installed-evaluation-browser` and
 `installed-evaluation-browser-narrow`. This does not establish live ROCK or model
 evaluation behavior.
 
+### Saved workflow inspection
+
+The evaluation dashboard's workflow panel offers a recorded-ownership call tree,
+an operation canvas, a timeline, and the full evidence graph. Selecting an event
+keeps its original ID when changing views; close the details drawer to retain
+the selection, or use Clear selection. If a compact view omits that event, it
+says so rather than substituting another event by order. Missing time alignment
+remains Unknown.
+
+The canvas defaults to one node per operation. In agent lanes, Aggregate repeated
+operations merges repeated kinds/names only within an explicit agent identity.
+Group details list the original operations, each with its own evidence and usage.
+Group links summarize original projected dependencies; recorded and derived links
+remain separate. Structural cycles in this mode do not describe elapsed time.
+Unknown actors are not merged by matching names, and neither aggregation nor the
+tree supplies missing information-flow dependencies.
+
 ## Recorded-run replay
 
 `alphacore_gui.replay` owns the recorded-run HTTP viewer, rendering components,

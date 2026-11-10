@@ -8,11 +8,9 @@ import {
 } from '@ant-design/icons';
 import type { RunSummary } from '../types';
 
-function fmtNum(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 10_000) return `${(n / 1_000).toFixed(0)}K`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
+function formatTokens(value: unknown): string {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value.toLocaleString('en-US') : 'Unknown';
 }
 
 function StatItem({
@@ -42,7 +40,7 @@ function StatItem({
   );
 }
 
-export default function SummaryCard({ summary }: { summary: RunSummary }) {
+export default function SummaryCard({ summary, inputTokens, outputTokens }: { summary: RunSummary; inputTokens: unknown; outputTokens: unknown }) {
   const accuracyColor = summary.accuracy_total >= 0.8 ? '#3f8600' : '#cf1322';
 
   return (
@@ -55,7 +53,7 @@ export default function SummaryCard({ summary }: { summary: RunSummary }) {
       }}
       styles={{ body: { padding: '14px 20px' } }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <Tag color="blue" style={{ fontSize: 13, padding: '2px 10px', fontWeight: 600, borderRadius: 6 }}>
           {summary.agent}
         </Tag>
@@ -96,13 +94,13 @@ export default function SummaryCard({ summary }: { summary: RunSummary }) {
           icon={<ClockCircleOutlined />}
         />
         <StatItem
-          label="Prompt Tok"
-          value={fmtNum(summary.total_tokens.prompt_tokens || 0)}
+          label="Total Input Tokens"
+          value={formatTokens(inputTokens)}
           icon={<ThunderboltOutlined />}
         />
         <StatItem
-          label="Compl Tok"
-          value={fmtNum(summary.total_tokens.completion_tokens || 0)}
+          label="Total Output Tokens"
+          value={formatTokens(outputTokens)}
           icon={<ThunderboltOutlined />}
         />
         {summary.num_samples > 1 && (
