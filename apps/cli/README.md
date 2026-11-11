@@ -57,6 +57,13 @@ The optional evaluation presentation extra provides `alpha-eval`, `alpha-data`,
 compatible Diana provider and its workload extras to execute them. The model,
 benchmark, dataset, and scoring decisions remain Diana operations.
 
+Evaluation run/batch output also accepts Diana's explicitly declared continuous
+score contract. It prints the primary metric (for example `recall_at_budget`)
+and named benchmark metrics, rather than formatting nullable Accuracy/Pass@k
+fields. An absent measurement is printed as `not measured`; a measured zero
+remains zero. Existing binary summaries keep their original presentation. This
+application selects the display from provider metadata and computes no scores.
+
 `alpha-optimize`, `alpha-replay`, `alpha-model-evaluate`,
 `alpha-improvement-pipeline`, `alpha-runs`, and `alpha-dpo-reference` use the
 compatible optional Hebe provider. See [improvement commands](IMPROVEMENT_COMMANDS.md)

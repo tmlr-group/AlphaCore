@@ -95,12 +95,20 @@ def run(config_yaml: str, override: tuple[str, ...], redo_all: bool):
     try:
         summary = provider.run_experiment(config, observer=_run_event)
         click.echo(f"\nRun completed: {summary.run_id}")
-        click.echo(f"  Accuracy:   {summary.accuracy:.4f}")
-        click.echo(f"  Mean Score: {summary.mean_score:.4f}")
-        pass_label = "Pass" if summary.samples_independent else "Sequential Any"
-        avg_label = "Avg" if summary.samples_independent else "Sequential Mean"
-        click.echo(f"  {pass_label}@{summary.num_samples}:    {summary.pass_at_k:.4f}")
-        click.echo(f"  {avg_label}@{summary.num_samples}:     {summary.avg_at_k:.4f}")
+        if getattr(summary, "score_contract", {}).get("kind") == "continuous":
+            primary = summary.score_contract["primary_metric"]
+            value = "not measured" if summary.mean_score is None else f"{summary.mean_score:.4f}"
+            click.echo(f"  {primary}: {value}")
+            for name, metric in sorted(summary.benchmark_metrics.items()):
+                if name != primary:
+                    click.echo(f"  {name}: {metric['mean']:.4f}")
+        else:
+            click.echo(f"  Accuracy:   {summary.accuracy:.4f}")
+            click.echo(f"  Mean Score: {summary.mean_score:.4f}")
+            pass_label = "Pass" if summary.samples_independent else "Sequential Any"
+            avg_label = "Avg" if summary.samples_independent else "Sequential Mean"
+            click.echo(f"  {pass_label}@{summary.num_samples}:    {summary.pass_at_k:.4f}")
+            click.echo(f"  {avg_label}@{summary.num_samples}:     {summary.avg_at_k:.4f}")
         click.echo(f"  Tasks:      {summary.completed}/{summary.total_tasks} completed")
         for name, metric in sorted(summary.evaluation_metrics.items()):
             click.echo(
@@ -272,7 +280,15 @@ def batch(config_yamls: tuple[str, ...], parallel: bool, override: tuple[str, ..
         if summary is None:
             click.echo("  [FAILED]")
         else:
-            click.echo(f"  {summary.run_id}: accuracy={summary.accuracy:.4f}")
+            if getattr(summary, "score_contract", {}).get("kind") == "continuous":
+                value = (
+                    "not measured" if summary.mean_score is None else f"{summary.mean_score:.4f}"
+                )
+                click.echo(
+                    f"  {summary.run_id}: {summary.score_contract['primary_metric']}={value}"
+                )
+            else:
+                click.echo(f"  {summary.run_id}: accuracy={summary.accuracy:.4f}")
 
 
 @main.command()
