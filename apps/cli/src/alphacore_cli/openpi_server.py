@@ -6,7 +6,7 @@ import argparse
 import logging
 from collections.abc import Callable, Sequence
 
-from ._serving import provider
+from ._serving import batch_arguments, provider
 
 MODULE = "alphaapollo.domains.robotics.policy.serving.openpi.openpi_policy_server"
 
@@ -31,6 +31,8 @@ def parse_args(
         default=argparse.SUPPRESS,
         help="Advance the policy RNG by N splits without inference; requires --policy-seed",
     )
+    batch_arguments(parser)
+    parser.add_argument("--benchmark", choices=("libero", "robocasa"), default=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if validate is None:
         validate = provider(parser, MODULE).validate_serve_options

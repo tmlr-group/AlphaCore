@@ -315,3 +315,44 @@ def test_wrong_provider_version_refuses_before_serving(monkeypatch):
     with pytest.raises(SystemExit) as error:
         command.main(["--checkpoint", "model", "--identity-output", "id"])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("name", ["openpi_server", "robodojo_server"])
+def test_batch_options_reach_the_provider(monkeypatch, tmp_path, name):
+    calls = []
+    command, _ = install_provider(
+        monkeypatch,
+        name,
+        validate_serve_options=lambda **kwargs: None,
+        serve=lambda **kwargs: calls.append(kwargs),
+    )
+    args = ["--checkpoint", "/model"]
+    if name == "openpi_server":
+        args += ["--checkpoint-identity", "model-identity", "--benchmark", "robocasa"]
+    else:
+        args += ["--identity-output", str(tmp_path / "identity.json"), "--server-id", "test"]
+    stats = tmp_path / "stats.json"
+    args += [
+        "--max-batch",
+        "8",
+        "--window-ms",
+        "20",
+        "--harness-port",
+        "18100",
+        "--max-pending",
+        "64",
+        "--request-timeout-s",
+        "120",
+        "--stats-output",
+        str(stats),
+    ]
+    assert command.main(args) == 0
+    assert len(calls) == 1
+    received = calls[0]
+    assert received["max_batch"] == 8
+    assert received["window_ms"] == 20
+    assert received["harness_port"] == 18100
+    assert received["max_pending"] == 64
+    assert received["request_timeout_s"] == 120
+    assert received["stats_output"] == stats
+    assert "fixed_batch" not in received and "rng_mode" not in received

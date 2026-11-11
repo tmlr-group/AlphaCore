@@ -13,6 +13,8 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import IO
 
+PROCESS_GROUP_API_VERSION = 2
+
 
 class ProcessGroupCleanupError(RuntimeError):
     """The owned child or its process group could not be settled safely."""
@@ -91,12 +93,18 @@ class _ExitObserver:
             else:
                 raise RuntimeError("Unexpected process observer condition")
 
-    def wait(self, timeout: float | None, args):
+    def wait(self, timeout: float | None, args, cancelled=None):
         deadline = None if timeout is None else time.monotonic() + timeout
         while not self.exited:
+            if cancelled is not None and cancelled():
+                raise InterruptedError("Owned process execution cancelled")
             remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
             if self.queue is not None:
-                self._events(self.queue.control(None, 1, remaining))
+                self._events(
+                    self.queue.control(
+                        None, 1, min(0.05, remaining) if remaining is not None else 0.05
+                    )
+                )
             else:
                 try:
                     status = self.waitid(os.P_PID, self.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG)
@@ -187,6 +195,7 @@ def run_process_group(
     terminate_grace: float = 0.1,
     cleanup_timeout: float = 10.0,
     on_spawn: Callable[[int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
     cwd: str | os.PathLike | None = None,
     env: Mapping[str, str] | None = None,
     stdin: IO | int | None = None,
@@ -194,6 +203,9 @@ def run_process_group(
     stderr: IO | int | None = None,
 ) -> subprocess.CompletedProcess:
     """Wait and settle one owned process group without exposing its Popen.
+
+    ``cancelled`` is polled while waiting. A true result raises InterruptedError
+    after owned cleanup, using the same settlement path as a timeout.
 
     The child starts a new session. ``on_spawn(pid)`` may record its identity but
     must not reap it. This function must be the sole child reaper; custom SIGCHLD
@@ -221,6 +233,10 @@ def run_process_group(
         _stream(name, value)
     if signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL:
         raise ValueError("Owned child execution requires the default SIGCHLD disposition")
+    if cancelled is not None and not callable(cancelled):
+        raise ValueError("cancelled must be callable")
+    if cancelled is not None and cancelled():
+        raise InterruptedError("Owned process execution cancelled")
     observer = _ExitObserver()
     try:
         process = subprocess.Popen(
@@ -237,7 +253,7 @@ def run_process_group(
             observer.attach(process.pid)
             if on_spawn is not None:
                 on_spawn(process.pid)
-            observer.wait(timeout, command)
+            observer.wait(timeout, command, cancelled)
         except BaseException as error:
             operation_error = error
         try:
