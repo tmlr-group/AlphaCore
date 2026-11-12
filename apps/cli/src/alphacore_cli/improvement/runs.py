@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 
@@ -63,6 +64,11 @@ def main(argv: list[str] | None = None) -> int:
     fork_parser.add_argument("--key", required=True)
     fork_parser.add_argument("--manifest", type=Path)
     args = parser.parse_args(argv)
+    with ExitStack() as resources:
+        return _run(args, parser, resources)
+
+
+def _run(args: argparse.Namespace, parser: argparse.ArgumentParser, resources: ExitStack) -> int:
     access_token = None
     if args.protected_token_env:
         access_token = os.environ.get(args.protected_token_env)
@@ -74,7 +80,23 @@ def main(argv: list[str] | None = None) -> int:
     export_artifact = operation("export_artifact")
     inspect_run = operation("inspect_run")
 
-    repository = RunRepository(args.repository)
+    if access_token is not None and args.command in {"history", "measurements", "performance"}:
+        open_existing = getattr(RunRepository, "open_existing_protected", None)
+        if not callable(open_existing):
+            parser.error(
+                "Protected measurement access requires a Hebe provider "
+                "with read-only history support"
+            )
+        try:
+            repository = resources.enter_context(
+                open_existing(args.repository, access_token=access_token)
+            )
+        except PermissionError:
+            parser.error("Protected evidence access denied")
+        except (RuntimeError, ValueError):
+            parser.error("Protected measurement access requires an existing run repository")
+    else:
+        repository = RunRepository(args.repository)
     RunHistory = operation("RunHistory")
     fork_version = operation("fork_version")
     materialize_version = operation("materialize_version")
