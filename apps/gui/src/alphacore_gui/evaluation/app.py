@@ -72,15 +72,17 @@ def _create_application(
     )
 
     @app.middleware("http")
-    async def protect_browser_mutations(request: Request, call_next):
-        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+    async def protect_dashboard_api(request: Request, call_next):
+        path = request.url.path
+        if request.method != "OPTIONS" and (path == "/api" or path.startswith("/api/")):
             origins_sent = request.headers.getlist("origin")
             same_origin = f"{request.url.scheme}://{request.headers['host']}"
-            # CORS controls reading responses; a simple POST can still reach a route.
+            # CORS controls response reads, and some historical GET routes
+            # can probe services or recover state.
             if origins_sent:
                 allowed = len(origins_sent) == 1 and origins_sent[0] in {same_origin, *origins}
             else:
-                allowed = request.headers.get("sec-fetch-site") != "cross-site"
+                allowed = request.headers.get("sec-fetch-site") not in {"cross-site", "same-site"}
             if not allowed:
                 return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
         return await call_next(request)
