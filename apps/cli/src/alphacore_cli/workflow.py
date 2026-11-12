@@ -21,6 +21,8 @@ import asyncio
 import sys
 import threading
 from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
 from typing import NoReturn
 
 
@@ -68,9 +70,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     try:
+        shard = _parse_shard(namespace.shard)
+        repeated = needs_repeated_run(config)
+        if not repeated:
+            if shard is not None or namespace.reverse:
+                raise ConfigError("--shard and --reverse require a repeated or scored workflow")
+            if namespace.workdir is not None:
+                config = replace(
+                    config, output=replace(config.output, directory=Path(namespace.workdir))
+                )
+            if namespace.no_resume:
+                config = replace(config, execution=replace(config.execution, resume=False))
         validate_composition_config(config)
-        if needs_repeated_run(config):
-            shard = _parse_shard(namespace.shard)
+        if repeated:
             total_inputs = len(load_prepared_inputs(config))
             if config.execution.limit is not None:
                 total_inputs = min(config.execution.limit, total_inputs)
@@ -144,10 +156,19 @@ def _argument_parser() -> _ReturningArgumentParser:
         help="override one mapping value; may be repeated",
     )
     parser.add_argument("--workdir", default=None, help="override output directory for this run")
-    parser.add_argument("--no-resume", action="store_true", help="ignore cached scored cells")
+    parser.add_argument("--no-resume", action="store_true", help="ignore cached workflow state")
     parser.add_argument("--quiet", action="store_true", help="suppress per-cell progress")
-    parser.add_argument("--shard", default=None, metavar="I/N", help="run cell shard I of N")
-    parser.add_argument("--reverse", action="store_true", help="process cells tail-first")
+    parser.add_argument(
+        "--shard",
+        default=None,
+        metavar="I/N",
+        help="run cell shard I of N (repeated or scored workflows)",
+    )
+    parser.add_argument(
+        "--reverse",
+        action="store_true",
+        help="process cells tail-first (repeated or scored workflows)",
+    )
     return parser
 
 
