@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -12,6 +13,10 @@ pytest.importorskip("fastapi")
 pytest.importorskip("alphadiana.evaluation_service.api")
 from alphacore_gui.evaluation.app import create_app
 from fastapi.testclient import TestClient
+
+
+def dashboard_client(app):
+    return TestClient(app, base_url="http://127.0.0.1:8000")
 
 
 def saved_run(root, name="run"):
@@ -51,7 +56,7 @@ def test_instances_keep_results_and_domain_errors_separate(tmp_path):
     saved_run(second, "other")
     app = create_app(results_dir=first, configs_dir=tmp_path / "configs")
     other = create_app(results_dir=second, configs_dir=tmp_path / "configs")
-    with TestClient(app) as client, TestClient(other) as second_client:
+    with dashboard_client(app) as client, dashboard_client(other) as second_client:
         assert [row["run_id"] for row in client.get("/api/runs").json()] == ["run"]
         assert [row["run_id"] for row in second_client.get("/api/runs").json()] == ["other"]
         detail = client.get("/api/runs/run")
@@ -73,7 +78,7 @@ def test_environment_names_and_config_remain_diana_operations(tmp_path):
     app = create_app(
         results_dir=tmp_path / "results", configs_dir=tmp_path / "configs", dotenv_path=dotenv
     )
-    with TestClient(app) as client:
+    with dashboard_client(app) as client:
         response = client.get("/api/env-keys")
         assert response.json() == {"keys": ["TEST_API_KEY"]}
         assert "private-fixture-value" not in response.text
@@ -86,7 +91,7 @@ def test_packaged_frontend_and_unknown_api(tmp_path):
     frontend = Path(__file__).parents[1] / "src/alphacore_gui/evaluation/web"
     assert (frontend / "index.html").is_file(), "Build the evaluation frontend before packaging"
     app = create_app(results_dir=tmp_path, configs_dir=tmp_path)
-    with TestClient(app) as client:
+    with dashboard_client(app) as client:
         for path in ("/", "/runs/run"):
             assert client.get(path).text == (frontend / "index.html").read_text()
         assert client.get("/api/no-such-route").status_code == 404
@@ -104,3 +109,40 @@ def test_routes_preserve_recorded_openapi_v1_contract(tmp_path):
     for path, contract in old["paths"].items():
         assert new["paths"][path] == contract
     assert new["components"] == old["components"]
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "http://foreign.example"},
+        {"Origin": "null"},
+        {"Sec-Fetch-Site": "cross-site"},
+    ],
+)
+def test_foreign_browser_post_cannot_cancel_a_job(tmp_path, headers):
+    app = create_app(results_dir=tmp_path, configs_dir=tmp_path)
+    app.state.service.cancel_job = Mock(return_value={"status": "canceled"})
+    with dashboard_client(app) as client:
+        response = client.post("/api/jobs/known/cancel", data={"example": "value"}, headers=headers)
+        assert response.status_code == 403
+    app.state.service.cancel_job.assert_not_called()
+
+
+@pytest.mark.parametrize("origin", [None, "http://127.0.0.1:8000", "http://localhost:5811"])
+def test_local_dashboard_and_native_client_can_cancel_a_job(tmp_path, monkeypatch, origin):
+    monkeypatch.setenv("ALPHADIANA_FRONTEND_PORT", "5811")
+    app = create_app(results_dir=tmp_path, configs_dir=tmp_path)
+    app.state.service.cancel_job = Mock(return_value={"status": "canceled"})
+    with dashboard_client(app) as client:
+        headers = {} if origin is None else {"Origin": origin}
+        assert client.post("/api/jobs/known/cancel", headers=headers).status_code == 200
+    app.state.service.cancel_job.assert_called_once_with(job_id="known")
+
+
+def test_foreign_host_cannot_read_local_dashboard(tmp_path):
+    app = create_app(results_dir=tmp_path, configs_dir=tmp_path)
+    app.state.service.list_runs = Mock(return_value=[])
+    with dashboard_client(app) as client:
+        response = client.get("/api/runs", headers={"Host": "foreign.example:8000"})
+        assert response.status_code == 400
+    app.state.service.list_runs.assert_not_called()

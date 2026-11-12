@@ -4,10 +4,11 @@ import os
 from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .providers import load_diana
 
@@ -69,6 +70,24 @@ def _create_application(
     app.add_middleware(
         CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"]
     )
+
+    @app.middleware("http")
+    async def protect_browser_mutations(request: Request, call_next):
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            origins_sent = request.headers.getlist("origin")
+            same_origin = f"{request.url.scheme}://{request.headers['host']}"
+            # CORS controls reading responses; a simple POST can still reach a route.
+            if origins_sent:
+                allowed = len(origins_sent) == 1 and origins_sent[0] in {same_origin, *origins}
+            else:
+                allowed = request.headers.get("sec-fetch-site") != "cross-site"
+            if not allowed:
+                return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+        return await call_next(request)
+
+    # The launcher binds to loopback; reject other Host values before using
+    # the request's origin. This also protects reads from DNS rebinding.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.include_router(create_router(service))
     app.include_router(create_analysis_router(analyses))
 
