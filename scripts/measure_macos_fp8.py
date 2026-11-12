@@ -8,19 +8,6 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
-from tokenizers import Tokenizer
-
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("output", type=Path)
-parser.add_argument("tokenizer", type=Path)
-parser.add_argument(
-    "--only",
-    choices=("speed", "context-32k", "context-128k", "context-overflow", "context-262k"),
-    help="Repeat one measurement without rerunning the full sequence.",
-)
-args = parser.parse_args()
-args.output.mkdir(parents=True, exist_ok=False)
-tokenizer = Tokenizer.from_file(str(args.tokenizer))
 opener = build_opener(ProxyHandler({}))
 base = "http://127.0.0.1:18952/v1"
 model = "qwen3.8-27b-fp8"
@@ -34,8 +21,8 @@ def request(path, payload=None):
     )
 
 
-def record(name, data):
-    (args.output / f"{name}.json").write_text(json.dumps(data, indent=2) + "\n")
+def record(output, name, data):
+    (output / f"{name}.json").write_text(json.dumps(data, indent=2) + "\n")
     print(json.dumps({"case": name, **data}), flush=True)
 
 
@@ -51,7 +38,7 @@ def payload(prompt, max_tokens):
     }
 
 
-def make_prompt(target, case, tail):
+def make_prompt(tokenizer, target, case, tail):
     rng = random.Random(case)
     head = f"Document {case}. Archive header reference code: NIMBUS-739214.\n"
     filler = "".join(
@@ -70,12 +57,12 @@ def make_prompt(target, case, tail):
     return text, len(tokenizer.encode(text, add_special_tokens=False).ids)
 
 
-def speed(case, serial):
+def speed(output, tokenizer, case, serial):
     tail = (
         "\nWrite a numbered list of 200 original short English sentences about astronomy. "
         "Start at 1. Keep writing."
     )
-    text, count = make_prompt(2048, 100 + serial, tail)
+    text, count = make_prompt(tokenizer, 2048, 100 + serial, tail)
     body = payload(text, 128)
     body.update(stream=True, stream_options={"include_usage": True})
     began = time.monotonic()
@@ -97,6 +84,7 @@ def speed(case, serial):
                 finish = choice.get("finish_reason") or finish
     assert first is not None and usage.get("completion_tokens", 0) > 0
     record(
+        output,
         case,
         {
             "client_ttft_seconds": round(first - began, 3),
@@ -108,12 +96,21 @@ def speed(case, serial):
     )
 
 
-def context(case, target, serial, overflow=False):
+def is_context_length_error(body):
+    try:
+        response = json.loads(body)
+    except json.JSONDecodeError:
+        return False
+    error = response.get("error") if isinstance(response, dict) else None
+    return isinstance(error, dict) and error.get("code") == "context_length_exceeded"
+
+
+def context(output, tokenizer, case, target, serial, overflow=False):
     tail = (
         "\nQuestion: What is the exact archive header reference code at the beginning? "
         "Reply with the code only."
     )
-    text, count = make_prompt(target, serial, tail)
+    text, count = make_prompt(tokenizer, target, serial, tail)
     began = time.monotonic()
     print(f"{case}: sending {count} raw tokens", flush=True)
     try:
@@ -122,6 +119,7 @@ def context(case, target, serial, overflow=False):
     except HTTPError as err:
         error = err.read().decode(errors="replace")
         record(
+            output,
             case,
             {
                 "status": err.code,
@@ -130,11 +128,7 @@ def context(case, target, serial, overflow=False):
                 "wall_seconds": round(time.monotonic() - began, 3),
             },
         )
-        if (
-            overflow
-            and err.code in (400, 413, 422)
-            and any(s in error.lower() for s in ("context", "token", "length"))
-        ):
+        if overflow and err.code == 400 and is_context_length_error(error):
             return
         raise
     choice = result["choices"][0]
@@ -148,6 +142,7 @@ def context(case, target, serial, overflow=False):
         and usage["prompt_tokens"] + 24 <= capacity
     )
     record(
+        output,
         case,
         {
             "status": 200,
@@ -163,21 +158,42 @@ def context(case, target, serial, overflow=False):
         raise RuntimeError(f"{case} did not satisfy the retrieval or boundary check")
 
 
-with request("/models") as response:
-    listing = json.load(response)
-assert any(row["id"] == model and row["max_model_len"] == capacity for row in listing["data"]), (
-    listing
-)
-record("models", listing)
-if args.only in (None, "speed"):
-    speed("speed-warmup", 0)
-    for run in range(1, 4):
-        speed(f"speed-{run}", run)
-for case, target, serial in (
-    ("context-32k", 32700, 321),
-    ("context-128k", 131000, 1281),
-    ("context-overflow", 262200, 2621),
-    ("context-262k", 262075, 2622),
-):
-    if args.only in (None, case):
-        context(case, target, serial, overflow=case == "context-overflow")
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("tokenizer", type=Path)
+    parser.add_argument(
+        "--only",
+        choices=("speed", "context-32k", "context-128k", "context-overflow", "context-262k"),
+        help="Repeat one measurement without rerunning the full sequence.",
+    )
+    args = parser.parse_args()
+
+    from tokenizers import Tokenizer
+
+    args.output.mkdir(parents=True, exist_ok=False)
+    tokenizer = Tokenizer.from_file(str(args.tokenizer))
+    with request("/models") as response:
+        listing = json.load(response)
+    assert any(
+        row["id"] == model and row["max_model_len"] == capacity for row in listing["data"]
+    ), listing
+    record(args.output, "models", listing)
+    if args.only in (None, "speed"):
+        speed(args.output, tokenizer, "speed-warmup", 0)
+        for run in range(1, 4):
+            speed(args.output, tokenizer, f"speed-{run}", run)
+    for case, target, serial in (
+        ("context-32k", 32700, 321),
+        ("context-128k", 131000, 1281),
+        ("context-overflow", 262200, 2621),
+        ("context-262k", 262075, 2622),
+    ):
+        if args.only in (None, case):
+            context(
+                args.output, tokenizer, case, target, serial, overflow=case == "context-overflow"
+            )
+
+
+if __name__ == "__main__":
+    main()
