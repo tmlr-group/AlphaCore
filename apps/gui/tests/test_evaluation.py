@@ -189,3 +189,17 @@ def test_launcher_propagates_selected_frontend_port(tmp_path, monkeypatch):
     result = subprocess.run(["bash", str(launcher)], capture_output=True, text=True, timeout=15)
     assert "switched to 5174" in result.stderr
     assert receipt.read_text() == "5174"
+
+
+def test_unused_default_vite_port_is_not_trusted(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALPHADIANA_FRONTEND_PORT", "5174")
+    app = create_app(results_dir=tmp_path, configs_dir=tmp_path)
+    app.state.service.cancel_job = Mock(return_value={"status": "canceled"})
+    with dashboard_client(app) as client:
+        path = "/api/jobs/example/cancel"
+        rejected = client.post(path, headers={"Origin": "http://localhost:5173"})
+        assert rejected.status_code == 403
+        assert rejected.headers.get("access-control-allow-origin") is None
+        app.state.service.cancel_job.assert_not_called()
+        assert client.post(path, headers={"Origin": "http://localhost:5174"}).status_code == 200
+    app.state.service.cancel_job.assert_called_once_with(job_id="example")
