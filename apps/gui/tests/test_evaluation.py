@@ -203,3 +203,19 @@ def test_unused_default_vite_port_is_not_trusted(tmp_path, monkeypatch):
         app.state.service.cancel_job.assert_not_called()
         assert client.post(path, headers={"Origin": "http://localhost:5174"}).status_code == 200
     app.state.service.cancel_job.assert_called_once_with(job_id="example")
+
+
+def test_production_dashboard_has_no_implicit_vite_origin(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALPHADIANA_FRONTEND_PORT", raising=False)
+    app = create_app(results_dir=tmp_path, configs_dir=tmp_path)
+    app.state.service.cancel_job = Mock(return_value={"status": "canceled"})
+    app.state.service.probe_sandbox = AsyncMock(return_value={"ok": True})
+    with dashboard_client(app) as client:
+        headers = {"Origin": "http://localhost:5173"}
+        assert client.post("/api/jobs/example/cancel", headers=headers).status_code == 403
+        assert client.get("/api/sandboxes/example/probe", headers=headers).status_code == 403
+        app.state.service.cancel_job.assert_not_called()
+        app.state.service.probe_sandbox.assert_not_called()
+        headers = {"Origin": "http://127.0.0.1:8000"}
+        assert client.post("/api/jobs/example/cancel", headers=headers).status_code == 200
+        assert client.get("/api/sandboxes/example/probe", headers=headers).status_code == 200
