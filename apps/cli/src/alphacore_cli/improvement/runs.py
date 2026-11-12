@@ -74,7 +74,17 @@ def main(argv: list[str] | None = None) -> int:
     export_artifact = operation("export_artifact")
     inspect_run = operation("inspect_run")
 
-    repository = RunRepository(args.repository)
+    if access_token is not None and args.command in {"history", "measurements", "performance"}:
+        # RunRepository also creates new ledgers. This flag only opens an
+        # existing ledger for reading; it must not establish a new credential.
+        if not (args.repository / "run.sqlite3").is_file():
+            parser.error("Protected measurement access requires an existing run repository")
+        try:
+            repository = RunRepository(args.repository, protected_access_token=access_token)
+        except PermissionError:
+            parser.error("Protected evidence access denied")
+    else:
+        repository = RunRepository(args.repository)
     RunHistory = operation("RunHistory")
     fork_version = operation("fork_version")
     materialize_version = operation("materialize_version")
