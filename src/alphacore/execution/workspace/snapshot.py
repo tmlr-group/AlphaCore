@@ -76,7 +76,10 @@ class WorkspaceSnapshotter:
         only after staging succeeds; a failed commit rolls its moves back.
         """
         root = pathlib.Path(workspace).absolute()
-        if root.is_symlink():
+        lexical = pathlib.Path(os.path.normpath(root))
+        # Reject root aliases before following symlinked prefixes. On macOS,
+        # /tmp/.. otherwise resolves through /private/tmp to /private.
+        if lexical == pathlib.Path(lexical.anchor) or root.is_symlink():
             raise SnapshotError("workspace must be a real directory below the filesystem root")
         root = root.resolve()
         if root == pathlib.Path(root.anchor):

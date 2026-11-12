@@ -4,10 +4,11 @@ import os
 from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .providers import load_diana
 
@@ -62,13 +63,33 @@ def _create_application(
     async def domain_error(request, error):
         return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
 
-    port = os.environ.get("ALPHADIANA_FRONTEND_PORT", "5173")
-    origins = [f"http://localhost:{port}", f"http://127.0.0.1:{port}"]
-    if port != "5173":
-        origins += ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Production serves the SPA on this origin. Only the development
+    # launcher (or an explicit operator setting) enables a second origin.
+    port = os.environ.get("ALPHADIANA_FRONTEND_PORT")
+    origins = [f"http://localhost:{port}", f"http://127.0.0.1:{port}"] if port else []
     app.add_middleware(
         CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"]
     )
+
+    @app.middleware("http")
+    async def protect_dashboard_api(request: Request, call_next):
+        path = request.url.path
+        if request.method != "OPTIONS" and (path == "/api" or path.startswith("/api/")):
+            origins_sent = request.headers.getlist("origin")
+            same_origin = f"{request.url.scheme}://{request.headers['host']}"
+            # CORS controls response reads, and some historical GET routes
+            # can probe services or recover state.
+            if origins_sent:
+                allowed = len(origins_sent) == 1 and origins_sent[0] in {same_origin, *origins}
+            else:
+                allowed = request.headers.get("sec-fetch-site") not in {"cross-site", "same-site"}
+            if not allowed:
+                return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+        return await call_next(request)
+
+    # The launcher binds to loopback; reject other Host values before using
+    # the request's origin. This also protects reads from DNS rebinding.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.include_router(create_router(service))
     app.include_router(create_analysis_router(analyses))
 
