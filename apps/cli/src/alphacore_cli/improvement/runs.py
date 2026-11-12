@@ -75,14 +75,18 @@ def main(argv: list[str] | None = None) -> int:
     inspect_run = operation("inspect_run")
 
     if access_token is not None and args.command in {"history", "measurements", "performance"}:
-        # RunRepository also creates new ledgers. This flag only opens an
-        # existing ledger for reading; it must not establish a new credential.
-        if not (args.repository / "run.sqlite3").is_file():
-            parser.error("Protected measurement access requires an existing run repository")
+        open_existing = getattr(RunRepository, "open_existing_protected", None)
+        if not callable(open_existing):
+            parser.error(
+                "Protected measurement access requires a Hebe provider "
+                "with read-only history support"
+            )
         try:
-            repository = RunRepository(args.repository, protected_access_token=access_token)
+            repository = open_existing(args.repository, access_token=access_token)
         except PermissionError:
             parser.error("Protected evidence access denied")
+        except (RuntimeError, ValueError):
+            parser.error("Protected measurement access requires an existing run repository")
     else:
         repository = RunRepository(args.repository)
     RunHistory = operation("RunHistory")

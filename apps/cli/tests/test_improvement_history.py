@@ -102,6 +102,8 @@ def test_cli_restore_records_switch_and_preserves_original(tmp_path, capsys):
 
 
 def test_cli_opens_protected_measurements_with_explicit_token(tmp_path, monkeypatch, capsys):
+    if not hasattr(RunRepository, "open_existing_protected"):
+        pytest.skip("Requires Hebe with read-only protected history support")
     token = "evaluation-fixture-credential"
     repository = RunRepository(tmp_path / "history", protected_access_token=token)
     repository.create_run("demo", {})
@@ -144,11 +146,34 @@ def test_cli_opens_protected_measurements_with_explicit_token(tmp_path, monkeypa
     assert "wrong-fixture-token" not in output.err and not output.out
 
 
-def test_cli_access_flag_does_not_create_a_ledger(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("empty_file", [False, True])
+def test_cli_access_flag_does_not_create_a_ledger(tmp_path, monkeypatch, capsys, empty_file):
+    if not hasattr(RunRepository, "open_existing_protected"):
+        pytest.skip("Requires Hebe with read-only protected history support")
     missing = tmp_path / "absent"
+    database = missing / "run.sqlite3"
+    if empty_file:
+        missing.mkdir()
+        database.touch()
     monkeypatch.setenv("TEST_HISTORY_TOKEN", "fixture-token")
     with pytest.raises(SystemExit) as error:
         _cli([str(missing), "--protected-token-env", "TEST_HISTORY_TOKEN", "measurements", "demo"])
     assert error.value.code == 2
     assert "existing run repository" in capsys.readouterr().err
-    assert not missing.exists()
+    if empty_file:
+        assert list(missing.iterdir()) == [database]
+        assert database.read_bytes() == b""
+    else:
+        assert not missing.exists()
+
+
+def test_cli_old_hebe_fails_explicitly_for_protected_access(tmp_path, monkeypatch, capsys):
+    if hasattr(RunRepository, "open_existing_protected"):
+        monkeypatch.delattr(RunRepository, "open_existing_protected")
+    root = tmp_path / "untouched"
+    monkeypatch.setenv("TEST_HISTORY_TOKEN", "fixture-token")
+    with pytest.raises(SystemExit) as error:
+        _cli([str(root), "--protected-token-env", "TEST_HISTORY_TOKEN", "measurements", "demo"])
+    assert error.value.code == 2
+    assert "requires a Hebe provider with read-only history support" in capsys.readouterr().err
+    assert not root.exists()
