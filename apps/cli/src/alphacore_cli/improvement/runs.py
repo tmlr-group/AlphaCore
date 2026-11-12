@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 
@@ -63,6 +64,11 @@ def main(argv: list[str] | None = None) -> int:
     fork_parser.add_argument("--key", required=True)
     fork_parser.add_argument("--manifest", type=Path)
     args = parser.parse_args(argv)
+    with ExitStack() as resources:
+        return _run(args, parser, resources)
+
+
+def _run(args: argparse.Namespace, parser: argparse.ArgumentParser, resources: ExitStack) -> int:
     access_token = None
     if args.protected_token_env:
         access_token = os.environ.get(args.protected_token_env)
@@ -82,7 +88,9 @@ def main(argv: list[str] | None = None) -> int:
                 "with read-only history support"
             )
         try:
-            repository = open_existing(args.repository, access_token=access_token)
+            repository = resources.enter_context(
+                open_existing(args.repository, access_token=access_token)
+            )
         except PermissionError:
             parser.error("Protected evidence access denied")
         except (RuntimeError, ValueError):
