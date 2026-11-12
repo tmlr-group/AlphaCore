@@ -12,7 +12,7 @@ AlphaCore maintains the seven shared development workflows for AlphaCore, AlphaA
 | Clarify a chosen direction or create an issue | [1-raise-issue](.agents/skills/1-raise-issue/SKILL.md) | A task with a clear goal, scope, owner, acceptance criteria, and dependencies |
 | Implement, fix, refactor, or finish an existing PR | [2-implement-and-deliver](.agents/skills/2-implement-and-deliver/SKILL.md) | Implementation, verification, and the requested delivery |
 | Review a specific PR, branch, or local diff | [3-review-pr](.agents/skills/3-review-pr/SKILL.md) | Evidence-backed findings and, when authorized, integration |
-| Inspect source quality, module structure, or test gaps | [4-check-code-quality](.agents/skills/4-check-code-quality/SKILL.md) | Prioritized findings with evidence, proposed owners, and acceptance criteria |
+| Inspect source quality, module structure, or test gaps | [4-check-code-quality](.agents/skills/4-check-code-quality/SKILL.md) | Prioritized findings and, for a systematic review, a per-repository coverage record |
 | Move existing PRs, issues, and branches toward completion | [5-clean-up-backlog](.agents/skills/5-clean-up-backlog/SKILL.md) | Confirmed blockers, owners, next actions, and authorized completion |
 | Run system tests, full benchmarks, replications, or comparisons | [6-run-evaluation](.agents/skills/6-run-evaluation/SKILL.md) | Reproducible execution evidence and conclusions with clear limits |
 
@@ -58,11 +58,11 @@ Example: `$3-review-pr Review #456 for recovery and resource-cleanup defects. Re
 
 ### 4-check-code-quality: inspect source and structure
 
-Use this for weekly quality checks, difficult-to-maintain modules, duplicated logic, overlapping responsibilities, or recurring failures. Focus on recent changes, known hotspots, and selected modules; a weekly check does not require a fresh audit of the entire repository. Each actionable finding needs code evidence, concrete impact, priority, a proposed owner, and acceptance criteria. Label unconfirmed ownership as proposed or unassigned.
+Use this for a focused module check or a systematic review. Establish the time and resource budget before drafting the review plan. The [systematic review protocol](.agents/skills/4-check-code-quality/references/systematic-review.md) defines the budget, first full audit, weekly changes since each repository's last completed review, affected consumers, and checkpoint recovery. Each finding needs code evidence, concrete impact, priority, ownership, and acceptance criteria.
 
-When publication is authorized, maintain one weekly quality issue in the designated coordination repository, updating an existing issue for that week when available. Keep small items in a checklist and create child issues for larger independent work. Deliver fixes in focused changes rather than one large cleanup PR. Verify last week's outcomes before choosing this week's priorities; address severe active failures immediately.
+When publication is authorized, keep one standing quality issue in each repository and add a run comment with the reviewed revisions and verification evidence. Link separately actionable work from the owning repository and hand off fixes or refactors to skill 2.
 
-Example: `$4-check-code-quality Inspect this week's changes across the four repositories, focusing on cross-repository dependencies and duplicated logic. Update this week's quality issue.`
+Example: `$4-check-code-quality Run the four-repository systematic review within 12 hours on this 128 GB Mac. Set the budget before planning. Freeze each default branch, use its last completed checkpoint, and establish a full baseline where one is missing. Update each repository's standing quality issue and return the four run records by the deadline.`
 
 ### 5-clean-up-backlog: move existing work toward completion
 
@@ -127,6 +127,6 @@ Handoffs carry requirements, issues, code SHAs, PRs, review findings, and experi
 | review-fix-loop | [advanced-review.md](.agents/skills/_shared/advanced-review.md): explicitly requested multi-round hardening, not a default integration gate |
 | New shared procedures | [post-merge-checks.md](.agents/skills/_shared/post-merge-checks.md), [evaluation-protocol.md](.agents/skills/_shared/evaluation-protocol.md) |
 
-Version the seven workflows, shared references, and this guide together so that copying one `SKILL.md` does not leave broken references. AlphaCore is the maintenance source. Consumers retain the seven entry names and forward to a pinned Core bundle, recording its revision rather than maintaining another authoritative copy. Each repository retains its own validation commands and adopted policy. Installing development skills must not require initializing scientific submodules or upgrading runtime dependency pins.
+Version the seven workflows, shared references, and this guide together so that copying one `SKILL.md` does not leave broken references. AlphaCore is the maintenance source. Consumer entries specify the Core-relative file path and resolve the repository, exact revision, and file hashes from their `.agents/core-skills.json`. On a bundle update, regenerate the inventory from the pinned Git tree and keep the three consumer manifests in sync. Each target repository retains its own validation commands and adopted policy. Development guidance loads independently of scientific submodules and runtime dependency pins.
 
 This adoption does not change server protection, CI, or reviewer schedules, and it does not automatically clean up the remote backlog. See the target repository's adoption record for operational follow-up; Apollo retains `docs/development/rollout.md`. A consumer redirect does not grant new review, messaging, or publication authority.

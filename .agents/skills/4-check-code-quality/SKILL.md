@@ -1,21 +1,20 @@
 ---
 name: 4-check-code-quality
-description: Inspect source code, architecture, and tests for actionable quality problems, including a weekly team quality review. Use for structural or maintenance questions; use backlog cleanup to investigate why existing issues, PRs, or branches remain unfinished.
+description: Review source code, architecture, and tests for actionable quality problems. Use for a focused quality check or a systematic review with a full baseline and weekly incremental follow-ups across one or more repositories.
 ---
 
 # Check code quality
 
-Produce a focused, evidence-based improvement list. Read the target repository's `AGENTS.md`, relevant architecture guidance, and `DEVELOPMENT.md`. Consult [clear-code guidance](../_shared/write-clear-code.md) and the [review checklist](../_shared/review-checklist.md) for the affected concerns, not as a mandate to rewrite every pattern.
+Produce evidence-based findings and, for systematic reviews, a verifiable coverage record. Read each target repository's `AGENTS.md`, `DEVELOPMENT.md`, architecture and validation guidance where present. Consult [clear-code guidance](../_shared/write-clear-code.md) and the [review checklist](../_shared/review-checklist.md) for the affected concerns.
 
 ## Choose a useful inspection scope
 
-Start with the requested module or problem. For a weekly review, inspect changes since the previous review, known hotspots, recurrent failures, and open quality follow-ups. Check the prior weekly record first so completed work is verified and unresolved items retain ownership. Do not expand a weekly check into a full repository audit without a reason.
-
-For a cross-repository review, identify the actual repositories and revisions, public boundaries, and pinned consumer combinations. Reading only one repository does not establish all consumers' behavior. Record inaccessible code or evidence as a coverage limit.
+- For a focused check, inspect the requested module or problem, its callers, and its tests. Keep the scope bounded and leave systematic review checkpoints untouched.
+- For a first, full, or recurring systematic review, read the [systematic review protocol](references/systematic-review.md). Establish the time and machine budget before planning the review. Freeze the target revisions, build a full baseline where needed, and use each repository's last completed checkpoint for incremental coverage. Follow changed public contracts through their actual pinned consumers.
 
 ## Establish findings
 
-Follow reachable call paths and data ownership across the relevant code and tests. Look for concrete correctness risks, duplicated authority, boundary violations, unnecessary coupling, unclear lifecycle handling, and missing regression coverage. Explain how the structure causes a failure or a demonstrable maintenance cost. Use the local `docs/development/validation.md` for proportionate checks; a quality review does not automatically authorize a full benchmark.
+Follow reachable call paths and data ownership across code and tests. Look for correctness risks, duplicated authority, boundary violations, unnecessary coupling, lifecycle failures, and missing regression coverage. Explain how the structure causes a failure or demonstrable maintenance cost. Select applicable checks from the target repository's guidance and CI. Use `6-run-evaluation` when the requested outcome is a system test, full benchmark, or research evaluation.
 
 For each actionable finding, provide:
 
@@ -29,8 +28,6 @@ Do not report a broad architectural preference as a blocker without showing its 
 
 ## Record and hand off
 
-Return findings directly when the request is read-only. If publishing is authorized, use [issue-writing guidance](../_shared/issue-writing.md) and maintain one weekly quality issue in the designated coordination repository. Search for the current week's existing issue before creating one. For multi-repository work, use explicit repository-qualified links and retain each issue's original ownership.
+Return findings directly for a read-only review. For authorized systematic tracking, update each repository's standing issue and link the run records in the summary. Use the [issue-writing guidance](../_shared/issue-writing.md) for separately actionable fixes and reuse existing issues for the same root cause. Carry unresolved items forward by link with their next action and actual or proposed owner.
 
-Keep small corrections as checklist items; create separately actionable child issues only when their size or dependency warrants it and publication is authorized. Each item needs an acceptance condition and a next owner or an explicit unassigned state. Do not claim assignment or acceptance from a proposed name. Carry unfinished items forward by reference, with a next action; do not silently close them at the end of the week.
-
-Review last week's outcomes before selecting this week's highest-value work. Report severe active regressions promptly with a bounded recovery action; they need not wait for the meeting. Implement fixes only within the user's requested scope, as focused deliveries with their own applicable validation. A quality meeting does not require one giant cleanup PR or grant branch-deletion, merge, or messaging authority.
+Surface severe active regressions promptly with a bounded recovery action. Hand off fixes and justified refactors to `2-implement-and-deliver` within the user's scope. Keep each delivery independently verifiable, using observable behavior and affected consumer checks for refactors.
