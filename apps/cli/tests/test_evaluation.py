@@ -132,3 +132,86 @@ def test_measurement_price_pair_is_checked_before_evaluation(monkeypatch):
             ]
         )
     assert error.value.code == 2
+
+
+def test_prepare_agent_delegates_to_diana_provider(tmp_path, monkeypatch):
+    path = tmp_path / "config.yaml"
+    path.write_text("agent: {}\n")
+    calls = []
+    provider = SimpleNamespace(
+        load_config=lambda *args, **kwargs: "resolved-config",
+        prepare_agent=lambda config, **kwargs: (
+            calls.append((config, kwargs)) or {"actual_version": "1.3.2"}
+        ),
+    )
+    monkeypatch.setattr(commands, "_command_api", lambda: provider)
+    result = CliRunner().invoke(
+        commands.main, ["prepare-agent", str(path), "--cache-dir", str(tmp_path / "cache")]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {"actual_version": "1.3.2"}
+    assert calls == [("resolved-config", {"cache_dir": str(tmp_path / "cache"), "timeout": 600.0})]
+
+
+def test_prepare_agent_rejects_old_provider_without_allocating(tmp_path, monkeypatch):
+    path = tmp_path / "config.yaml"
+    path.write_text("agent: {}\n")
+    monkeypatch.setattr(commands, "_command_api", lambda: SimpleNamespace())
+    result = CliRunner().invoke(
+        commands.main, ["prepare-agent", str(path), "--cache-dir", str(tmp_path / "cache")]
+    )
+    assert result.exit_code == 1
+    assert "does not support agent preparation" in result.output
+    assert not (tmp_path / "cache").exists()
+
+
+@pytest.mark.parametrize("command", ["campaign-plan", "campaign-run"])
+def test_versioned_campaign_commands_delegate(tmp_path, monkeypatch, command):
+    manifest = tmp_path / "campaign.yaml"
+    manifest.write_text("schema_version: 1\n")
+    saved, executed = [], []
+    plan = SimpleNamespace(
+        save=lambda path: saved.append(path), summary=lambda: {"expected_samples": 1200}
+    )
+    provider = SimpleNamespace(
+        plan_campaign=lambda path: executed.append((path, "plan")) or plan,
+        run_campaign=lambda path, **kwargs: (
+            executed.append((path, kwargs)) or {"expected_samples": 1200}
+        ),
+    )
+    monkeypatch.setattr(commands, "_command_api", lambda: provider)
+    output = tmp_path / "plan.json"
+    args = [command, str(manifest)]
+    args.extend(["--output", str(output)] if command == "campaign-plan" else ["--frozen"])
+    result = CliRunner().invoke(commands.main, args)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {"expected_samples": 1200}
+    if command == "campaign-plan":
+        assert saved == [str(output)]
+        assert executed == [(str(manifest), "plan")]
+    else:
+        assert not saved
+        assert executed == [(str(manifest), {"frozen": True})]
+
+
+@pytest.mark.parametrize("command", ["campaign-plan", "campaign-run"])
+def test_versioned_campaign_commands_refuse_old_provider(tmp_path, monkeypatch, command):
+    manifest = tmp_path / "campaign.yaml"
+    manifest.write_text("schema_version: 1\n")
+    monkeypatch.setattr(commands, "_command_api", lambda: SimpleNamespace())
+    result = CliRunner().invoke(commands.main, [command, str(manifest)])
+    assert result.exit_code == 1
+    assert "does not support versioned campaigns" in result.output
+
+
+def test_campaign_provider_failure_is_nonzero(tmp_path, monkeypatch):
+    manifest = tmp_path / "campaign.yaml"
+    manifest.write_text("schema_version: 1\n")
+
+    def fail(*args, **kwargs):
+        raise ValueError("changed runtime identity")
+
+    monkeypatch.setattr(commands, "_command_api", lambda: SimpleNamespace(run_campaign=fail))
+    result = CliRunner().invoke(commands.main, ["campaign-run", str(manifest)])
+    assert result.exit_code == 1
+    assert "changed runtime identity" in result.output

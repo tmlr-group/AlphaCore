@@ -8,6 +8,7 @@ elsewhere.
 from __future__ import annotations
 
 import hashlib
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Protocol, runtime_checkable
 
@@ -96,6 +97,15 @@ def canonical_entry_id(entry: MemoryEntry) -> str:
     """Return a stable content address for an immutable memory entry."""
 
     return hashlib.sha256(entry.model_dump_json().encode("utf-8")).hexdigest()
+
+
+def _utc_date() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def _validate_expiration(expires_on: date | None) -> None:
+    if expires_on is not None and type(expires_on) is not date:
+        raise TypeError("expires_on must be a UTC calendar date or None")
 
 
 @runtime_checkable

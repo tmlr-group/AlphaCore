@@ -141,6 +141,65 @@ def run(config_yaml: str, override: tuple[str, ...], redo_all: bool):
 main.add_command(run, name="run")
 
 
+@main.command("prepare-agent")
+@click.argument("config_yaml", type=click.Path(exists=True, dir_okay=False))
+@click.option("--cache-dir", required=True, type=click.Path(file_okay=False))
+@click.option("--timeout", default=600.0, type=click.FloatRange(min=0, min_open=True))
+@click.option("--override", "-o", multiple=True)
+def prepare_agent(config_yaml, cache_dir, timeout, override):
+    """Prepare reusable agent software without executing a benchmark or model."""
+    provider = _command_api()
+    operation = getattr(provider, "prepare_agent", None)
+    if not callable(operation):
+        raise click.ClickException(
+            "The installed Diana provider does not support agent preparation"
+        )
+    try:
+        config = provider.load_config(config_yaml, overrides=override)
+        receipt = operation(config, cache_dir=cache_dir, timeout=timeout)
+        click.echo(json.dumps(receipt, indent=2, allow_nan=False))
+    except Exception as error:
+        raise click.ClickException(str(error)) from error
+
+
+@main.command("campaign-plan")
+@click.argument("manifest", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--output", type=click.Path(dir_okay=False), help="Save private frozen execution inputs."
+)
+def campaign_plan(manifest, output):
+    """Resolve independent variants and report the expected sample population."""
+    operation = getattr(_command_api(), "plan_campaign", None)
+    if not callable(operation):
+        raise click.ClickException(
+            "The installed Diana provider does not support versioned campaigns"
+        )
+    try:
+        plan = operation(manifest)
+        if output:
+            plan.save(output)
+        click.echo(json.dumps(plan.summary(), indent=2, allow_nan=False))
+    except Exception as error:
+        raise click.ClickException(str(error)) from error
+
+
+@main.command("campaign-run")
+@click.argument("manifest", type=click.Path(exists=True, dir_okay=False))
+@click.option("--frozen", is_flag=True, help="Execute a saved campaign-plan JSON file.")
+def campaign_run(manifest, frozen):
+    """Execute a campaign through Diana's existing runner and attempt authority."""
+    operation = getattr(_command_api(), "run_campaign", None)
+    if not callable(operation):
+        raise click.ClickException(
+            "The installed Diana provider does not support versioned campaigns"
+        )
+    try:
+        summary = operation(manifest, frozen=frozen)
+        click.echo(json.dumps(summary, indent=2, allow_nan=False))
+    except Exception as error:
+        raise click.ClickException(str(error)) from error
+
+
 @main.command()
 @click.argument(
     "artifacts",
