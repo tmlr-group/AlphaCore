@@ -6,6 +6,7 @@ import sys
 import tempfile
 import venv
 from pathlib import Path
+from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="alphacore-gui-wheel-") as temporary:
@@ -16,6 +17,23 @@ with tempfile.TemporaryDirectory(prefix="alphacore-gui-wheel-") as temporary:
         check=True,
     )
     (wheel,) = (outside / "dist").glob("*.whl")
+    # Incremental setuptools builds can retain obsolete hashed frontend chunks.
+    prefix = "alphacore_gui/evaluation/web/"
+    source = root / "src/alphacore_gui/evaluation/web"
+    expected = {
+        path.relative_to(source).as_posix(): path.read_bytes()
+        for path in source.rglob("*")
+        if path.is_file()
+    }
+    with ZipFile(wheel) as archive:
+        actual = {
+            name.removeprefix(prefix): archive.read(name)
+            for name in archive.namelist()
+            if name.startswith(prefix) and not name.endswith("/")
+        }
+    assert actual == expected, (
+        "GUI wheel must contain exactly the current frontend assets; clean stale build output"
+    )
     environment = outside / "environment"
     venv.create(environment, with_pip=True)
     python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
