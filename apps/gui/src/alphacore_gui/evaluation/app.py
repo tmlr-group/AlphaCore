@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from alphacore.access import AccessDenied, AccessStore
 from alphacore.callouts import CalloutTargets
 from alphacore.generation.connections import ProviderGrants
+from alphacore.objectstores import ObjectStoreTargets
 
 from .providers import load_diana
 
@@ -31,6 +32,9 @@ def create_app(
     monitor_interval=0,
     monitor_token_ref="DIANA_MONITOR_TOKEN",
     deliver_alerts=False,
+    object_targets=None,
+    export_interval=0,
+    export_token_ref="DIANA_EXPORT_TOKEN",
 ):
     provider = load_diana()
     if identity_dir is not None and getattr(provider, "RESEARCH_API_VERSION", None) != 1:
@@ -80,6 +84,9 @@ def create_app(
             monitor_interval,
             monitor_token_ref,
             deliver_alerts,
+            object_targets,
+            export_interval,
+            export_token_ref,
         )
     except BaseException:
         resources.close()
@@ -104,6 +111,9 @@ def _create_application(
     monitor_interval,
     monitor_token_ref,
     deliver_alerts,
+    object_targets,
+    export_interval,
+    export_token_ref,
 ):
 
     @asynccontextmanager
@@ -120,12 +130,21 @@ def _create_application(
     app.state.workspace_id = workspace_id
     if workspace_policy is not None and (
         not isinstance(workspace_policy, dict)
-        or set(workspace_policy) != {"providers", "callouts"}
+        or not {"providers", "callouts"} <= workspace_policy.keys()
+        or set(workspace_policy) - {"providers", "callouts", "objects"}
         or not isinstance(workspace_policy["providers"], dict)
         or not isinstance(workspace_policy["callouts"], dict)
+        or not isinstance(workspace_policy.get("objects", {}), dict)
     ):
         raise ValueError("workspace policy requires providers and callouts mappings")
     policy = workspace_policy or {"providers": {}, "callouts": {}}
+    ObjectStoreTargets(object_targets)
+    if any(
+        not isinstance(ids, list)
+        or any(not isinstance(name, str) or name not in (object_targets or {}) for name in ids)
+        for ids in policy.get("objects", {}).values()
+    ):
+        raise ValueError("workspace object grants must name configured destinations")
     grants_by_workspace = {
         name: ProviderGrants(profiles) for name, profiles in policy["providers"].items()
     }
@@ -167,6 +186,15 @@ def _create_application(
                         permitted_targets,
                         resolve_credential=lambda name: dashboard.resolve_env_ref("$" + name),
                     )
+                    objects = ObjectStoreTargets(
+                        {
+                            name: target
+                            for name, target in (object_targets or {}).items()
+                            if access is None
+                            or name in policy.get("objects", {}).get(actor.workspace_id, [])
+                        },
+                        resolve_credential=lambda name: dashboard.resolve_env_ref("$" + name),
+                    )
 
                     def resolve_provider(name):
                         return (
@@ -181,6 +209,18 @@ def _create_application(
                         dashboard=dashboard,
                         resolve_credential=resolve_provider,
                         targets=targets,
+                        object_targets=objects,
+                        export_interval=export_interval
+                        if actor.workspace_id == workspace_id
+                        else 0,
+                        export_actor_provider=(
+                            lambda: access.authenticate(
+                                dashboard.resolve_env_ref("$" + export_token_ref),
+                                actor.workspace_id,
+                            )
+                        )
+                        if access
+                        else None,
                         identity_path=access.path if access else None,
                         local_mode=access is None,
                         provider_grants=grants,

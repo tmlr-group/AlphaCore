@@ -44,6 +44,10 @@ def authenticated(tmp_path):
         configs_dir=tmp_path / "configs",
         identity_dir=identity.directory,
         workspace_id="alpha",
+        object_targets={
+            "archive": {"url": "http://127.0.0.1:9/objects", "credential_ref": "EXPORT_KEY"}
+        },
+        workspace_policy={"providers": {}, "callouts": {}, "objects": {"alpha": ["archive"]}},
     )
     with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         yield client, identity, tokens
@@ -93,6 +97,56 @@ def test_unauthenticated_and_cross_workspace_reads_fail(authenticated):
     people = operation(client, tokens, "people.list", role="viewer")
     assert people.status_code == 200
     assert all(set(person) == {"subject", "username", "role"} for person in people.json())
+
+
+def test_object_storage_grants_and_revocation_share_native_authority(authenticated):
+    client, _, tokens = authenticated
+    available = operation(client, tokens, "export.targets")
+    assert available.json() == [{"id": "archive", "profile": "http-immutable-v1"}]
+    assert "127.0.0.1" not in available.text and "EXPORT_KEY" not in available.text
+    assert operation(client, tokens, "export.targets", workspace="bravo").json() == []
+    assert operation(client, tokens, "export.schedule_tick", role="editor").status_code == 403
+    arguments = {
+        "schedule_id": "hourly",
+        "expected_version": 0,
+        "content": {
+            "run_ids": ["alpha"],
+            "page_size": 100,
+            "interval_seconds": 3600,
+            "destination": "archive",
+            "enabled": True,
+        },
+        "request_id": "schedule",
+    }
+    assert (
+        operation(client, tokens, "export.schedule_save", arguments, workspace="bravo").status_code
+        == 422
+    )
+    key = client.post(
+        "/api/auth/keys", json={"scopes": ["read", "manage"]}, headers=headers(tokens)
+    ).json()
+    scoped = {"Authorization": "Bearer " + key["token"], "X-Workspace-Id": "alpha"}
+    saved = client.post(
+        "/api/research/operations/export.schedule_save", json=arguments, headers=scoped
+    )
+    assert saved.status_code == 200
+    assert operation(client, tokens, "export.scheduler_status").json()["autostart"] is False
+    client.post(
+        "/api/auth/keys/revoke",
+        json={"credential_id": key["credential_id"]},
+        headers=headers(tokens),
+    ).raise_for_status()
+    assert (
+        client.post(
+            "/api/research/operations/export.schedule_tick", json={}, headers=scoped
+        ).status_code
+        == 403
+    )
+    events = operation(client, tokens, "history.list").json()["items"]
+    assert any(
+        e["credential_id"] == key["credential_id"] and e["operation"] == "save_export_schedule"
+        for e in events
+    )
 
 
 def test_native_workflow_requires_same_workspace_source_and_fresh_row(authenticated):

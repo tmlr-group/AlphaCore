@@ -35,7 +35,21 @@ def main(argv=None):
     parser.add_argument(
         "--workspace-policy",
         type=Path,
-        help="Server-owned per-workspace provider and callout grants",
+        help="Server-owned per-workspace provider, callout and object destination grants",
+    )
+    parser.add_argument(
+        "--object-targets", type=Path, help="Server-owned immutable HTTP object destinations JSON"
+    )
+    parser.add_argument(
+        "--export-interval",
+        type=int,
+        default=0,
+        help="Enable default-workspace export polling in seconds; 0 disables it",
+    )
+    parser.add_argument(
+        "--export-token-ref",
+        default="DIANA_EXPORT_TOKEN",
+        help="Service credential reference, revalidated before every export batch",
     )
     parser.add_argument(
         "--monitor-interval",
@@ -137,6 +151,11 @@ def main(argv=None):
             monitor_interval=args.monitor_interval,
             monitor_token_ref=args.monitor_token_ref,
             deliver_alerts=args.deliver_alerts,
+            object_targets=json.loads(args.object_targets.read_text())
+            if args.object_targets
+            else None,
+            export_interval=args.export_interval,
+            export_token_ref=args.export_token_ref,
         )
     except (ImportError, RuntimeError, ValueError, OSError) as error:
         print(f"alpha-evaluation-dashboard: {error}", file=sys.stderr)

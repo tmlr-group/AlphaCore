@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import socket
+import sqlite3
 import sys
 import threading
 import time
@@ -20,6 +22,7 @@ from pathlib import Path
 def main():
     import uvicorn
     from alphacore_gui.evaluation.app import create_app
+    from alphacore_gui.objectstore import create_app as create_object_app
     from alphadiana.benchmarks.base import BenchmarkTask
     from alphadiana.harness.base import AgentResponse
     from alphadiana.research.service import ResearchService
@@ -377,8 +380,20 @@ def main():
         )
     finally:
         native.close()
-    # Local operator profile exercises editing/trial/query/export widgets first.
-    app = create_app(results_dir=root, configs_dir=args.output / "configs")
+    object_puts = []
+    os.environ["BROWSER_OBJECT_KEY"] = "browser-object-secret"
+    object_root = args.output / "object-storage"
+    object_app = create_object_app(object_root, credential_ref="BROWSER_OBJECT_KEY")
+
+    @object_app.middleware("http")
+    async def record_objects(request, call_next):
+        if request.method == "PUT":
+            object_puts.append(request.url.path)
+        return await call_next(request)
+
+    dotenv = args.output / "server.env"
+    dotenv.write_text("BROWSER_OBJECT_KEY=browser-object-secret\n")
+    dotenv.chmod(0o600)
     servers = []
 
     def serve(application):
@@ -404,6 +419,15 @@ def main():
         servers.clear()
 
     try:
+        object_url = serve(object_app)
+        app = create_app(
+            results_dir=root,
+            configs_dir=args.output / "configs",
+            dotenv_path=dotenv,
+            object_targets={
+                "archive": {"url": object_url + "/objects", "credential_ref": "BROWSER_OBJECT_KEY"}
+            },
+        )
         local = serve(app)
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -526,6 +550,48 @@ def main():
             expect(
                 page.get_by_role("button", name="Start or resume export", exact=True)
             ).to_be_disabled()
+            choose("Object export destination", "archive (http-immutable-v1)")
+            page.get_by_role("button", name="Prepare object publication", exact=True).click()
+            advance = page.get_by_role("button", name="Verify or upload next object", exact=True)
+            expect(advance).to_be_enabled()
+            for _ in range(2):
+                with page.expect_response(
+                    lambda r: r.url.endswith("/operations/export.publish_step")
+                ):
+                    advance.click()
+                expect(
+                    page.get_by_role("button", name="Refresh object exports", exact=True)
+                ).to_be_enabled()
+            expect(
+                page.get_by_text("completed · verified selected source snapshot", exact=False)
+            ).to_be_visible()
+            page.get_by_role("textbox", name="Export schedule name", exact=True).fill(
+                "browser-hourly"
+            )
+            page.get_by_role("button", name="Save export schedule", exact=True).click()
+            scheduled = page.get_by_role("button", name="Advance scheduled exports", exact=True)
+            expect(scheduled).to_be_enabled()
+            for _ in range(8):
+                with page.expect_response(
+                    lambda r: r.url.endswith("/operations/export.schedule_tick")
+                ) as response:
+                    scheduled.click()
+                progress = response.value.json()["schedules"]
+                expect(
+                    page.get_by_role("button", name="Refresh object exports", exact=True)
+                ).to_be_enabled()
+                if progress and progress[0]["status"] == "completed":
+                    break
+            assert progress[0]["status"] == "completed", progress
+            assert len(object_puts) == 4 and len(set(object_puts)) == 4
+            with sqlite3.connect(object_root / "objects.sqlite3") as index:
+                hashes = [row[0] for row in index.execute("SELECT sha256 FROM objects")]
+            assert len(hashes) == 4
+            object_bytes = [(object_root / "blobs" / sha[:2] / sha).read_bytes() for sha in hashes]
+            assert all(
+                secret not in b"".join(object_bytes).decode()
+                for secret in ["PRIVATE-REFERENCE-SENTINEL", "browser-object-secret"]
+            )
             page.get_by_role("button", name="Create bounded backup", exact=True).click()
             expect(
                 page.get_by_role("button", name="Download private bundle", exact=True)
@@ -608,6 +674,9 @@ def main():
             "mobile_width": 390,
             "trial_prepare_cancel": True,
             "durable_export": True,
+            "object_publication": True,
+            "scheduled_export": True,
+            "local_object_puts": len(object_puts),
             "private_backup": True,
         }
         (args.output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
