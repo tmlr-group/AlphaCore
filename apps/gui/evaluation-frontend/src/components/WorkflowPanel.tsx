@@ -164,7 +164,7 @@ export default function WorkflowPanel({ runId, report, error }: { runId: string;
   if (!report) return <Spin />;
   const summary = report.tables.summary[0] ?? {};
   const attempts = report.tables.attempts;
-  const fields = ['correct', 'observed', 'attempts', 'retries', 'sample_latency_p50_sec', 'sample_latency_p95_sec', 'correct_per_sec', 'total_input_tokens', 'total_output_tokens', 'output_tokens_per_correct', 'total_cost_usd'];
+  const fields = ['score_kind', 'correct', 'observed', 'attempts', 'retries', 'sample_latency_p50_sec', 'sample_latency_p95_sec', 'correct_per_sec', 'total_input_tokens', 'total_output_tokens', 'output_tokens_per_correct', 'total_cost_usd'];
   const attempt = attempts[selected];
   return <Space direction="vertical" style={{ width: '100%' }} size="middle">
     <Descriptions bordered size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={fields.map(key => ({ key, label: key.replaceAll('_', ' '), children: display(summary[key]) }))} />

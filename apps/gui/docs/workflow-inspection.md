@@ -19,3 +19,15 @@ The screenshots below come from the installed-wheel browser check, not construct
 ![Independent recorded clocks and selected agent interval](assets/workflow-timeline.png)
 
 The first clock records provider requests; the second records native agent/tool intervals. HTTP overlap peak 3 and native leaf overlap peak 2 are distinct measurements. Neither establishes parallel GPU decoding.
+
+## 2026-11-13 compatibility update
+
+After synchronizing the paired current main baselines, the workflow summary also
+shows the canonical score_kind. Continuous runs retain token/cost/time accounting,
+but their binary correctness/rate fields are null; valid continuous attempts appear
+under the scored cost outcome. The continuous regression uses constructed records,
+not a new native Bio run. Real AIME and Terminal inspection remains verified.
+
+The updated paired CPU check passed 563 Diana tests, 27 targeted GUI HTTP/lifecycle
+tests, 64 installed-wheel GUI tests and 40 frontend tests, plus build/lint and the
+three retained workflow browser scenarios. #152 remains partial; no PR is merged.
