@@ -1,3 +1,4 @@
+import { percent, seconds, accuracyColor } from '../scoreDisplay';
 import React from 'react';
 import { Card, Tag } from 'antd';
 import {
@@ -41,7 +42,6 @@ function StatItem({
 }
 
 export default function SummaryCard({ summary, inputTokens, outputTokens }: { summary: RunSummary; inputTokens: unknown; outputTokens: unknown }) {
-  const accuracyColor = summary.accuracy_total >= 0.8 ? '#3f8600' : '#cf1322';
 
   return (
     <Card
@@ -70,11 +70,11 @@ export default function SummaryCard({ summary, inputTokens, outputTokens }: { su
       )}
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '16px 24px', flexWrap: 'wrap' }}>
         <StatItem
-          label="Planned sample accuracy"
-          value={Math.round(summary.accuracy_total * 100)}
-          suffix="%"
+          label={summary.score_contract?.kind === 'continuous' ? 'Binary accuracy (not applicable)' : 'Planned sample accuracy'}
+          value={percent(summary.accuracy_total)}
+          suffix={summary.accuracy_total == null ? undefined : "%"}
           icon={<CheckCircleOutlined />}
-          color={accuracyColor}
+          color={accuracyColor(summary.accuracy_total)}
         />
         <StatItem
           label="Completed"
@@ -89,8 +89,8 @@ export default function SummaryCard({ summary, inputTokens, outputTokens }: { su
         />
         <StatItem
           label="Avg Time"
-          value={summary.mean_wall_time_sec.toFixed(1)}
-          suffix="s"
+          value={seconds(summary.mean_wall_time_sec)}
+          suffix={summary.mean_wall_time_sec == null ? undefined : "s"}
           icon={<ClockCircleOutlined />}
         />
         <StatItem
@@ -103,6 +103,9 @@ export default function SummaryCard({ summary, inputTokens, outputTokens }: { su
           value={formatTokens(outputTokens)}
           icon={<ThunderboltOutlined />}
         />
+        {Object.entries(summary.benchmark_metrics ?? {}).map(([name, metric]) =>
+          <StatItem key={name} label={name} value={metric.mean} suffix={'n=' + metric.count}
+            icon={<CheckCircleOutlined />} />)}
         {summary.num_samples > 1 && (
           <>
             <StatItem
@@ -112,15 +115,15 @@ export default function SummaryCard({ summary, inputTokens, outputTokens }: { su
             />
             <StatItem
               label={`${summary.samples_independent ? 'Pass' : 'Sequential Any'}@${summary.num_samples}`}
-              value={Math.round(summary.pass_at_k * 100)}
-              suffix="%"
+              value={percent(summary.pass_at_k)}
+              suffix={summary.pass_at_k == null ? undefined : "%"}
               icon={<CheckCircleOutlined />}
-              color={summary.pass_at_k >= 0.8 ? '#3f8600' : '#cf1322'}
+              color={accuracyColor(summary.pass_at_k)}
             />
             <StatItem
               label={`${summary.samples_independent ? 'Avg' : 'Sequential Mean'}@${summary.num_samples}`}
-              value={Math.round(summary.avg_at_k * 100)}
-              suffix="%"
+              value={percent(summary.avg_at_k)}
+              suffix={summary.avg_at_k == null ? undefined : "%"}
               icon={<CheckCircleOutlined />}
             />
           </>

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { attemptParams, locateAttempt, inspectorViews, searchNodes } from './inspectorLocation';
 import { foldGraph } from './graphView';
 import { evidenceGaps, nodeTitles } from './graphPresentation';
 import NodeEvidence from './NodeEvidence';
@@ -7,10 +9,10 @@ import WorkflowTimeline from './WorkflowTimeline';
 import WorkflowCallTree from './WorkflowCallTree';
 import type { TimelineEvidence } from './WorkflowTimeline';
 import type { GraphNode, Edge } from './graphView';
-import { Alert, Button, Card, Drawer, Segmented, Descriptions, Empty, Select, Space, Spin, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Drawer, Segmented, Descriptions, Empty, Input, Select, Space, Spin, Switch, Table, Tabs, Tag, Typography } from 'antd';
 
 type Row = Record<string, unknown>;
-type Graph = { identity: Row; nodes: GraphNode[]; edges: Edge[]; coverage: Row & { diagnostics: string[] }; timing?: TimelineEvidence & { stages: Row[]; longest_observed_nodes: Row[]; diagnostics: string[] } };
+type Graph = { inspection?: Row; identity: Row; nodes: GraphNode[]; edges: Edge[]; coverage: Row & { diagnostics: string[] }; timing?: TimelineEvidence & { stages: Row[]; longest_observed_nodes: Row[]; diagnostics: string[] } };
 export type WorkflowReport = { tables: { summary: Row[]; attempts: Row[]; windows: Row[]; outcomes?: Row[]; requests?: Row[] }; coverage: Row };
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
@@ -26,12 +28,43 @@ function display(value: unknown): string {
 }
 
 function InformationFlow({ graph, attempt }: { graph: Graph; attempt: Row }) {
-  const [selected, setSelected] = useState('');
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const selected = params.get('wf_node') ?? '';
+  const setSelected = (id: string) => {
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.set('tab', 'workflow'); next.delete('wf_details');
+      for (const [key, value] of attemptParams(attempt)) next.set(key, value);
+      if (id) { next.set('wf_node', id); next.set('wf_digest', String(graph.identity.result_sha256 ?? '')); }
+      else { next.delete('wf_node'); next.delete('wf_digest'); }
+      return next;
+    });
+  };
+  const detailsOpen = !!selected && params.get('wf_details') !== 'closed';
+  const setDetailsOpen = (open: boolean) => setParams(previous => {
+    const next = new URLSearchParams(previous);
+    if (open) next.delete('wf_details'); else next.set('wf_details', 'closed');
+    return next;
+  }, { replace: true });
   const [selectionMembers, setSelectionMembers] = useState<string[]>([]);
-  const selectNode = (id: string) => { setSelected(id); setSelectionMembers([]); setDetailsOpen(true); };
-  const selectGroup = (ids: string[]) => { setSelected(ids[0]); setSelectionMembers(ids); setDetailsOpen(true); };
-  const [mode, setMode] = useState('timeline');
+  const selectNode = (id: string) => { setSelected(id); setSelectionMembers([]); };
+  const selectGroup = (ids: string[]) => { setSelected(ids[0]); setSelectionMembers(ids); };
+  const requestedMode = params.get('wf_view') ?? 'timeline';
+  const mode = inspectorViews.includes(requestedMode) ? requestedMode : 'timeline';
+  const setMode = (value: string) => setParams(previous => {
+    const next = new URLSearchParams(previous); next.set('wf_view', value);
+    next.set('tab', 'workflow');
+    for (const [key, field] of attemptParams(attempt)) next.set(key, field);
+    return next;
+  });
+  const query = params.get('wf_q') ?? '';
+  const kind = params.get('wf_kind') ?? '';
+  const updateFilter = (key: string, value: string) => setParams(previous => {
+    const next = new URLSearchParams(previous);
+    if (value) next.set(key, value); else next.delete(key);
+    return next;
+  }, { replace: true });
+  const matches = searchNodes(graph.nodes, query, kind, graph.edges);
   const [direction, setDirection] = useState<'upstream' | 'downstream'>('upstream');
   const [expanded, setExpanded] = useState(true);
   const [ownership, setOwnership] = useState(false);
@@ -74,16 +107,17 @@ function InformationFlow({ graph, attempt }: { graph: Graph; attempt: Row }) {
   }));
   const width = Math.max(800, ...[...positions.values()].map(p => p.x + 240));
   const height = Math.max(240, ...[...positions.values()].map(p => p.y + 90));
-  const node = graph.nodes.find(n => n.id === selected);
+  const sourceChanged = !!params.get('wf_digest') && params.get('wf_digest') !== graph.identity.result_sha256;
+  const node = sourceChanged ? undefined : graph.nodes.find(n => n.id === selected);
   return <Space direction="vertical" style={{ width: '100%' }} size="middle">
     <Alert type="info" showIcon title="Recorded and explicitly labeled protocol-derived relationships are shown. Message order alone does not establish information flow." description={`Evidence: ${display(graph.coverage.source)} · Internal completeness: ${display(graph.coverage.internal_completeness)}`} />
     {graph.coverage.diagnostics.length > 0 && <Alert type="warning" title="Evidence gaps" description={<ul data-testid="evidence-gaps" style={{ margin: 0, paddingLeft: 20 }}>{gaps.map(gap => <li key={gap.code} title={gap.code}>{gap.label}{gap.count > 1 && <Tag style={{ marginLeft: 8 }}>×{gap.count} occurrences</Tag>}</li>)}</ul>} />}
-    <div style={{ width: '100%', minWidth: 0, overflowX: 'auto' }}><Segmented aria-label="Information flow view" value={mode} onChange={value => { setMode(value); setDetailsOpen(false); }} options={[{ value: 'tree', label: 'Call tree' }, { value: 'timeline', label: 'Timeline / Gantt' }, { value: 'rounds', label: 'Workflow canvas' }, { value: 'evidence', label: 'Full evidence graph' }]} /></div>
+    <div style={{ width: '100%', minWidth: 0, overflowX: 'auto' }}><Segmented aria-label="Information flow view" value={mode} onChange={value => { setMode(value); }} options={[{ value: 'tree', label: 'Call tree' }, { value: 'timeline', label: 'Timeline / Gantt' }, { value: 'rounds', label: 'Workflow canvas' }, { value: 'evidence', label: 'Full evidence graph' }]} /></div>
     {node && <Space wrap data-testid="workflow-selection">
       <Tag color="purple">Selected: {titles.get(node.id) ?? node.label}</Tag>
       <Typography.Text type="secondary" style={{ overflowWrap: 'anywhere' }}>{node.id}</Typography.Text>
       <Button onClick={() => setDetailsOpen(true)}>Show event details</Button>
-      <Button onClick={() => { setSelected(''); setSelectionMembers([]); setDetailsOpen(false); }}>Clear selection</Button>
+      <Button onClick={() => { setSelected(''); setSelectionMembers([]); }}>Clear selection</Button>
       {mode === 'timeline' && !graph.timing?.timeline?.some(clock => clock.rows.some(row => row.id === selected))
         && <Tag color="orange">Selected event time alignment Unknown</Tag>}
     </Space>}
@@ -120,6 +154,38 @@ function InformationFlow({ graph, attempt }: { graph: Graph; attempt: Row }) {
       </svg>
     </div>
     </>}
+    {selected && !node && <Alert type="warning" title={sourceChanged
+      ? 'Saved link source changed. Selection is not rebound to another call.'
+      : 'Linked event is unavailable in this saved execution.'} />}
+    <Card size="small" title="Search this saved execution">
+      <Space wrap>
+        <Input.Search aria-label="Search saved evidence" value={query}
+          placeholder="Call ID, tool, candidate, text or evidence"
+          onChange={e => updateFilter('wf_q', e.target.value)} allowClear style={{ width: 'min(360px, 80vw)' }} />
+        <Select aria-label="Filter event kind" value={kind} style={{ minWidth: 180 }}
+          onChange={value => updateFilter('wf_kind', value)} options={[{ value: '', label: 'All event kinds' },
+            ...[...new Set(graph.nodes.map(n => n.kind ?? 'unknown'))].sort().map(value => ({ value, label: value }))]} />
+      </Space>
+      <Typography.Paragraph type="secondary">Search covers the loaded saved execution only, including exact retained payloads. It does not query other runs or unretained context.</Typography.Paragraph>
+      {(query || kind) && <Table size="small" rowKey="id" dataSource={matches}
+        pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: true }}
+        columns={[{ title: 'Event', dataIndex: 'id', render: (id: string) =>
+          <Button type="link" onClick={() => selectNode(id)}>{titles.get(id) ?? id}</Button> },
+          { title: 'Kind', dataIndex: 'kind' }, { title: 'Identity', dataIndex: 'id' }]} />}
+      <Typography.Text>{query || kind ? matches.length : graph.nodes.length} matching events</Typography.Text>
+      <Typography.Paragraph copyable={{ text: window.location.href }}>Copy current view link</Typography.Paragraph>
+    </Card>
+    {graph.inspection && <Card size="small" title="Bio retained evidence" data-testid="bio-evidence-summary">
+      <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={['model_calls', 'tool_calls',
+        'tool_status', 'published_effects', 'negative_effects', 'zero_effects']
+        .map(key => ({ key, label: key.replaceAll('_', ' '), children: display(graph.inspection?.[key]) }))} />
+      {graph.inspection.state_summary != null && <Descriptions size="small" column={{ xs: 1, sm: 2 }}
+        items={Object.entries(graph.inspection.state_summary as Row)
+          .filter(([, value]) => typeof value === 'number')
+          .map(([key, value]) => ({ key, label: key.replaceAll('_', ' '), children: display(value) }))} />}
+      <Typography.Paragraph>Controller materialization lineage: Unknown. Numeric agreement alone does not establish its resolution rule.</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">Produced returns and supplied observations are separate nodes. Numeric agreement is not controller lineage; unverified dependencies remain Unknown.</Typography.Paragraph>
+    </Card>}
     <Drawer title="Event details" open={detailsOpen && !!node} mask={false} onClose={() => setDetailsOpen(false)}
       width="min(640px, 100vw)" destroyOnHidden>
       {selectionMembers.length > 1 && <Card size="small" title={String(selectionMembers.length) + ' individual operations'} style={{ marginBottom: 16 }}>
@@ -159,7 +225,18 @@ function AttemptGraph({ runId, attempt }: { runId: string; attempt: Row }) {
 }
 
 export default function WorkflowPanel({ runId, report, error }: { runId: string; report: WorkflowReport | null; error: string }) {
-  const [selected, setSelected] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const selected = locateAttempt(report?.tables.attempts ?? [], params);
+  const setSelected = (index: number) => {
+    const attempt = report?.tables.attempts[index];
+    if (!attempt) return;
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of attemptParams(attempt)) next.set(key, value);
+      next.set('tab', 'workflow'); next.delete('wf_node'); next.delete('wf_digest');
+      return next;
+    });
+  };
   if (error) return <Alert type="error" title={error} />;
   if (!report) return <Spin />;
   const summary = report.tables.summary[0] ?? {};
@@ -173,7 +250,9 @@ export default function WorkflowPanel({ runId, report, error }: { runId: string;
       { key: 'graph', label: 'Information flow', children: <Space direction="vertical" style={{ width: '100%' }}>
         <Select style={{ minWidth: 320, maxWidth: '100%' }} value={attempt ? selected : undefined} onChange={setSelected} placeholder="Select an execution attempt" options={attempts.map((a, i) => ({ value: i, label: `${a.task_id} / sample ${a.sample_index} / attempt ${i + 1} — ${a.score_status}` }))} />
         {attempt && <AttemptGraph key={`${runId}:${selected}`} runId={runId} attempt={attempt} />}
-        {!attempt && <Empty description="No saved executions" />}
+        {!attempt && <Empty description={attempts.length
+          ? "Linked execution is missing or ambiguous. Select an execution explicitly."
+          : "No saved executions"} />}
       </Space> },
       { key: 'requests', label: 'Model requests', children: <Space direction="vertical" style={{ width: '100%' }}>
         <Typography.Text type="secondary">Task-bound provider summaries retain request usage, including responses absent from native history. They do not establish links to history messages or tool events by order.</Typography.Text>

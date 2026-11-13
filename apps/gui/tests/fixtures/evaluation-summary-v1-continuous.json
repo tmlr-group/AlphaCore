@@ -1,0 +1,234 @@
+{
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "title": "Run Id"
+    },
+    "agent": {
+      "type": "string",
+      "title": "Agent"
+    },
+    "agent_version": {
+      "type": "string",
+      "title": "Agent Version"
+    },
+    "benchmark": {
+      "type": "string",
+      "title": "Benchmark"
+    },
+    "total_tasks": {
+      "type": "integer",
+      "title": "Total Tasks"
+    },
+    "completed": {
+      "type": "integer",
+      "title": "Completed"
+    },
+    "failed": {
+      "type": "integer",
+      "title": "Failed"
+    },
+    "accuracy": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Accuracy"
+    },
+    "accuracy_total": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Accuracy Total",
+      "default": 0.0
+    },
+    "mean_score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Mean Score"
+    },
+    "mean_wall_time_sec": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Mean Wall Time Sec"
+    },
+    "total_tokens": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "type": "object",
+      "title": "Total Tokens"
+    },
+    "per_category": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "type": "object",
+      "title": "Per Category"
+    },
+    "error_distribution": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "type": "object",
+      "title": "Error Distribution",
+      "default": {}
+    },
+    "model": {
+      "type": "string",
+      "title": "Model",
+      "default": ""
+    },
+    "num_samples": {
+      "type": "integer",
+      "title": "Num Samples",
+      "default": 1
+    },
+    "samples_independent": {
+      "type": "boolean",
+      "title": "Samples Independent",
+      "default": true
+    },
+    "pass_at_k": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pass At K",
+      "default": 0.0
+    },
+    "avg_at_k": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Avg At K",
+      "default": 0.0
+    },
+    "per_category_pass_at_k": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "type": "object",
+      "title": "Per Category Pass At K",
+      "default": {}
+    },
+    "per_category_avg_at_k": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "type": "object",
+      "title": "Per Category Avg At K",
+      "default": {}
+    },
+    "evaluation_metrics": {
+      "additionalProperties": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "type": "object",
+      "title": "Evaluation Metrics",
+      "default": {}
+    },
+    "expected_sample_count": {
+      "type": "integer",
+      "title": "Expected Sample Count",
+      "default": 0
+    },
+    "valid_scored": {
+      "type": "integer",
+      "title": "Valid Scored",
+      "default": 0
+    },
+    "missing_samples": {
+      "type": "integer",
+      "title": "Missing Samples",
+      "default": 0
+    },
+    "missing_tasks": {
+      "type": "integer",
+      "title": "Missing Tasks",
+      "default": 0
+    },
+    "strict_report_issues": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Strict Report Issues",
+      "default": []
+    },
+    "score_contract": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Score Contract",
+      "default": {}
+    },
+    "benchmark_metrics": {
+      "additionalProperties": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "type": "object",
+      "title": "Benchmark Metrics",
+      "default": {}
+    },
+    "timestamp": {
+      "type": "string",
+      "title": "Timestamp",
+      "default": ""
+    }
+  },
+  "type": "object",
+  "required": [
+    "run_id",
+    "agent",
+    "agent_version",
+    "benchmark",
+    "total_tasks",
+    "completed",
+    "failed",
+    "accuracy",
+    "mean_score",
+    "mean_wall_time_sec",
+    "total_tokens",
+    "per_category"
+  ],
+  "title": "RunSummaryResponse"
+}

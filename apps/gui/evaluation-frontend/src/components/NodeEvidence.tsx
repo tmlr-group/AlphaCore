@@ -49,6 +49,13 @@ export default function NodeEvidence({ node, title, nodes, edges, attempt }: { n
       ]} />
       {typeof node.usage_scope === 'string' && <Typography.Paragraph type="secondary">{node.usage_scope}</Typography.Paragraph>}
     </div>}
+    {node.kind === 'observation_projection' && <>
+      <Typography.Title level={5}>Produced tool return</Typography.Title>
+      {evidence.inputs.map(n => <Content key={n.id} value={n.content} />)}
+      <Typography.Title level={5}>Actually supplied observation</Typography.Title>
+      {evidence.outputs.map(n => <Content key={n.id} value={n.content} />)}
+      <Typography.Paragraph type="secondary">Association follows the explicit tool call ID in the saved request. A changed page is not the full native return; its transformation rule and model-internal use remain Unknown.</Typography.Paragraph>
+    </>}
     {tool ? <>
       {evidence.derived && <Typography.Paragraph type="secondary">Input relationships are protocol-derived; inspect provenance for their basis.</Typography.Paragraph>}
       <Typography.Title level={5}>Arguments</Typography.Title>
@@ -58,7 +65,7 @@ export default function NodeEvidence({ node, title, nodes, edges, attempt }: { n
     </> : node.id === 'workflow' ? <>
       <Typography.Paragraph type="secondary">Verified totals across this attempt; child usage must not be added again.</Typography.Paragraph>
       <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={['input_tokens', 'output_tokens', 'duration_sec', 'cost_usd'].map(key => ({ key, label: key.replaceAll('_', ' '), children: String(attempt[key] ?? 'Unknown') }))} />
-    </> : node.type === 'data' ? <Content value={node.content} /> : evidence.outputs.map(n => <div key={n.id} style={{ marginBottom: 12 }}><Typography.Text strong>{n.kind === 'reasoning' ? 'Recorded reasoning' : ['message_send', 'message_receive'].includes(node.kind ?? '') ? 'Message content' : 'Produced content'}</Typography.Text><Content value={n.content} /></div>)}
+    </> : node.kind === 'observation_projection' ? null : node.type === 'data' ? <Content value={node.content} /> : evidence.outputs.map(n => <div key={n.id} style={{ marginBottom: 12 }}><Typography.Text strong>{n.kind === 'reasoning' ? 'Recorded reasoning' : ['message_send', 'message_receive'].includes(node.kind ?? '') ? 'Message content' : 'Produced content'}</Typography.Text><Content value={n.content} /></div>)}
     <details style={{ marginTop: 16 }}><summary style={{ cursor: 'pointer' }}>Raw evidence and provenance</summary><pre style={textStyle}>{JSON.stringify(node.id === 'workflow' ? { recorded_node: node, measured_attempt: attempt } : { node, input_data: evidence.inputs, output_data: evidence.outputs }, null, 2)}</pre></details>
   </Card>;
 }

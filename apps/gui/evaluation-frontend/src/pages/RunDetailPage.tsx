@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Card,
   Table,
@@ -31,6 +31,7 @@ type FilterMode = 'all' | 'correct' | 'wrong' | 'error';
 export default function RunDetailPage() {
   const { runId } = useParams<{ runId: string }>();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterMode>('all');
@@ -198,7 +199,10 @@ export default function RunDetailPage() {
       <SummaryCard summary={detail.summary} inputTokens={workflowSummary?.total_input_tokens} outputTokens={workflowSummary?.total_output_tokens} />
 
       <Tabs
-        defaultActiveKey="charts"
+        activeKey={params.get('tab') ?? (params.has('wf_task') ? 'workflow' : 'charts')}
+        onChange={key => setParams(previous => {
+          const next = new URLSearchParams(previous); next.set('tab', key); return next;
+        })}
         items={[
           {
             key: 'workflow',
@@ -211,7 +215,9 @@ export default function RunDetailPage() {
             children: (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <Card title="Score by Task" size="small">
-                  <ScoreChart results={detail.results} />
+                  {detail.summary.score_contract?.kind === 'continuous'
+                    ? <Text>Binary pass/fail does not apply. Inspect the declared continuous metrics or retained Bio evidence; absent scientific scores remain Unknown.</Text>
+                    : <ScoreChart results={detail.results} />}
                 </Card>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 16 }}>
                   <Card title="Token Usage by Task" size="small" style={{ overflow: 'hidden', minWidth: 0 }}>
@@ -221,7 +227,9 @@ export default function RunDetailPage() {
                   </Card>
                   <Card title="Time by Task" size="small" style={{ overflow: 'hidden', minWidth: 0 }}>
                     <div style={{ overflow: 'hidden', minWidth: 0 }}>
-                      <TimeChart results={detail.results} />
+                      {detail.summary.mean_wall_time_sec == null
+                      ? <Text>Comparable execution timing: Unknown</Text>
+                      : <TimeChart results={detail.results} />}
                     </div>
                   </Card>
                 </div>
