@@ -239,6 +239,14 @@ def test_official_mcp_stdio_conformance_and_live_revocation(workspace_server, tm
             response = await session.call_tool("governance.doctor", {})
             assert not response.isError
             assert json.loads(response.content[0].text)["profile"] == "native"
+            population = await session.call_tool(
+                "experiment.population", {"run_ids": ["not-admitted"]}
+            )
+            assert not population.isError
+            expected = WorkspaceClient(url, workspace_id="one", token=viewer["token"]).execute(
+                "experiment.population", {"run_ids": ["not-admitted"]}
+            )
+            assert json.loads(population.content[0].text) == expected
             denied = await session.call_tool("assets.save", {})
             assert denied.isError
             identity.revoke(
