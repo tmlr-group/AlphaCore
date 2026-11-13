@@ -294,7 +294,7 @@ class Workbench:
                     for row in task.get("operations", [])
                 ):
                     raise ValueError("Operation is no longer pending. Refresh the task.")
-                if self.input(screen, f"{decision.title()} {operation}? [y/N] ").lower() == "y":
+                if self.input(screen, f"{decision.title()} this operation? [y/N] ").lower() == "y":
                     self.apollo.decide(self.task_id, operation, decision)
         self.offset = 0
         self.refresh()
