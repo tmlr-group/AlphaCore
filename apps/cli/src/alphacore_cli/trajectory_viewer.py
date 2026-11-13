@@ -382,10 +382,13 @@ def render_verifier_panel(traj: dict, wf_output: dict | None, wf_step: dict | No
     cls = "vpanel mismatch" if mismatch else "vpanel"
     banner = ""
     if mismatch:
+        parse_notice = (
+            " The displayed verifier JSON failed to parse." if not info["parsed_ok"] else ""
+        )
         banner = (
-            '<div class="banner">Verdict discarded: the verifier emitted valid-looking JSON claiming '
-            f"<b>{esc(info['claimed_verdict'])}</b>, but it failed to parse, so the runtime recorded "
-            f"<b>{esc(recorded)}</b>. Unescaped LaTeX backslashes are invalid JSON escapes.</div>"
+            '<div class="banner">Verifier verdict differs from the recorded verdict. '
+            f"Claimed <b>{esc(info['claimed_verdict'])}</b>. Recorded <b>{esc(recorded)}</b>."
+            f"{parse_notice}</div>"
         )
     table = "".join(f"<tr><th>{esc(k)}</th><td><code>{esc(v)}</code></td></tr>" for k, v in rows)
     return (
@@ -623,22 +626,15 @@ def build_page(cells_html: list[str], stats: list[dict], sources: list[str]) -> 
         f'<a href="#{esc(s["cid"])}">{esc(s["problem"])} &middot; {esc(s["mode"])}</a>'
         for s in stats
     )
-    n_zero = [s for s in stats if s.get("solver_tool_calls") == 0]
-    n_incon = [s for s in stats if str(s.get("verdict")) == "inconclusive"]
+    n_zero = sum(s.get("solver_tool_calls") == 0 for s in stats)
+    n_incon = sum(s.get("verdict") == "inconclusive" for s in stats)
 
     findings = f"""
 <div class="findings">
-<h3>What this page makes visible</h3>
+<h3>Run summary</h3>
 <ul>
-<li><b>Tools are offered and never called.</b> {len(n_zero)} of {len(stats)} trajectories ran with
-<code>solver_tool_calls = 0</code>. Every turn states the tools offered, the <code>tool_choice</code>,
-and the call count as a positive fact, so "no tool use" is legible rather than an empty panel.</li>
-<li><b>Verifier verdicts silently discarded.</b> {len(n_incon)} trajectories recorded
-<code>inconclusive</code>. On <code>p0002</code> all three verify rounds emitted valid-looking JSON claiming
-<code>"verdict": "pass"</code>, but raw LaTeX backslashes (<code>\\le</code>, <code>\\sqrt</code>) are invalid
-JSON escapes, so the payload failed to parse and the verdict was dropped &mdash; costing two extra revise
-rounds. Each verify step shows the raw text, the claimed verdict, the recorded verdict and the parse error
-side by side.</li>
+<li>{n_zero} of {len(stats)} cells recorded zero solver tool calls.</li>
+<li>{n_incon} of {len(stats)} cells recorded an inconclusive verdict.</li>
 </ul>
 </div>"""
 

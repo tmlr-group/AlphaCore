@@ -300,14 +300,22 @@ def _parse_byte_range(header: str | None, size: int) -> tuple[int, int] | bool |
 
     if header is None:
         return None
-    match = re.fullmatch(r"bytes=(\d*)-(\d*)", header.strip())
+    match = re.fullmatch(r"bytes=([0-9]*)-([0-9]*)", header.strip())
     if match is None or (not match.group(1) and not match.group(2)):
         return False
+    if size == 0:
+        return False
+
+    def bounded_offset(digits: str) -> int:
+        digits = digits.lstrip("0")
+        # Larger offsets all have the same effect on a range of this file.
+        return size if len(digits) > len(str(size)) else min(int(digits or "0"), size)
+
     if match.group(1):
-        start = int(match.group(1))
-        end = int(match.group(2)) if match.group(2) else size - 1
+        start = bounded_offset(match.group(1))
+        end = bounded_offset(match.group(2)) if match.group(2) else size - 1
     else:
-        suffix = int(match.group(2))
+        suffix = bounded_offset(match.group(2))
         if suffix <= 0:
             return False
         start = max(0, size - suffix)
@@ -320,9 +328,15 @@ def _parse_byte_range(header: str | None, size: int) -> tuple[int, int] | bool |
 def _compress_http_body(body: bytes, accept_encoding: str | None) -> tuple[bytes, str | None]:
     """Compress large text responses when the browser advertises gzip support."""
 
-    encodings = {
-        choice.partition(";")[0].strip().lower() for choice in (accept_encoding or "").split(",")
-    }
-    if len(body) < 1_024 or "gzip" not in encodings:
+    if len(body) < 1_024:
         return body, None
-    return gzip.compress(body, compresslevel=6, mtime=0), "gzip"
+    for choice in (accept_encoding or "").split(","):
+        coding, separator, parameter = choice.strip().lower().partition(";")
+        if coding.rstrip() != "gzip":
+            continue
+        if separator:
+            weight = re.fullmatch(r"q=(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)", parameter.strip())
+            if weight is None or float(weight[1]) == 0:
+                continue
+        return gzip.compress(body, compresslevel=6, mtime=0), "gzip"
+    return body, None
