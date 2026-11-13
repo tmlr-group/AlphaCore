@@ -2,6 +2,7 @@
 
 import hashlib
 
+import pytest
 from alphacore_gui.objectstore import create_app, main
 from fastapi.testclient import TestClient
 
@@ -64,3 +65,14 @@ def test_receiver_immutable_bytes_restart_rotation_and_corruption(tmp_path, monk
     )
     report = capsys.readouterr().out
     assert "http-immutable-v1" in report and "rotated-test-secret" not in report
+
+
+def test_receiver_rejects_linked_storage_before_writing(tmp_path):
+    root, other = tmp_path / "receiver", tmp_path / "other"
+    root.mkdir()
+    other.mkdir(mode=0o755)
+    (root / "blobs").symlink_to(other, target_is_directory=True)
+    with pytest.raises(ValueError, match="symbolic"):
+        create_app(root)
+    assert not list(other.iterdir())
+    assert other.stat().st_mode & 0o777 == 0o755

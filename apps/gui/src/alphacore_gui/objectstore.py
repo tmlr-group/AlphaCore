@@ -31,6 +31,8 @@ def create_app(directory, *, credential_ref="DIANA_OBJECT_WRITE_KEY"):
     root.mkdir(parents=True, exist_ok=True)
     root.chmod(0o700)
     root = root.resolve()
+    if (root / "blobs").is_symlink():
+        raise ValueError("object blobs must not use a symbolic link")
     store = ArtifactStore(root / "blobs")
     database = root / "objects.sqlite3"
     if database.is_symlink():
@@ -101,6 +103,8 @@ def create_app(directory, *, credential_ref="DIANA_OBJECT_WRITE_KEY"):
         )
 
     def publish(key, value, digest):
+        if (store.root / digest[:2]).is_symlink():
+            raise HTTPException(409, "Object shard must not use a symbolic link")
         with closing(sqlite3.connect(database, timeout=10)) as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM objects WHERE key=?", (key,)).fetchone():
