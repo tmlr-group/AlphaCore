@@ -20,7 +20,7 @@ Classify the **whole pending range** from current target main to candidate head 
 - A: author validation and self-check suffice under the adopted policy. Do not add ordinary human review, mandatory issue/PR, or repeated AI review. Current server requirements still apply.
 - B: prepare one independent human review with the policy's response/decision deadlines. AI findings, assignment and reviewer silence are not human approval. Required approval is a merge gate, not a reason to leave implementation or PR preparation unfinished.
 
-For an issue/PR artifact use [issue-writing.md](../_shared/issue-writing.md) or [pr-writing.md](../_shared/pr-writing.md) as needed. If explicitly requested to perform multi-round hardening, read [advanced-review.md](../_shared/advanced-review.md); ordinary careful completion does not trigger it.
+For an issue artifact use [issue-writing.md](../_shared/issue-writing.md). If explicitly requested to perform multi-round hardening, read [advanced-review.md](../_shared/advanced-review.md); ordinary careful completion does not trigger it.
 
 ## Bind proof to the candidate
 
@@ -31,6 +31,8 @@ Run necessary checks within existing task and resource authorization. Missing re
 Self-check the final diff using relevant [review-checklist.md](../_shared/review-checklist.md) items. Address concrete review blockers, separate optional suggestions, and recheck affected portions after fixes. Timeout routes to the designated backup under the policy; it never approves. Do not send extra review requests or messages outside authorized communication.
 
 ## Deliver within scope
+
+For a PR, read [pr-writing.md](../_shared/pr-writing.md) and the target repository's template before drafting the body. Give reviewers the problem, expected behavior, and evidence on the PR page itself. Refresh the description when the candidate, validation, or review outcome changes, and read it back after publication.
 
 Complete previously authorized actions without asking again. Local-only work stops locally. Creating or updating a PR does **not** authorize merging it. Authorized delivery to main includes a server-required short PR unless explicitly excluded. Prepare a governance adoption PR using `docs/development/rollout.md`; do not treat its proposed policy as already adopted for unrelated work.
 

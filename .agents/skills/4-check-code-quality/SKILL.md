@@ -28,6 +28,6 @@ Do not report a broad architectural preference as a blocker without showing its 
 
 ## Record and hand off
 
-Return findings directly for a read-only review. For authorized systematic tracking, update each repository's standing issue and link the run records in the summary. Use the [issue-writing guidance](../_shared/issue-writing.md) for separately actionable fixes and reuse existing issues for the same root cause. Carry unresolved items forward by link with their next action and actual or proposed owner.
+Return findings directly for a read-only review. For authorized systematic tracking, use one issue per repository for the current run and link the run records in the summary. Close each issue when its agreed acceptance is met. Use the [issue-writing guidance](../_shared/issue-writing.md) for separately actionable fixes and reuse existing issues for the same root cause. Carry unresolved items forward by link with their next action and actual or proposed owner.
 
 Surface severe active regressions promptly with a bounded recovery action. Hand off fixes and justified refactors to `2-implement-and-deliver` within the user's scope. Keep each delivery independently verifiable, using observable behavior and affected consumer checks for refactors.
