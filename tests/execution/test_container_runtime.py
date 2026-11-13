@@ -126,3 +126,30 @@ def test_ports_gpu_proxy_and_socket_are_generic(monkeypatch):
     monkeypatch.setenv("ALPHADIANA_PODMAN_DOCKER_API_VERSION", "product-policy")
     assert resolve_podman_docker_api_version() == "1.41"
     assert resolve_podman_docker_api_version("1.44") == "1.44"
+
+
+def test_owned_image_commit_and_removal_preserve_legacy_command():
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs["timeout"]))
+        return subprocess.CompletedProcess(argv, 0, "image-id\n", "")
+
+    runtime = PodmanCLI(runner=run)
+    runtime.commit("container")
+    runtime.commit("container", reference="localhost/owned:unique", timeout=41)
+    runtime.remove_image("localhost/owned:unique")
+    assert calls == [
+        (["podman", "commit", "--pause=true", "container"], 600.0),
+        (["podman", "commit", "--pause=true", "container", "localhost/owned:unique"], 41),
+        (["podman", "rmi", "localhost/owned:unique"], 30.0),
+    ]
+
+
+def test_image_removal_surfaces_failure_without_force():
+    def run(argv, **kwargs):
+        assert "--force" not in argv
+        return subprocess.CompletedProcess(argv, 125, "", "image in use")
+
+    with pytest.raises(PodmanError, match="image in use"):
+        PodmanCLI(runner=run).remove_image("owned")

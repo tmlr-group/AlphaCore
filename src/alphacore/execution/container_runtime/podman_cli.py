@@ -367,9 +367,18 @@ class PodmanCLI:
     ) -> PodmanResult:
         return self._run(["inspect", target], timeout=timeout, check=check)
 
-    def commit(self, container_id: str, *, timeout: float = 600.0) -> PodmanResult:
-        """Retain a stopped-in-time filesystem image for explicit verifier replay."""
-        return self._run(["commit", "--pause=true", container_id], timeout=timeout)
+    def commit(
+        self, container_id: str, *, reference: str | None = None, timeout: float = 600.0
+    ) -> PodmanResult:
+        """Retain a filesystem image, optionally under an owned recovery reference."""
+        args = ["commit", "--pause=true", container_id]
+        if reference is not None:
+            args.append(reference)
+        return self._run(args, timeout=timeout)
+
+    def remove_image(self, image: str, *, timeout: float = 30.0) -> PodmanResult:
+        """Remove one explicit image/reference without forcing active consumers."""
+        return self._run(["rmi", image], timeout=timeout)
 
     def image_exists(self, image: str, *, timeout: float | None = None) -> bool:
         if self._run(["image", "inspect", image], timeout=timeout, check=False).ok:

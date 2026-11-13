@@ -101,3 +101,24 @@ Diana/Hebe 0.2.x providers from the approved offline combination. Historical
 provider paths are not tried. Optional `apollo`, `diana`, and `hebe` extras
 express these version ranges; ordinary import and help do not load providers.
 See [the migration map](../../docs/migrations/canonical-only-clients.md).
+
+
+### Agent preparation and versioned evaluation campaigns
+
+The evaluation CLI delegates software preparation and campaign execution to Diana:
+
+```sh
+alpha-eval prepare-agent config.yaml --cache-dir ./agent-cache
+alpha-eval campaign-plan campaign.yaml --output ./campaign-plan.json
+alpha-eval campaign-run ./campaign-plan.json --frozen
+```
+
+`prepare-agent` prints the software receipt as JSON. `campaign-plan` prints the
+expected sample population and variant identities. Its optional output contains
+private frozen execution inputs, with credentials retained as environment references.
+`campaign-run` uses Diana's normal Runner, score store and recovery rules. Diana's
+campaign concurrency limit applies to actual attempts across all variants.
+
+These commands require a Diana provider implementing `prepare_agent`, `plan_campaign`
+and `run_campaign`. Older providers receive an actionable capability error. CLI
+help remains available without importing Diana or optional evaluation runtimes.
