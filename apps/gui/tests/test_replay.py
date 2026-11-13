@@ -88,6 +88,19 @@ def test_replay_http_assets_ranges_and_provider_media_boundary(tmp_path):
         assert response.getheader("Content-Range") == "bytes 2-4/10"
         assert response.read() == b"234"
         assert resolved == [(tmp_path, "case1", "candidate")]
+        huge = "9" * 5000
+        for header, status, content_range, content in (
+            (f"bytes={huge}-", 416, "bytes */10", b""),
+            (f"bytes=2-{huge}", 206, "bytes 2-9/10", b"23456789"),
+            (f"bytes=-{huge}", 206, "bytes 0-9/10", b"0123456789"),
+        ):
+            client.request(
+                "GET", "/vla-media/case1/candidate/episode.mp4", headers={"Range": header}
+            )
+            response = client.getresponse()
+            assert response.status == status
+            assert response.getheader("Content-Range") == content_range
+            assert response.read() == content
         client.request("GET", "/vla-media/../private/episode.mp4")
         response = client.getresponse()
         assert response.status == 404
