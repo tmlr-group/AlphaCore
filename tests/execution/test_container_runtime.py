@@ -1,6 +1,7 @@
 """Generic container mechanisms, without a running container or product import."""
 
 import subprocess
+import json
 
 import pytest
 
@@ -133,7 +134,9 @@ def test_owned_image_commit_and_removal_preserve_legacy_command():
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs["timeout"]))
-        return subprocess.CompletedProcess(argv, 0, "image-id\n", "")
+        return subprocess.CompletedProcess(
+            argv, 0, json.dumps([{"Parent": ""}]) if argv[1] == "inspect" else "image-id\n", ""
+        )
 
     runtime = PodmanCLI(runner=run)
     runtime.commit("container")
@@ -142,6 +145,7 @@ def test_owned_image_commit_and_removal_preserve_legacy_command():
     assert calls == [
         (["podman", "commit", "--pause=true", "container"], 600.0),
         (["podman", "commit", "--pause=true", "container", "localhost/owned:unique"], 41),
+        (["podman", "inspect", "localhost/owned:unique"], 30.0),
         (["podman", "rmi", "localhost/owned:unique"], 30.0),
     ]
 
@@ -149,7 +153,37 @@ def test_owned_image_commit_and_removal_preserve_legacy_command():
 def test_image_removal_surfaces_failure_without_force():
     def run(argv, **kwargs):
         assert "--force" not in argv
+        if argv[1] == "inspect":
+            return subprocess.CompletedProcess(argv, 0, '[{"Parent":""}]', "")
         return subprocess.CompletedProcess(argv, 125, "", "image in use")
 
     with pytest.raises(PodmanError, match="image in use"):
         PodmanCLI(runner=run).remove_image("owned")
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_explicit_image_removal_keeps_dangling_parent_and_releases_only_guard(failure):
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if argv[1] == "inspect":
+            return subprocess.CompletedProcess(argv, 0, '[{"Parent":"parent-id"}]', "")
+        if argv[1] == "rmi" and failure:
+            return subprocess.CompletedProcess(argv, 125, "", "image in use")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    runtime = PodmanCLI(runner=run)
+    if failure:
+        with pytest.raises(PodmanError, match="image in use"):
+            runtime.remove_image("owned-child")
+    else:
+        runtime.remove_image("owned-child")
+    guard = calls[1][3]
+    assert guard.startswith("localhost/alphacore-image-guard:")
+    assert calls == [
+        ["podman", "inspect", "owned-child"],
+        ["podman", "tag", "parent-id", guard],
+        ["podman", "rmi", "owned-child"],
+        ["podman", "untag", "parent-id", guard],
+    ]
