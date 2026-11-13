@@ -17,6 +17,8 @@ import {
 import { downloadJson, mutation, operation } from "./client";
 import type { Revision } from "./client";
 import { useWorkspace } from "./useWorkspace";
+import RunPopulations from "./RunPopulations";
+import type { RunPopulation } from "./RunPopulations";
 
 type Frozen = {
   id: string;
@@ -54,10 +56,12 @@ type Decision = {
   state: string;
   decision_sha256?: string;
   comparison?: {
-    mean_score_delta: number;
+    mean_score_delta: number | null;
     coverage: number;
+    variants?: RunPopulation[];
     per_case: {
       task_id: string;
+      sample_index: number;
       delta: number;
       baseline_score: number;
       candidate_score: number;
@@ -77,6 +81,7 @@ export default function StudioExperiments() {
   const selectionQuery = JSON.stringify(selectedTrials);
   const [problemVariable, setProblemVariable] = useState("problem");
   const [experiments, setExperiments] = useState<Experiment[]>([]);
+  const [savedRuns, setSavedRuns] = useState<{ run_id: string }[]>([]);
   const [activeSnapshot, setActive] = useState<Experiment | null>(null);
   const linkedExperiment = params.get("experiment");
   const active =
@@ -105,6 +110,13 @@ export default function StudioExperiments() {
   const [candidate, setCandidate] = useState("");
   const [approval, setApproval] = useState("");
   const [decision, setDecision] = useState<Decision | null>(null);
+  const [populationSnapshot, setPopulationSnapshot] = useState<{
+    selection: string;
+    rows: RunPopulation[];
+  } | null>(null);
+  const populationSelection = JSON.stringify([
+    ...new Set([baseline, candidate].filter(Boolean)),
+  ]);
   const [linkedDecision, setLinkedDecision] = useState<{
     id: string;
     decision: Decision;
@@ -163,7 +175,7 @@ export default function StudioExperiments() {
     });
   }
   const refresh = useCallback(async (signal?: AbortSignal) => {
-    const [f, p, s, c, e, g, b, t] = await Promise.all([
+    const [f, p, s, c, e, g, b, t, r] = await Promise.all([
       operation<Frozen[]>("list_freezes", {}, signal),
       operation<Choice[]>("assets.list", { kind: "prompt" }, signal),
       operation<Choice[]>("assets.list", { kind: "skill" }, signal),
@@ -172,6 +184,7 @@ export default function StudioExperiments() {
       operation<Revision<Policy>[]>("gate.list", {}, signal),
       operation<Approval[]>("baseline.list", {}, signal),
       operation<Choice[]>("trial.selections", {}, signal),
+      operation<{ run_id: string }[]>("runs.list", {}, signal),
     ]);
     setFreezes(f);
     setPrompts(p);
@@ -181,6 +194,7 @@ export default function StudioExperiments() {
     setPolicies(g);
     setApprovals(b);
     setSavedTrials(t);
+    setSavedRuns(r);
   }, []);
   useEffect(() => {
     const c = new AbortController();
@@ -294,9 +308,14 @@ export default function StudioExperiments() {
       value: v.id,
       label: `${v.content.name} · v${v.version}`,
     }));
-  const runs = experiments
-    .flatMap((e) => e.runs)
-    .map((r) => ({ value: r.run_id, label: r.run_id }));
+  const runs = [
+    ...new Set([
+      ...experiments.flatMap((e) => e.runs.map((r) => r.run_id)),
+      ...savedRuns.map((r) => r.run_id),
+    ]),
+  ]
+    .sort()
+    .map((run_id) => ({ value: run_id, label: run_id }));
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       {(error || accessError) && (
@@ -567,6 +586,7 @@ export default function StudioExperiments() {
           <Space wrap>
             <Select
               aria-label="Gate baseline run"
+              disabled={busy}
               placeholder="Baseline run"
               value={baseline || undefined}
               options={runs}
@@ -575,6 +595,7 @@ export default function StudioExperiments() {
             />
             <Select
               aria-label="Gate candidate run"
+              disabled={busy}
               placeholder="Candidate run"
               value={candidate || undefined}
               options={runs}
@@ -582,6 +603,30 @@ export default function StudioExperiments() {
               style={{ minWidth: 240, maxWidth: "100%" }}
             />
           </Space>
+          <Button
+            disabled={
+              busy ||
+              !allowed("experiment.population") ||
+              populationSelection === "[]"
+            }
+            onClick={() =>
+              act(async () => {
+                const result = await operation<{ runs: RunPopulation[] }>(
+                  "experiment.population",
+                  { run_ids: JSON.parse(populationSelection) },
+                );
+                setPopulationSnapshot({
+                  selection: populationSelection,
+                  rows: result.runs,
+                });
+              })
+            }
+          >
+            Inspect saved run populations
+          </Button>
+          {populationSnapshot?.selection === populationSelection && (
+            <RunPopulations rows={populationSnapshot.rows} />
+          )}
           <Input
             aria-label="Gate policy ID"
             value={policyId}
@@ -600,7 +645,7 @@ export default function StudioExperiments() {
           />
           <Space wrap>
             <Button
-              disabled={!allowed("gate.save")}
+              disabled={busy || !allowed("gate.save")}
               onClick={() =>
                 act(async () => {
                   const previous = policies.find((p) => p.id === policyId);
@@ -622,7 +667,7 @@ export default function StudioExperiments() {
               Save full-coverage gate policy
             </Button>
             <Button
-              disabled={!allowed("baseline.approve") || !baseline}
+              disabled={busy || !allowed("baseline.approve") || !baseline}
               onClick={() =>
                 act(async () => {
                   const previous = approvals.find((b) => b.id === policyId);
@@ -649,7 +694,9 @@ export default function StudioExperiments() {
               style={{ minWidth: 220 }}
             />
             <Button
-              disabled={!allowed("gate.evaluate") || !baseline || !candidate}
+              disabled={
+                busy || !allowed("gate.evaluate") || !baseline || !candidate
+              }
               onClick={() =>
                 act(async () => {
                   const policy = policies.find((p) => p.id === policyId);
@@ -677,7 +724,9 @@ export default function StudioExperiments() {
               Evaluate saved evidence
             </Button>
             <Button
-              disabled={!allowed("gate.record") || !baseline || !candidate}
+              disabled={
+                busy || !allowed("gate.record") || !baseline || !candidate
+              }
               onClick={() =>
                 act(async () => {
                   const policy = policies.find((item) => item.id === policyId);
@@ -717,7 +766,7 @@ export default function StudioExperiments() {
                 title={visibleDecision.state.replaceAll("_", " ")}
                 description={
                   visibleDecision.comparison
-                    ? `Paired coverage ${visibleDecision.comparison.coverage}; mean score delta ${visibleDecision.comparison.mean_score_delta}`
+                    ? `Paired coverage ${visibleDecision.comparison.coverage}; mean score delta ${visibleDecision.comparison.mean_score_delta ?? "unavailable"}`
                     : undefined
                 }
               />
@@ -728,13 +777,17 @@ export default function StudioExperiments() {
               >
                 Export machine decision
               </Button>
+              {visibleDecision.comparison?.variants && (
+                <RunPopulations rows={visibleDecision.comparison.variants} />
+              )}
               <Table
                 size="small"
                 scroll={{ x: 600 }}
-                rowKey="task_id"
+                rowKey={(r) => JSON.stringify([r.task_id, r.sample_index ?? 0])}
                 dataSource={visibleDecision.comparison?.per_case ?? []}
                 columns={[
                   { title: "Case", dataIndex: "task_id" },
+                  { title: "Sample", dataIndex: "sample_index" },
                   { title: "Baseline", dataIndex: "baseline_score" },
                   { title: "Candidate", dataIndex: "candidate_score" },
                   { title: "Delta", dataIndex: "delta" },
