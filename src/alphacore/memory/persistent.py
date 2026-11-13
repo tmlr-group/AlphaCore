@@ -18,6 +18,7 @@ from .interface import (
 
 _PERSISTENT_RUN_ID = "__persistent__"
 _SCHEMA_VERSION = 1
+_MAX_EXACT_LOOKUP = 10_000
 
 
 class Mem0MemoryError(RuntimeError):
@@ -160,15 +161,24 @@ class Mem0MemoryAdapter:
         }
         limit = 100
         while True:
-            rows = _search_records(get_all(filters=filters, top_k=limit, show_expired=True))
+            rows = get_all(filters=filters, top_k=limit, show_expired=True)
+            if isinstance(rows, Mapping):
+                rows = rows.get("results", rows.get("data"))
+            if not isinstance(rows, (list, tuple)) or any(
+                not isinstance(row, Mapping)
+                or not isinstance(row.get("memory"), str)
+                or any(row.get(key) != filters[key] for key in ("user_id", "agent_id", "run_id"))
+                for row in rows
+            ):
+                raise Mem0MemoryError("Mem0 returned an invalid exact entry lookup")
             if len(rows) < limit:
                 break
-            limit *= 2
+            if limit >= _MAX_EXACT_LOOKUP:
+                raise Mem0MemoryError("Mem0 exact entry lookup exceeded its record limit")
+            limit = min(limit * 2, _MAX_EXACT_LOOKUP)
         ids: dict[str, None] = {}
         for row in rows:
-            if _decode_entry(row) != entry or any(
-                row.get(key) != filters[key] for key in ("user_id", "agent_id", "run_id")
-            ):
+            if _decode_entry(row) != entry:
                 continue
             record_id = row.get("id")
             if not isinstance(record_id, str) or not record_id:
