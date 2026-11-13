@@ -126,6 +126,72 @@ test("stop hides pending decisions and rejects delayed pre-stop snapshots", asyn
 
 const root = new URL("../../src/alphacore_gui/web/", import.meta.url);
 
+test("Improve keeps the selected version when an earlier refresh arrives late", async ({
+  page,
+  context,
+}) => {
+  let current = "baseline";
+  let reads = 0;
+  let release;
+  const delayed = new Promise((resolve) => {
+    release = resolve;
+  });
+  let markDelivered;
+  const delivered = new Promise((resolve) => {
+    markDelivered = resolve;
+  });
+  await context.route("http://127.0.0.1:49991/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/improvement/select") {
+      const body = route.request().postDataJSON();
+      expect(body.expected_version_id).toBe("baseline");
+      current = body.version_id;
+      return route.fulfill({ json: { api_version: 1, selection: {} } });
+    }
+    if (path === "/api/v1/improvement") {
+      const read = ++reads;
+      const selected = current;
+      if (read === 2) await delayed;
+      await route.fulfill({
+        json: {
+          api_version: 1,
+          history: {
+            run: { run_id: "fixture" },
+            current_version_id: selected,
+            versions: ["baseline", "candidate"].map((version_id) => ({
+              version: { version_id },
+            })),
+          },
+        },
+      });
+      if (read === 2) markDelivered();
+      return;
+    }
+    const name = path === "/improve" ? "improve.html" : path.slice(1);
+    return route.fulfill({
+      body: await readFile(new URL(name, root)),
+      contentType: name.endsWith(".js")
+        ? "text/javascript"
+        : name.endsWith(".css")
+          ? "text/css"
+          : "text/html",
+    });
+  });
+  await page.goto("http://127.0.0.1:49991/improve");
+  await expect(page.getByRole("status")).toContainText("Selected: baseline");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect.poll(() => reads).toBe(2);
+  await page.getByLabel("Artifact version").selectOption("candidate");
+  await page.getByLabel("Reason").fill("Verified candidate");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Record selection" }).click();
+  await expect(page.getByRole("status")).toContainText("Selected: candidate");
+  release();
+  await delivered;
+  await waitForBrowserRendering(page);
+  await expect(page.getByRole("status")).toContainText("Selected: candidate");
+});
+
 async function modelFixture(context, chatOptions) {
   const chat = chatOptions ? await chatFixture(context, chatOptions) : null;
   const state = chat?.state || (await fixture(context, false));
