@@ -28,6 +28,10 @@ type FilterMode = 'all' | 'correct' | 'wrong' | 'error';
 
 export default function RunDetailPage() {
   const { runId } = useParams<{ runId: string }>();
+  return runId ? <RunDetailView key={runId} runId={runId} /> : null;
+}
+
+function RunDetailView({ runId }: { runId: string }) {
   const navigate = useNavigate();
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,11 +39,12 @@ export default function RunDetailPage() {
   const [drawerTask, setDrawerTask] = useState<TaskResult | null>(null);
 
   useEffect(() => {
-    if (!runId) return;
+    let current = true;
     getRun(runId)
-      .then(setDetail)
-      .catch((e) => message.error(e.message))
-      .finally(() => setLoading(false));
+      .then((result) => { if (current) setDetail(result); })
+      .catch((e) => { if (current) message.error(e.message); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
   }, [runId]);
 
   if (loading) return <Spin size="large" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 'calc(100vh - 96px)' }} />;
@@ -177,7 +182,7 @@ export default function RunDetailPage() {
         Back to Runs
       </Button>
 
-      <Button onClick={() => navigate(`/research?run=${encodeURIComponent(runId ?? '')}`)} style={{ marginLeft: 12 }}>
+      <Button onClick={() => navigate(`/research?run=${encodeURIComponent(runId)}`)} style={{ marginLeft: 12 }}>
         Inspect &amp; review
       </Button>
       <SummaryCard summary={detail.summary} />
