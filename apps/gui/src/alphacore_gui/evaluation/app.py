@@ -1,6 +1,7 @@
 """Independent evaluation HTTP application over Diana's public services."""
 
 import os
+import threading
 from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 
@@ -10,17 +11,48 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from alphacore.access import AccessDenied, AccessStore
+from alphacore.callouts import CalloutTargets
+from alphacore.generation.connections import ProviderGrants
+
 from .providers import load_diana
 
 
-def create_app(*, results_dir=None, configs_dir=None, dotenv_path=None, frontend_dir=None):
+def create_app(
+    *,
+    results_dir=None,
+    configs_dir=None,
+    dotenv_path=None,
+    frontend_dir=None,
+    identity_dir=None,
+    workspace_id="local",
+    callout_targets=None,
+    workspace_policy=None,
+    monitor_interval=0,
+    monitor_token_ref="DIANA_MONITOR_TOKEN",
+    deliver_alerts=False,
+):
     provider = load_diana()
+    if identity_dir is not None and getattr(provider, "RESEARCH_API_VERSION", None) != 1:
+        raise RuntimeError("Multi-user mode requires the scoped Diana research provider")
     from .analysis_api import create_router as create_analysis_router
     from .api import create_router
 
     default_results, default_configs = provider.default_dashboard_paths()
     results_dir = default_results if results_dir is None else Path(results_dir)
     configs_dir = default_configs if configs_dir is None else Path(configs_dir)
+    access = AccessStore(identity_dir) if identity_dir is not None else None
+    if access is not None:
+        try:
+            registered = access.root_for(workspace_id)
+        except AccessDenied:
+            workspace_id = access.register_workspace(workspace_id, workspace_id, results_dir)
+        else:
+            if registered != results_dir.expanduser().resolve():
+                raise ValueError(
+                    "workspace identity is bound to another results directory; "
+                    "restore/rebind it explicitly"
+                )
     resources = ExitStack()
     try:
         service = provider.DashboardService(results_dir, configs_dir, dotenv_path=dotenv_path)
@@ -38,6 +70,16 @@ def create_app(*, results_dir=None, configs_dir=None, dotenv_path=None, frontend
             frontend_dir,
             create_router,
             create_analysis_router,
+            results_dir,
+            configs_dir,
+            access,
+            workspace_id,
+            dotenv_path,
+            callout_targets,
+            workspace_policy,
+            monitor_interval,
+            monitor_token_ref,
+            deliver_alerts,
         )
     except BaseException:
         resources.close()
@@ -45,7 +87,23 @@ def create_app(*, results_dir=None, configs_dir=None, dotenv_path=None, frontend
 
 
 def _create_application(
-    provider, service, analyses, resources, frontend_dir, create_router, create_analysis_router
+    provider,
+    service,
+    analyses,
+    resources,
+    frontend_dir,
+    create_router,
+    create_analysis_router,
+    results_dir,
+    configs_dir,
+    access,
+    workspace_id,
+    dotenv_path,
+    callout_targets,
+    workspace_policy,
+    monitor_interval,
+    monitor_token_ref,
+    deliver_alerts,
 ):
 
     @asynccontextmanager
@@ -58,6 +116,110 @@ def _create_application(
     app = FastAPI(title="AlphaDiana Dashboard", version="1.0.0", lifespan=lifespan)
     app.state.service = service
     app.state.analysis_jobs = analyses
+    app.state.access = access
+    app.state.workspace_id = workspace_id
+    if workspace_policy is not None and (
+        not isinstance(workspace_policy, dict)
+        or set(workspace_policy) != {"providers", "callouts"}
+        or not isinstance(workspace_policy["providers"], dict)
+        or not isinstance(workspace_policy["callouts"], dict)
+    ):
+        raise ValueError("workspace policy requires providers and callouts mappings")
+    policy = workspace_policy or {"providers": {}, "callouts": {}}
+    grants_by_workspace = {
+        name: ProviderGrants(profiles) for name, profiles in policy["providers"].items()
+    }
+    if any(
+        not isinstance(ids, list)
+        or any(not isinstance(name, str) or name not in (callout_targets or {}) for name in ids)
+        for ids in policy["callouts"].values()
+    ):
+        raise ValueError("workspace callout grants must name configured destinations")
+    native_services = {}
+    native_lock = threading.Lock()
+
+    def context_for(request):
+        actor = request.state.principal
+        if getattr(provider, "RESEARCH_API_VERSION", None) != 1:
+            raise HTTPException(503, "Install the Diana native research provider")
+        with native_lock:
+            if actor.workspace_id not in native_services:
+                root = access.root_for(actor.workspace_id) if access is not None else results_dir
+                with ExitStack() as acquired:
+                    if actor.workspace_id == workspace_id:
+                        dashboard = service
+                    else:
+                        dashboard = provider.DashboardService(
+                            root, Path(configs_dir) / actor.workspace_id, dotenv_path=dotenv_path
+                        )
+                        acquired.callback(dashboard.close)
+                    grants = (
+                        grants_by_workspace.get(actor.workspace_id, ProviderGrants([]))
+                        if access
+                        else None
+                    )
+                    permitted_targets = {
+                        name: target
+                        for name, target in (callout_targets or {}).items()
+                        if access is None or name in policy["callouts"].get(actor.workspace_id, [])
+                    }
+                    targets = CalloutTargets(
+                        permitted_targets,
+                        resolve_credential=lambda name: dashboard.resolve_env_ref("$" + name),
+                    )
+
+                    def resolve_provider(name):
+                        return (
+                            dashboard.resolve_env_ref("$" + name)
+                            if grants is None or grants.allows_credential(name)
+                            else ""
+                        )
+
+                    native = provider.ResearchService(
+                        root,
+                        workspace_id=actor.workspace_id,
+                        dashboard=dashboard,
+                        resolve_credential=resolve_provider,
+                        targets=targets,
+                        identity_path=access.path if access else None,
+                        local_mode=access is None,
+                        provider_grants=grants,
+                        people_provider=access.people if access else None,
+                        monitor_interval=monitor_interval
+                        if actor.workspace_id == workspace_id
+                        else 0,
+                        monitor_actor_provider=(
+                            lambda: access.authenticate(
+                                dashboard.resolve_env_ref("$" + monitor_token_ref),
+                                actor.workspace_id,
+                            )
+                        )
+                        if access
+                        else None,
+                        deliver_alerts=deliver_alerts,
+                    )
+                    acquired.callback(native.close)
+                    native_services[actor.workspace_id] = native
+                    resources.callback(acquired.pop_all().close)
+        return native_services[actor.workspace_id], actor
+
+    app.state.research_context = context_for
+
+    @app.exception_handler(AccessDenied)
+    async def access_error(request, error):
+        return JSONResponse(status_code=403, content={"detail": str(error)})
+
+    @app.exception_handler(ValueError)
+    async def input_error(request, error):
+        return JSONResponse(status_code=422, content={"detail": str(error)})
+
+    @app.exception_handler(TypeError)
+    async def type_error(request, error):
+        return JSONResponse(status_code=422, content={"detail": str(error)})
+
+    @app.exception_handler(FileNotFoundError)
+    async def absent_error(request, error):
+        return JSONResponse(status_code=404, content={"detail": str(error)})
 
     @app.exception_handler(provider.DashboardError)
     async def domain_error(request, error):
@@ -85,11 +247,54 @@ def _create_application(
                 allowed = request.headers.get("sec-fetch-site") not in {"cross-site", "same-site"}
             if not allowed:
                 return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+            from .access_api import authenticate_request
+
+            exempt = path in {"/api/auth/config", "/api/auth/login", "/api/auth/invitations/accept"}
+            if not exempt:
+                try:
+                    actor, token = authenticate_request(request, access, workspace_id)
+                    request.state.principal, request.state.access_token = actor, token
+                except AccessDenied as error:
+                    return JSONResponse(
+                        status_code=401 if not request.headers.get("authorization") else 403,
+                        content={"detail": str(error)},
+                    )
+                # Legacy result/job responses can contain protected scorer/config
+                # fields. Scoped clients use the public native operation contract.
+                native_path = path.startswith("/api/research/") or path.startswith("/api/auth/")
+                if access is not None and not native_path:
+                    if path == "/api/runs" and actor.workspace_id == workspace_id:
+                        actor.require("read")
+                    else:
+                        return JSONResponse(
+                            status_code=403,
+                            content={
+                                "detail": (
+                                    "Use scoped native research operations "
+                                    "for this workspace credential"
+                                )
+                            },
+                        )
         return await call_next(request)
 
     # The launcher binds to loopback; reject other Host values before using
     # the request's origin. This also protects reads from DNS rebinding.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    from .access_api import create_router as create_access_router
+    from .research_api import create_router as create_research_router
+    from .review_api import create_router as create_review_router
+
+    app.include_router(create_access_router(access, workspace_id))
+    app.include_router(create_research_router(context_for))
+    app.include_router(
+        create_review_router(
+            provider,
+            results_dir,
+            context_for=context_for
+            if getattr(provider, "RESEARCH_API_VERSION", None) == 1
+            else None,
+        )
+    )
     app.include_router(create_router(service))
     app.include_router(create_analysis_router(analyses))
 

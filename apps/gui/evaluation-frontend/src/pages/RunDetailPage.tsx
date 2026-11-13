@@ -177,6 +177,9 @@ export default function RunDetailPage() {
         Back to Runs
       </Button>
 
+      <Button onClick={() => navigate(`/research?run=${encodeURIComponent(runId ?? '')}`)} style={{ marginLeft: 12 }}>
+        Inspect &amp; review
+      </Button>
       <SummaryCard summary={detail.summary} />
 
       <Tabs
