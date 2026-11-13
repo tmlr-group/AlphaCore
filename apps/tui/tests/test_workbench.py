@@ -117,6 +117,7 @@ def test_improve_requires_confirmation_and_reuses_request_key_after_failure(monk
     assert calls == []
     with pytest.raises(ValueError, match="Selection request key"):
         page.select(None)
+    page.history = {"current_version_id": "candidate"}
     page.select(None)
     assert (
         calls

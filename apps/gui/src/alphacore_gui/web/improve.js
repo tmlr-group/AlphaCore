@@ -3,6 +3,13 @@ const form = get("select");
 let history;
 let pending;
 
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request(path, body) {
   const response = await fetch(`/api/v1/improvement${path}`, body ? {
     method: "POST",
@@ -10,7 +17,9 @@ async function request(path, body) {
     body: JSON.stringify(body),
   } : undefined);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message ?? `HTTP ${response.status}`);
+  if (!response.ok) {
+    throw new RequestError(response.status, data.error?.message ?? `HTTP ${response.status}`);
+  }
   if (data.api_version !== 1) throw new Error("Improve requires API version 1.");
   return data;
 }
@@ -20,8 +29,11 @@ async function refresh() {
   history = current;
   get("status").textContent = `${history.run.run_id} · Selected: ${history.current_version_id ?? "unavailable"}`;
   get("history").textContent = JSON.stringify(history, null, 2);
-  get("version").replaceChildren(...history.versions.map(({ version }) =>
+  const select = get("version");
+  const draft = select.value;
+  select.replaceChildren(...history.versions.map(({ version }) =>
     new Option(version.version_id, version.version_id)));
+  if (history.versions.some(({ version }) => version.version_id === draft)) select.value = draft;
   form.hidden = !history.versions.length;
 }
 
@@ -40,23 +52,29 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = form.querySelector("button");
   if (button.disabled || !history) return;
-  const fields = {
-    version_id: get("version").value,
-    expected_version_id: history.current_version_id,
-    reason: get("reason").value.trim(),
-  };
-  if (!fields.reason || !window.confirm(`Record selection of ${fields.version_id}?`)) return;
-  const fingerprint = JSON.stringify(fields);
-  if (pending?.fingerprint !== fingerprint) {
-    pending = { fingerprint, key: crypto.randomUUID() };
+  const version = get("version").value;
+  const reason = get("reason").value.trim();
+  const retry = pending?.version_id === version && pending.reason === reason;
+  const prompt = retry ? `Retry the original selection of ${version}?` : `Record selection of ${version}?`;
+  if (!version || !reason || !window.confirm(prompt)) return;
+  if (!retry) {
+    pending = {
+      version_id: version,
+      expected_version_id: history.current_version_id,
+      reason,
+      idempotency_key: crypto.randomUUID(),
+    };
   }
   button.disabled = true;
   get("error").textContent = "";
   try {
-    await request("/select", { ...fields, idempotency_key: pending.key });
+    await request("/select", pending);
     pending = undefined;
     await refresh();
   } catch (error) {
+    if (error instanceof RequestError && error.status >= 400 && error.status < 500) {
+      pending = undefined;
+    }
     get("error").textContent = error.message;
   } finally {
     button.disabled = false;

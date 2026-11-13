@@ -27,6 +27,12 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class DashboardError(RuntimeError):
+    def __init__(self, status, message):
+        super().__init__(f"HTTP {status}: {message}")
+        self.status = status
+
+
 class Dashboard:
     """Use the same loopback HTTP resources as the browser workbench."""
 
@@ -80,9 +86,7 @@ class Dashboard:
                         and detail.get("code") == "session_required"
                     ):
                         message = detail.get("message") or data.get("detail")
-                        raise RuntimeError(
-                            f"HTTP {error.code}: {message or error.reason}"
-                        ) from error
+                        raise DashboardError(error.code, message or error.reason) from error
                 with self.opener.open(self.origin + "/", timeout=5):
                     pass
         if self.apollo and data.get("api_version") != 1:
@@ -450,23 +454,35 @@ class ImprovementPage:
         reason = Workbench.input(screen, "Selection reason: ")
         if not version or not reason:
             return
-        expected = self.history["current_version_id"]
-        if Workbench.input(screen, f"Record selection (current {expected})? [y/N] ").lower() != "y":
+        retry = self.pending and (version, reason) == (
+            self.pending["version_id"],
+            self.pending["reason"],
+        )
+        expected = (
+            self.pending["expected_version_id"] if retry else self.history["current_version_id"]
+        )
+        confirmation = (
+            "Retry the original selection? [y/N] "
+            if retry
+            else f"Record selection (current {expected})? [y/N] "
+        )
+        if Workbench.input(screen, confirmation).lower() != "y":
             return
-        fingerprint = (version, expected, reason)
-        if self.pending is None or self.pending[0] != fingerprint:
+        if not retry:
             key = Workbench.input(screen, "Request key (blank for new): ", 80) or uuid4().hex
-            self.pending = fingerprint, key
-        key = self.pending[1]
+            self.pending = {
+                "version_id": version,
+                "expected_version_id": expected,
+                "reason": reason,
+                "idempotency_key": key,
+            }
+        key = self.pending["idempotency_key"]
         try:
-            self.client.select_version(
-                {
-                    "version_id": version,
-                    "expected_version_id": expected,
-                    "reason": reason,
-                    "idempotency_key": key,
-                }
-            )
+            self.client.select_version(self.pending)
+        except DashboardError as error:
+            if 400 <= error.status < 500:
+                self.pending = None
+            raise ValueError(f"Selection request {key}: {error}") from error
         except (OSError, RuntimeError, ValueError) as error:
             raise ValueError(f"Selection request {key}: {error}") from error
         self.pending = None

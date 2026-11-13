@@ -24,8 +24,9 @@ Use `1`, `2`, `3` to switch views, the arrows to scroll, `R` to refresh and `Q` 
   and checkpoint recovery. Use the jobs list to check the result of an uncertain submission.
 - **Improve** shows the registered Hebe run and its selection history. `S` records a version
   choice with a reason and the current version as a precondition. If a request is uncertain,
-  retry with the same request key. After a version conflict, refresh and review the current
-  selection before making another choice. Hebe owns the ledger and version eligibility.
+  enter the same version and reason again in the same session to retry the original request,
+  including its request key and expected version. After a version conflict, refresh and review
+  the current selection before making another choice. Hebe owns the ledger and version eligibility.
 
 `--task-id` and `--evaluation-id` select initial detail views. Diana Evaluate connects to a
 local-mode evaluation dashboard. Enable live Improve by starting the Apollo workbench with
