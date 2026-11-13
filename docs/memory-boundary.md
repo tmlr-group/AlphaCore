@@ -22,16 +22,27 @@ owner. A durable record is admitted only when its metadata and exact content
 identity agree. Writes use `infer=False`; the transport cannot rewrite content
 or silently invoke a second language model. Backend errors remain visible.
 
-This migration preserves existing behavior; it does not add a new durable store,
-transactional cache, or authentication scheme. The original Apollo public
-`SharedMemory` and the canonical Core contract both provide only write, query,
-and deduplication. WorkingMemory has no public deletion/expiry API, and the Mem0
-adapter does not expose provider shutdown or deletion receipts. Those are
-inherited API gaps, not removed behavior. A process exit releases the resources
-used in the acceptance below; it does not prove explicit shutdown of a retained
-adapter in a long-running service. Adding retention, deletion, or owned-versus-
-borrowed shutdown semantics needs a separate contract before that broader P6
-lifecycle gate can be claimed.
+## Retention and shutdown
+
+`WorkingMemory`, `TieredMemory`, and `Mem0MemoryAdapter` accept an optional
+`expires_on` on writes. The date is inclusive in UTC. Expiry is stored separately
+from the serialized entry and its identity. Ordinary duplicate writes preserve
+the expiry of an existing record. The working index purges expired entries and
+vectors during access. The local Mem0 provider filters expired records on recall
+and keeps them available for exact deletion.
+
+`delete(entry)` removes all exact active records for that entry and returns
+whether any record was removed. The tiered implementation removes from the
+provider before removing from its own index. The caller authorizes access to the
+entry's scope and manages independent journals, historical records, other
+processes' caches, and replays separately. For example, explicitly rehydrating
+an entry from a retained application journal can populate a new working index.
+
+A configured Mem0 adapter owns its provider. Use it as a context manager or
+call `close()` to release owned resources. An adapter wrapping a caller-supplied
+client borrows the client by default. Repeated close calls are safe and operations
+on a closed adapter raise an error. The required `SharedMemory` protocol remains
+write, query, and deduplication for providers with their own lifecycle contract.
 
 The first independent Core slice passed 23 tests on Python 3.13.18 with Pydantic
 2.14.2 and NumPy 2.5.4, with no application installed. These cover scope filters,
