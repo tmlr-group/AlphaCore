@@ -3,9 +3,9 @@
 Shared execution mechanisms for AlphaApollo, AlphaDiana and AlphaHebe.
 The foundation has no runtime dependencies and supports Python 3.10 and later.
 It does not own datasets, evaluation criteria, optimization policy, training
-objectives, or application workflows. Optional interaction packages in
-`apps/cli` and `apps/gui` compose public backend APIs independently of the
-foundation package.
+objectives, or application workflows. Optional [CLI](apps/cli), [GUI](apps/gui)
+and [terminal](apps/tui) applications use public backend operations independently
+of the foundation package.
 
 The first extraction provides `alphacore.hashing.file_sha256(Path)`, preserving
 the streaming checksum used by Apollo model verification and Diana artifacts.
@@ -44,6 +44,10 @@ python -m venv .venv
 .venv/bin/ruff format --check src tests scripts
 .venv/bin/python scripts/check_wheel.py
 ```
+
+Run `python tests/performance/measure_storage.py /path/to/new-report.json` for
+the internal storage performance fixture. The report includes warm-cache
+samples and medians for hashing, bounded reads and atomic JSON writes.
 
 Use a frozen wheel for cross-repository acceptance. Do not edit a shared Core
 checkout while a consumer is under test. Record the actual four repository SHAs,
