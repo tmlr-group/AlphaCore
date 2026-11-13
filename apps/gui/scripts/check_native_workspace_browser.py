@@ -64,6 +64,27 @@ def main():
         ScoreResult(False, 0, "PRIVATE-REFERENCE-SENTINEL", "wrong"),
     )
     original = (root / "saved.jsonl").read_bytes()
+    long_runs = ["browser-layout-comparison__opencode-" + str(i) * 60 for i in (1, 2)]
+    for run_id in long_runs:
+        layout_store = ResultStore(
+            str(root), run_id, run_metadata={"scorer_name": "exact_match", "scorer_config": {}}
+        )
+        layout_store.append(
+            BenchmarkTask("layout", "Constructed public input", "Output"),
+            AgentResponse(answer="Output", raw_output="Output"),
+            ScoreResult(True, 1, "Output", "Output"),
+        )
+        layout_store.save_manifest(
+            {
+                "run_id": run_id,
+                "benchmark_name": "fixture",
+                "scorer_name": "exact_match",
+                "num_samples": 1,
+                "expected_task_ids": ["layout"],
+                "expected_task_count": 1,
+                "expected_sample_count": 1,
+            }
+        )
     other.mkdir()
     (other / "saved.jsonl").write_bytes(original)
     identities = AccessStore(args.output / "identity")
@@ -503,6 +524,25 @@ def main():
             page.screenshot(
                 path=str(args.output / "studio-selected-trial-handoff.png"), full_page=True
             )
+            choose("Gate baseline run", long_runs[0])
+            choose("Gate candidate run", long_runs[1])
+            with page.expect_response(
+                lambda r: r.url.endswith("/operations/experiment.population")
+            ) as population_response:
+                page.get_by_role("button", name="Inspect saved run populations", exact=True).click()
+            assert all(
+                r["population"]["valid_scored_samples"] == 1
+                for r in population_response.value.json()["runs"]
+            )
+            expect(
+                page.get_by_role("button", name="Inspect saved run populations", exact=True)
+            ).to_be_enabled()
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.wait_for_function("document.documentElement.scrollWidth <= innerWidth + 1")
+            page.screenshot(
+                path=str(args.output / "long-run-populations-mobile.png"), full_page=True
+            )
+            page.set_viewport_size({"width": 1440, "height": 1000})
             page.goto(local + "/monitoring")
             choose("Metric runs", "saved")
             page.get_by_role("button", name="Query evidence", exact=True).click()
@@ -665,6 +705,7 @@ def main():
             "provider_calls": 0,
             "local_fixture_calls": len(fixture_requests),
             "selected_trial_handoff": True,
+            "long_run_population_mobile_layout": True,
             "workflow_deep_link_reopen": True,
             "evaluator_monitoring": True,
             "case_drilldown": True,

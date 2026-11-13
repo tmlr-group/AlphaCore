@@ -583,7 +583,16 @@ export default function StudioExperiments() {
       </Card>
       <Card title="Versioned regression gate">
         <Space orientation="vertical" style={{ width: "100%" }}>
-          <Space wrap>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(auto-fit, minmax(min(240px, 100%), 1fr))",
+              gap: 8,
+              width: "100%",
+              minWidth: 0,
+            }}
+          >
             <Select
               aria-label="Gate baseline run"
               disabled={busy}
@@ -591,7 +600,7 @@ export default function StudioExperiments() {
               value={baseline || undefined}
               options={runs}
               onChange={setBaseline}
-              style={{ minWidth: 240, maxWidth: "100%" }}
+              style={{ minWidth: 0, width: "100%" }}
             />
             <Select
               aria-label="Gate candidate run"
@@ -600,9 +609,9 @@ export default function StudioExperiments() {
               value={candidate || undefined}
               options={runs}
               onChange={setCandidate}
-              style={{ minWidth: 240, maxWidth: "100%" }}
+              style={{ minWidth: 0, width: "100%" }}
             />
-          </Space>
+          </div>
           <Button
             disabled={
               busy ||
