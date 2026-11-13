@@ -56,9 +56,27 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
             choices = getattr(chunk, "choices", None)
             if not choices:
                 continue  # Usage-only terminal chunks are part of the provider protocol.
-            if len(choices) != 1 or choices[0].index != 0 or finish is not None:
-                raise GenerationError("stream requires one ordered unfinished choice")
+            if len(choices) != 1 or choices[0].index != 0:
+                raise GenerationError("stream requires one ordered choice")
             choice, delta = choices[0], choices[0].delta
+            if finish is not None:
+                # Some compatible servers include one empty choice in their
+                # final accounting chunk. It adds usage, never generated text.
+                payload = (
+                    delta.model_dump(exclude_none=True)
+                    if callable(getattr(delta, "model_dump", None))
+                    else vars(delta)
+                )
+                if (
+                    getattr(chunk, "usage", None) is not None
+                    and choice.finish_reason is None
+                    and all(
+                        value is None or (key == "content" and value == "")
+                        for key, value in payload.items()
+                    )
+                ):
+                    continue
+                raise GenerationError("stream emitted generation data after its terminal choice")
             for field, parts in (("content", content), ("reasoning_content", reasoning)):
                 value = getattr(delta, field, None)
                 if value is None:

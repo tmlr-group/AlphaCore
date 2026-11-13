@@ -1,0 +1,238 @@
+"""The same native operations enforce real identity, scope and workspace isolation."""
+
+import json
+
+import pytest
+from alphacore_gui.evaluation.app import create_app
+from fastapi.testclient import TestClient
+
+from alphacore.access import AccessStore
+
+
+@pytest.fixture
+def authenticated(tmp_path):
+    identity = AccessStore(tmp_path / "identity")
+    alpha, bravo = tmp_path / "alpha", tmp_path / "bravo"
+    for workspace, root in (("alpha", alpha), ("bravo", bravo)):
+        identity.register_workspace(workspace, workspace, root)
+        root.mkdir()
+        (root / f"{workspace}.jsonl").write_text(
+            json.dumps(
+                {
+                    "task_id": workspace,
+                    "problem": "Public input",
+                    "ground_truth": "PRIVATE-" + workspace,
+                    "predicted": "wrong",
+                    "score": 0,
+                    "correct": False,
+                    "scorer_name": "exact_match",
+                    "scorer_config": {},
+                }
+            )
+            + "\n"
+        )
+    identity.bootstrap("admin", "correct-admin-password", ["alpha", "bravo"])
+    admin_token = identity.login("admin", "correct-admin-password")["token"]
+    admin = identity.authenticate(admin_token, "alpha")
+    tokens = {"admin": admin_token}
+    for role in ("viewer", "reviewer", "editor"):
+        invite = identity.invite(admin, username=role, role=role)
+        identity.accept_invitation(invite["token"], "correct-user-password")
+        tokens[role] = identity.login(role, "correct-user-password")["token"]
+    app = create_app(
+        results_dir=alpha,
+        configs_dir=tmp_path / "configs",
+        identity_dir=identity.directory,
+        workspace_id="alpha",
+    )
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        yield client, identity, tokens
+
+
+def headers(tokens, role="admin", workspace="alpha"):
+    return {"Authorization": "Bearer " + tokens[role], "X-Workspace-Id": workspace}
+
+
+def operation(client, tokens, name, arguments=None, role="admin", workspace="alpha"):
+    return client.post(
+        "/api/research/operations/" + name,
+        json=arguments or {},
+        headers=headers(tokens, role, workspace),
+    )
+
+
+def test_unauthenticated_and_cross_workspace_reads_fail(authenticated):
+    client, identity, tokens = authenticated
+    assert client.get("/api/auth/config").json()["profile"] == "multi_user"
+    assert client.get("/api/research/cases").status_code == 401
+    read = operation(client, tokens, "observe", {"run_id": "alpha"}, role="viewer")
+    assert read.status_code == 200 and "PRIVATE-alpha" not in read.text
+    assert (
+        operation(
+            client, tokens, "observe", {"run_id": "bravo"}, role="viewer", workspace="bravo"
+        ).status_code
+        == 403
+    )
+    admin_other = operation(client, tokens, "observe", {"run_id": "bravo"}, workspace="bravo")
+    assert admin_other.status_code == 200 and admin_other.json()["items"][0]["task_id"] == "bravo"
+    assert (
+        operation(client, tokens, "observe", {"run_id": "alpha"}, workspace="bravo").status_code
+        == 404
+    )
+    assert client.get("/api/runs/alpha", headers=headers(tokens, "viewer")).status_code == 403
+    # Identical row bytes in two workspaces still cannot retarget a qualified link.
+    (identity.root_for("bravo") / "alpha.jsonl").write_bytes(
+        (identity.root_for("alpha") / "alpha.jsonl").read_bytes()
+    )
+    source = read.json()["items"][0]["source"]
+    assert source["workspace_id"] == "alpha"
+    assert (
+        operation(client, tokens, "inspect", {"source": source}, workspace="bravo").status_code
+        == 403
+    )
+    people = operation(client, tokens, "people.list", role="viewer")
+    assert people.status_code == 200
+    assert all(set(person) == {"subject", "username", "role"} for person in people.json())
+
+
+def test_reviewer_cannot_edit_assets_and_authenticated_attribution_wins(authenticated):
+    client, _, tokens = authenticated
+    source = operation(client, tokens, "observe", {"run_id": "alpha"}).json()["items"][0]["source"]
+    rubric = operation(
+        client,
+        tokens,
+        "put_rubric",
+        {
+            "request_id": "rubric",
+            "definition": {
+                "name": "Q",
+                "version": "1",
+                "dimensions": [
+                    {"name": "value", "type": "numeric", "description": "Signed effect"}
+                ],
+            },
+        },
+    ).json()
+    queue = operation(
+        client,
+        tokens,
+        "create_queue",
+        {"name": "Review", "rubric_id": rubric["id"], "sources": [source], "request_id": "queue"},
+    ).json()
+    review = {
+        "reviewer": "forged-admin",
+        "authority": "human",
+        "values": {"value": {"state": "present", "value": 0}},
+        "comment": "",
+        "correction": None,
+        "anchor": None,
+    }
+    arguments = {
+        "queue_id": queue["id"],
+        "position": 0,
+        "expected_revision": 0,
+        "review": review,
+        "complete": True,
+        "request_id": "accept",
+    }
+    assert operation(client, tokens, "save_review", arguments, role="viewer").status_code == 403
+    accepted = operation(client, tokens, "save_review", arguments, role="reviewer")
+    assert accepted.status_code == 200, accepted.text
+    item = client.get(
+        f"/api/research/queues/{queue['id']}/items/0", headers=headers(tokens, "viewer")
+    ).json()
+    assert item["accepted"]["review"]["reviewer"] == "reviewer"
+    assert operation(client, tokens, "assets.save", {}, role="reviewer").status_code == 403
+    assert (
+        client.post(
+            "/api/auth/invitations",
+            json={"username": "new-user", "role": "admin"},
+            headers=headers(tokens, "editor"),
+        ).status_code
+        == 403
+    )
+
+
+def test_scoped_key_revocation_and_private_projection_denial(authenticated):
+    client, _, tokens = authenticated
+    key = client.post(
+        "/api/auth/keys", json={"scopes": ["read", "manage"]}, headers=headers(tokens)
+    ).json()
+    scoped = {"Authorization": "Bearer " + key["token"], "X-Workspace-Id": "alpha"}
+    assert client.get("/api/research/operations", headers=scoped).status_code == 200
+    assert (
+        client.post(
+            "/api/research/operations/backup.create",
+            json={"run_ids": ["alpha"], "request_id": "backup"},
+            headers=scoped,
+        ).status_code
+        == 403
+    )
+    assert client.get("/api/runs/alpha", headers=scoped).status_code == 403
+    assert (
+        client.post(
+            "/api/research/operations/frozen",
+            json={"identity": "missing", "scoring": True},
+            headers=scoped,
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/auth/keys/revoke",
+            json={"credential_id": key["credential_id"]},
+            headers=headers(tokens),
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/research/operations", headers=scoped).status_code == 403
+
+
+def test_local_profile_remains_explicit_and_offline(tmp_path):
+    app = create_app(results_dir=tmp_path, configs_dir=tmp_path / "configs")
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        assert client.get("/api/auth/config").json()["profile"] == "local"
+        capability = client.get("/api/research/operations").json()
+        assert capability["workspace"]["profile"] == "local"
+        assert (
+            client.post("/api/research/operations/governance.doctor", json={}).json()["offline"]
+            is True
+        )
+
+
+def test_workspace_admin_cannot_use_ungranted_server_secrets_or_legacy_host_config(authenticated):
+    client, _, tokens = authenticated
+    content = {
+        "name": "Attempted transport",
+        "base_url": "https://ungranted.example/v1",
+        "model": "fixture",
+        "credential_ref": "OTHER_WORKSPACE_KEY",
+        "allowed_models": ["fixture"],
+        "capabilities": {"stream": False, "tools": False, "structured_output": False},
+    }
+    response = operation(
+        client,
+        tokens,
+        "connections.save",
+        {
+            "connection_id": "outside",
+            "expected_version": 0,
+            "content": content,
+            "request_id": "outside",
+        },
+    )
+    assert response.status_code == 403
+    assert operation(client, tokens, "connections.list", {}).json() == []
+    assert (
+        client.post(
+            "/api/jobs",
+            headers=headers(tokens),
+            json={
+                "agent_name": "native",
+                "agent_config": {"command": "unadmitted"},
+                "benchmark_name": "review_cases",
+            },
+        ).status_code
+        == 403
+    )
+    assert client.get("/api/runs/alpha", headers=headers(tokens)).status_code == 403

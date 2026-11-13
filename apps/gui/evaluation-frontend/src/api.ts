@@ -1,10 +1,12 @@
 import type { RunSummary, RunDetail, TaskResult, CompareRunEntry, CreateJobRequest, JobStatus, SandboxInfo, DeployJob, DeployAndRunRequest } from './types';
 import type { AnalysisJob, AnalysisOutputs, CreateAnalysisRequest } from './types';
 
+import { credentials, operation } from './workspace/client';
+
 const BASE = '/api';
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetch(url, { ...init, headers: { ...credentials(), ...(init?.headers ?? {}) } });
   if (!res.ok) {
     const body = await res.text();
     let msg = `API error ${res.status}`;
@@ -49,7 +51,7 @@ export function analysisDownloadUrl(jobId: string): string {
 }
 
 export function listRuns(): Promise<RunSummary[]> {
-  return fetchJson<RunSummary[]>(`${BASE}/runs`);
+  return operation<RunSummary[]>('runs.list').catch(() => fetchJson<RunSummary[]>(`${BASE}/runs`));
 }
 
 export function getRun(runId: string): Promise<RunDetail> {
