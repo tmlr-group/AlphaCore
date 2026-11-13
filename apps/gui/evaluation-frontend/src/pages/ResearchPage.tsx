@@ -145,6 +145,30 @@ export default function ResearchPage() {
   }, [refresh]);
 
   const sourceText = params.get("source");
+  const linkedCase = params.get("case");
+  const linkedCaseVersion = params.get("case_version");
+  useEffect(() => {
+    if (!linkedCase) return;
+    const controller = new AbortController();
+    research<Case[]>(
+      `cases/${encodeURIComponent(linkedCase)}/history`,
+      undefined,
+      controller.signal,
+    )
+      .then((history) => {
+        if (controller.signal.aborted) return;
+        const selected = linkedCaseVersion
+          ? history.filter((item) => item.version === Number(linkedCaseVersion))
+          : history;
+        if (!selected.length)
+          throw new Error("The linked case version is unavailable");
+        setCaseHistory(selected);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setError(String(error));
+      });
+    return () => controller.abort();
+  }, [linkedCase, linkedCaseVersion]);
   useEffect(() => {
     const controller = new AbortController();
     if (sourceText && !queueId) {
@@ -336,6 +360,8 @@ export default function ResearchPage() {
         />
       )}
       <Tabs
+        activeKey={params.get("workspace_tab") ?? "inspect"}
+        onChange={(workspace_tab) => navigate({ workspace_tab })}
         items={[
           {
             key: "inspect",
@@ -1153,7 +1179,10 @@ export default function ResearchPage() {
       <Modal
         title="Case history"
         open={caseHistory !== null}
-        onCancel={() => setCaseHistory(null)}
+        onCancel={() => {
+          setCaseHistory(null);
+          navigate({ case: null, case_version: null });
+        }}
         footer={null}
       >
         <JsonView value={caseHistory} />

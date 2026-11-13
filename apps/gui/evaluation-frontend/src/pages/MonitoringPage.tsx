@@ -42,7 +42,12 @@ type Query = {
   limit: number;
 };
 type Fact = {
-  source: Source | { execution_id: string; request_id: string };
+  source:
+    | Source
+    | { execution_id: string; request_id: string }
+    | { decision_id: string };
+  related_cases?: { id: string; version: number; name: string }[];
+  related_experiments?: { id: string; version: number; name: string }[];
   value: number | null;
   [key: string]: unknown;
 };
@@ -92,11 +97,15 @@ const metrics: Record<string, string[]> = {
   run_samples: ["score", "accuracy", "seconds", "output_tokens"],
   review_scores: ["value"],
   studio_calls: ["seconds", "input_tokens", "output_tokens", "calls"],
+  evaluator_scores: ["value"],
+  gate_decisions: ["pass", "coverage", "decisions"],
 };
 const sourceUrl = (source: Fact["source"]) =>
   "run_id" in source
     ? `/research?${new URLSearchParams({ run: source.run_id, source: JSON.stringify(source) })}`
-    : "/studio";
+    : "decision_id" in source
+      ? `/studio?${new URLSearchParams({ tab: "experiments", decision: source.decision_id })}`
+      : `/studio?${new URLSearchParams({ tab: "trials", execution: source.execution_id })}`;
 
 function ResultView({
   result,
@@ -107,6 +116,22 @@ function ResultView({
   view: string;
   onSelect: (fact: Fact) => void;
 }) {
+  const [group, setGroup] = useState<{ snapshot: string; name: string } | null>(
+    null,
+  );
+  const activeGroup =
+    group?.snapshot === result.snapshot_sha256 ? group.name : null;
+  const selectGroup = (name: string) =>
+    setGroup({ snapshot: result.snapshot_sha256, name });
+  const sources =
+    activeGroup == null
+      ? result.sources
+      : result.sources.filter(
+          (row) =>
+            String(
+              result.query.breakdown ? row[result.query.breakdown] : "all",
+            ) === activeGroup,
+        );
   const data = result.values.filter((v) => v.value !== null);
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
@@ -123,9 +148,39 @@ function ResultView({
       {!data.length ? (
         <Empty description="No measured data in this population and time window" />
       ) : view === "bar" ? (
-        <Column data={data} xField="group" yField="value" height={260} />
+        <Column
+          key={result.snapshot_sha256}
+          data={data}
+          xField="group"
+          yField="value"
+          height={260}
+          onReady={(chart) =>
+            chart.on(
+              "element:click",
+              (event: { data?: { data?: { group?: unknown } } }) => {
+                const clicked = event.data?.data?.group;
+                if (typeof clicked === "string") selectGroup(clicked);
+              },
+            )
+          }
+        />
       ) : view === "line" ? (
-        <Line data={data} xField="group" yField="value" height={260} />
+        <Line
+          key={result.snapshot_sha256}
+          data={data}
+          xField="group"
+          yField="value"
+          height={260}
+          onReady={(chart) =>
+            chart.on(
+              "element:click",
+              (event: { data?: { data?: { group?: unknown } } }) => {
+                const clicked = event.data?.data?.group;
+                if (typeof clicked === "string") selectGroup(clicked);
+              },
+            )
+          }
+        />
       ) : view === "pulse" ? (
         <Row gutter={[16, 16]}>
           {data.map((d) => (
@@ -152,10 +207,20 @@ function ResultView({
         Checked source observations
         {result.truncated ? " · source preview is truncated" : ""}
       </Typography.Text>
+      <Space wrap>
+        {data.map((row) => (
+          <Button key={row.group} onClick={() => selectGroup(row.group)}>
+            Inspect group: {row.group}
+          </Button>
+        ))}
+        {activeGroup != null && (
+          <Button onClick={() => setGroup(null)}>Show all groups</Button>
+        )}
+      </Space>
       <Table
         size="small"
         rowKey={(_, i) => String(i)}
-        dataSource={result.sources}
+        dataSource={sources}
         pagination={{ pageSize: 8 }}
         scroll={{ x: 500 }}
         rowSelection={{ type: "radio", onSelect }}
@@ -166,7 +231,9 @@ function ResultView({
               <Link to={sourceUrl(row.source)}>
                 {"run_id" in row.source
                   ? `${row.source.run_id} · row ${row.source.line}`
-                  : row.source.request_id}
+                  : "decision_id" in row.source
+                    ? `Gate ${row.source.decision_id.slice(0, 12)}`
+                    : row.source.request_id}
               </Link>
             ),
           },
@@ -174,6 +241,29 @@ function ResultView({
             title: "Value",
             dataIndex: "value",
             render: (v) => (v === null ? "Unavailable" : String(v)),
+          },
+          {
+            title: "Cases and experiments",
+            render: (_, row: Fact) => (
+              <Space wrap>
+                {row.related_cases?.map((item) => (
+                  <Link
+                    key={item.id + item.version}
+                    to={`/research?${new URLSearchParams({ workspace_tab: "cases", case: item.id, case_version: String(item.version) })}`}
+                  >
+                    {item.name} · v{item.version}
+                  </Link>
+                ))}
+                {row.related_experiments?.map((item) => (
+                  <Link
+                    key={item.id}
+                    to={`/studio?${new URLSearchParams({ tab: "experiments", experiment: item.id })}`}
+                  >
+                    {item.name}
+                  </Link>
+                ))}
+              </Space>
+            ),
           },
         ]}
       />
@@ -325,6 +415,8 @@ export default function MonitoringPage() {
                 { value: "run_samples", label: "Run samples" },
                 { value: "review_scores", label: "Accepted reviews" },
                 { value: "studio_calls", label: "Studio model calls" },
+                { value: "evaluator_scores", label: "Evaluator scores" },
+                { value: "gate_decisions", label: "Recorded gate decisions" },
               ]}
               onChange={(population) =>
                 patch({
@@ -368,6 +460,9 @@ export default function MonitoringPage() {
                 "environment",
                 "release",
                 "day",
+                "evaluator",
+                "gate",
+                "state",
               ].map((v) => ({ value: v }))}
               onChange={(v) => patch({ breakdown: v === "none" ? null : v })}
             />
@@ -381,7 +476,7 @@ export default function MonitoringPage() {
             onChange={(run_ids) => patch({ run_ids })}
             style={{ width: "100%" }}
           />
-          {query.population === "review_scores" && (
+          {["review_scores", "evaluator_scores"].includes(query.population) && (
             <Space>
               <Input
                 aria-label="Rubric ID"
@@ -390,7 +485,7 @@ export default function MonitoringPage() {
                 onChange={(e) => patch({ rubric_id: e.target.value })}
               />
               <Input
-                aria-label="Review dimension"
+                aria-label="Score dimension"
                 placeholder="Dimension"
                 value={query.dimension ?? ""}
                 onChange={(e) => patch({ dimension: e.target.value })}

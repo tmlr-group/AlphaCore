@@ -184,7 +184,7 @@ export function InformationFlow({ graph, attempt }: { graph: Graph; attempt: Row
         items={Object.entries(graph.inspection.state_summary as Row)
           .filter(([, value]) => typeof value === 'number')
           .map(([key, value]) => ({ key, label: key.replaceAll('_', ' '), children: display(value) }))} />}
-      <Typography.Paragraph>Controller materialization lineage: Unknown. Numeric agreement alone does not establish its resolution rule.</Typography.Paragraph>
+      <Typography.Paragraph>Controller materialization lineage: {display((graph.inspection.materialization as Row | undefined)?.lineage)}.</Typography.Paragraph>
       <Typography.Paragraph type="secondary">Produced returns and supplied observations are separate nodes. Numeric agreement is not controller lineage; unverified dependencies remain Unknown.</Typography.Paragraph>
     </Card>}
     <Drawer title="Event details" open={detailsOpen && !!node} mask={false} onClose={() => setDetailsOpen(false)}

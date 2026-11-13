@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Alert, Spin } from "antd";
+import { Alert, Button, Space, Spin } from "antd";
 import { InformationFlow } from "../components/WorkflowPanel";
 import type { Graph } from "../components/WorkflowPanel";
-import { operation } from "../workspace/client";
+import { downloadJson, operation } from "../workspace/client";
 import type { Source } from "./model";
 
 export default function SourceFlow({ source }: { source: Source }) {
@@ -31,11 +31,26 @@ export default function SourceFlow({ source }: { source: Source }) {
   const current = loaded?.identity === identity ? loaded : null;
   if (current?.error) return <Alert type="error" title={current.error} />;
   return current?.graph ? (
-    <InformationFlow
-      key={identity}
-      graph={current.graph}
-      attempt={current.graph.identity}
-    />
+    <Space orientation="vertical" style={{ width: "100%" }}>
+      {current.graph.inspection && (
+        <Button
+          onClick={() =>
+            downloadJson("delivered-observations.json", {
+              source,
+              identity: current.graph!.identity,
+              report: current.graph!.inspection,
+            })
+          }
+        >
+          Download delivered observation report
+        </Button>
+      )}
+      <InformationFlow
+        key={identity}
+        graph={current.graph}
+        attempt={current.graph.identity}
+      />
+    </Space>
   ) : (
     <Spin aria-label="Loading saved workflow" />
   );

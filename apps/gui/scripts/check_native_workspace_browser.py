@@ -1,7 +1,7 @@
 """Browser acceptance for installed native assets and scoped workspace clients.
 
-Uses constructed saved evidence and preparation/cancellation only. No model or
-external notification endpoint is started or invoked.
+Uses constructed saved evidence and one scripted local HTTP/SSE trial. GUI
+actions prepare/cancel work; no real provider or external notification is used.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import socket
 import sys
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
@@ -76,7 +77,72 @@ def main():
             invitation = invite["token"]
         else:
             identities.accept_invitation(invite["token"], password)
-    native = ResearchService(root)
+    fixture_requests = []
+
+    class FixtureHandler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            fixture_requests.append(
+                json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            )
+            content = "Hello world"
+            if fixture_requests[-1]["messages"][0]["content"].startswith("Analyze only"):
+                content = json.dumps(
+                    {
+                        "claims": [
+                            {"text": "Recorded evidence", "kind": "evidence", "citations": [2]}
+                        ],
+                        "drafts": [
+                            {
+                                "operation": "assets.save",
+                                "arguments": {
+                                    "asset_id": "assistant-browser-proposed",
+                                    "expected_version": 0,
+                                    "content": {
+                                        "type": "text",
+                                        "name": "Assistant proposed prompt",
+                                        "folder": "",
+                                        "tags": [],
+                                        "template": "Public prompt",
+                                        "references": {},
+                                        "config": {},
+                                    },
+                                },
+                            }
+                        ],
+                    }
+                )
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for chunk in [
+                {"choices": [{"index": 0, "delta": {"content": content}, "finish_reason": None}]},
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+                {
+                    "choices": [],
+                    "usage": {"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6},
+                },
+            ]:
+                self.wfile.write(
+                    (
+                        "data: "
+                        + json.dumps(
+                            {
+                                "id": "constructed",
+                                "model": "fixture",
+                                "object": "chat.completion.chunk",
+                                "created": 1,
+                                **chunk,
+                            }
+                        )
+                        + "\n\n"
+                    ).encode()
+                )
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    native = ResearchService(root, resolve_credential=lambda _: "browser-fixture-secret")
     try:
         native.execute(
             "assets.save",
@@ -110,6 +176,204 @@ def main():
                 },
                 "request_id": "seed-connection",
             },
+        )
+        native.execute(
+            "assets.save",
+            {
+                "asset_id": "fixture-task",
+                "expected_version": 0,
+                "content": {
+                    "type": "text",
+                    "name": "Fixture task",
+                    "template": "{{problem}}",
+                    "folder": "",
+                    "tags": [],
+                    "references": {},
+                    "config": {},
+                },
+                "request_id": "fixture-task",
+            },
+        )
+        with ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as receiver:
+            thread = threading.Thread(target=receiver.serve_forever, daemon=True)
+            thread.start()
+            try:
+                native.execute(
+                    "connections.save",
+                    {
+                        "connection_id": "completed-fixture",
+                        "expected_version": 0,
+                        "content": {
+                            "name": "Completed fixture",
+                            "base_url": f"http://127.0.0.1:{receiver.server_port}/v1",
+                            "model": "fixture",
+                            "credential_ref": "BROWSER_FIXTURE_KEY",
+                            "allowed_models": ["fixture"],
+                            "capabilities": {
+                                "stream": True,
+                                "tools": False,
+                                "structured_output": False,
+                            },
+                        },
+                        "request_id": "completed-connection",
+                    },
+                )
+                retained_trial = native.execute(
+                    "trial.prepare",
+                    {
+                        "name": "Completed fixture trial",
+                        "variants": [
+                            {
+                                "name": "chosen",
+                                "prompt": {"id": "fixture-task", "version": 1},
+                                "connection": {"id": "completed-fixture", "version": 1},
+                                "variables": {"problem": "Fixture trial input"},
+                                "skills": [],
+                                "config": {},
+                            }
+                        ],
+                        "limits": {
+                            "max_calls": 1,
+                            "max_output_tokens": 128,
+                            "deadline_seconds": 10,
+                        },
+                        "request_id": "completed-trial",
+                    },
+                )
+                native.execute(
+                    "execution.start",
+                    {"execution_id": retained_trial["id"], "request_id": "fixture-start"},
+                )
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    status = native.execute("execution.get", {"execution_id": retained_trial["id"]})
+                    if status["status"] not in {"prepared", "queued", "running"}:
+                        break
+                    time.sleep(0.02)
+                assert status["status"] == "completed", status
+                source = native.execute("observe", {"run_id": "saved"})["items"][0]["source"]
+                assistant = native.execute(
+                    "assistant.prepare",
+                    {
+                        "question": "Inspect and propose a prompt",
+                        "sources": [source],
+                        "queries": [
+                            {"operation": "workflow.report", "arguments": {"source": source}}
+                        ],
+                        "allow_drafts": True,
+                        "connection": {"id": "completed-fixture", "version": 1},
+                        "limits": {
+                            "max_calls": 1,
+                            "max_output_tokens": 128,
+                            "deadline_seconds": 10,
+                        },
+                        "request_id": "fixture-assistant",
+                    },
+                )
+                native.execute(
+                    "execution.start",
+                    {"execution_id": assistant["id"], "request_id": "fixture-assistant-start"},
+                )
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    state = native.execute("execution.get", {"execution_id": assistant["id"]})
+                    if state["status"] not in {"prepared", "queued", "running"}:
+                        break
+                    time.sleep(0.02)
+                assert state["status"] == "completed", state
+            finally:
+                receiver.shutdown()
+                thread.join()
+        case = native.execute(
+            "create_case",
+            {
+                "name": "Fixture case",
+                "manual": {
+                    "problem": "Frozen fixture input",
+                    "ground_truth": "Hello world",
+                    "scorer_name": "exact_match",
+                    "attachments": {},
+                },
+                "request_id": "fixture-case",
+            },
+        )
+        native.execute(
+            "freeze",
+            {
+                "name": "Fixture freeze",
+                "members": [{"id": case["id"], "version": 1}],
+                "request_id": "fixture-freeze",
+            },
+        )
+        selected_source = native.execute("observe", {"run_id": "saved"})["items"][0]["source"]
+        native.execute(
+            "create_case",
+            {
+                "name": "Source fixture case",
+                "source": selected_source,
+                "request_id": "source-fixture-case",
+            },
+        )
+        metric_rubric = native.execute(
+            "put_rubric",
+            {
+                "definition": {
+                    "name": "Completeness",
+                    "version": "1",
+                    "dimensions": [
+                        {
+                            "name": "complete",
+                            "type": "boolean",
+                            "description": "Nonempty public answer",
+                        }
+                    ],
+                },
+                "request_id": "metric-rubric",
+            },
+        )
+        native.execute(
+            "evaluator.save",
+            {
+                "evaluator_id": "fixture-evaluator",
+                "expected_version": 0,
+                "content": {
+                    "name": "Fixture evaluator",
+                    "kind": "builtin",
+                    "input_scope": "observation",
+                    "rubric_id": metric_rubric["id"],
+                    "dimension": "complete",
+                    "protocol": {
+                        "dataset_revision": "a" * 40,
+                        "answer_type": "exactMatch",
+                        "scope": "development",
+                    },
+                    "program": {"operator": "nonempty", "argument": None},
+                    "connection": None,
+                },
+                "request_id": "metric-evaluator",
+            },
+        )
+        native.execute(
+            "evaluation.rule_save",
+            {
+                "rule_id": "fixture-rule",
+                "expected_version": 0,
+                "content": {
+                    "name": "Fixture rule",
+                    "evaluator": {"id": "fixture-evaluator", "version": 1},
+                    "run_ids": ["saved"],
+                    "filters": {},
+                    "sampling": {"rate": 1, "seed": "browser"},
+                    "limit": 1,
+                    "max_calls": 1,
+                    "enabled": True,
+                },
+                "request_id": "metric-rule",
+            },
+        )
+        native.execute(
+            "evaluation.run",
+            {"rule_id": "fixture-rule", "version": 1, "request_id": "metric-score"},
         )
     finally:
         native.close()
@@ -150,15 +414,15 @@ def main():
             page.get_by_role("button", name="Search", exact=True).click()
             page.get_by_role("button", name="Inspect", exact=True).first.click()
             page.get_by_role("tab", name="Workflow & information flow", exact=True).click()
-            expect(page.get_by_role("radio", name="Call tree", exact=True)).to_be_visible()
-            page.get_by_role("radio", name="Full evidence graph", exact=True).click()
+            expect(page.get_by_text("Call tree", exact=True)).to_be_visible()
+            page.get_by_text("Full evidence graph", exact=True).click()
             expect(page.get_by_label("Agent information-flow graph", exact=True)).to_be_visible()
             page.locator('[data-node-id="output"]').click()
-            expect(page.get_by_role("heading", name="Event details", exact=True)).to_be_visible()
+            expect(page.get_by_text("Event details", exact=True)).to_be_visible()
             saved_link = page.url
             assert "wf_digest=" in saved_link and "source=" in saved_link
             page.reload()
-            expect(page.get_by_role("heading", name="Event details", exact=True)).to_be_visible()
+            expect(page.get_by_text("Event details", exact=True)).to_be_visible()
             assert "PRIVATE-REFERENCE-SENTINEL" not in page.content()
             page.screenshot(path=str(args.output / "workflow-native-desktop.png"), full_page=True)
             page.goto(local + "/studio")
@@ -194,10 +458,53 @@ def main():
             page.get_by_role("tab", name="Evaluators and calibration", exact=True).click()
             expect(page.get_by_role("textbox", name="Evaluator ID", exact=True)).to_be_visible()
             page.screenshot(path=str(args.output / "studio-desktop.png"), full_page=True)
+            page.goto(local + "/studio?" + "tab=trials&execution=" + retained_trial["id"])
+            page.get_by_role("button", name="Save variant and open experiment", exact=True).click()
+            expect(
+                page.get_by_role("combobox", name="Saved trial selections", exact=True)
+            ).to_be_visible()
+            choose("Experiment frozen cases", "Fixture freeze · 1 cases")
+            page.get_by_role("button", name="Prepare experiment", exact=True).click()
+            expect(
+                page.get_by_role("button", name="Submit admitted experiment", exact=True)
+            ).to_be_enabled()
+            assert "selection=" in page.url
+            page.reload()
+            expect(
+                page.get_by_role("combobox", name="Saved trial selections", exact=True)
+            ).to_be_visible()
+            expect(
+                page.get_by_text("Completed fixture trial · chosen · v1", exact=True).last
+            ).to_be_visible()
+            page.screenshot(
+                path=str(args.output / "studio-selected-trial-handoff.png"), full_page=True
+            )
             page.goto(local + "/monitoring")
             choose("Metric runs", "saved")
             page.get_by_role("button", name="Query evidence", exact=True).click()
             expect(page.get_by_text("Checked metric result", exact=True)).to_be_visible()
+            page.get_by_role("link", name="Source fixture case · v1", exact=True).click()
+            expect(page.get_by_text("Case history", exact=True)).to_be_visible()
+            assert "PRIVATE-REFERENCE-SENTINEL" not in page.content()
+            page.screenshot(path=str(args.output / "monitoring-case-drilldown.png"), full_page=True)
+            page.goto(local + "/monitoring")
+            choose("Metric runs", "saved")
+            choose("Metric population", "Evaluator scores")
+            page.get_by_role("textbox", name="Rubric ID", exact=True).fill(metric_rubric["id"])
+            page.get_by_role("textbox", name="Score dimension", exact=True).fill("complete")
+            with page.expect_response(
+                lambda response: response.url.endswith("/operations/metrics.query")
+            ) as metric_response:
+                page.get_by_role("button", name="Query evidence", exact=True).click()
+            metric_result = metric_response.value.json()
+            (args.output / "evaluator-metric-response.json").write_text(
+                json.dumps(metric_result, indent=2)
+            )
+            assert metric_result["values"][0]["value"] == 1
+            expect(page.get_by_text("Checked metric result", exact=True)).to_be_visible()
+            group_name = metric_result["values"][0]["group"]
+            page.get_by_role("button", name=f"Inspect group: {group_name}", exact=True).click()
+            expect(page.get_by_role("button", name="Show all groups", exact=True)).to_be_visible()
             page.get_by_text("pulse", exact=True).click()
             page.get_by_role("button", name="Add widget", exact=True).click()
             page.get_by_role("tab", name="Dashboards", exact=True).click()
@@ -225,6 +532,15 @@ def main():
             ).to_be_visible()
             page.set_viewport_size({"width": 390, "height": 844})
             page.screenshot(path=str(args.output / "governance-mobile.png"), full_page=True)
+            page.set_viewport_size({"width": 1440, "height": 1000})
+            page.goto(local + "/assistant")
+            page.get_by_role("button", name="Reopen", exact=True).click()
+            expect(page.get_by_text("Proposed assets.save", exact=True)).to_be_visible()
+            page.get_by_role("button", name="Preview proposed draft", exact=True).click()
+            expect(page.get_by_text("Validated native draft preview", exact=True)).to_be_visible()
+            page.get_by_role("button", name="Approve this draft action", exact=True).click()
+            expect(page.get_by_text("Native draft applied", exact=True)).to_be_visible()
+            page.screenshot(path=str(args.output / "assistant-cited-draft.png"), full_page=True)
             assert "PRIVATE-REFERENCE-SENTINEL" not in page.content()
             page.close()
             stop_servers()
@@ -275,11 +591,18 @@ def main():
             assert not errors, errors
             browser.close()
         assert (root / "saved.jsonl").read_bytes() == original
+        assert len(fixture_requests) == 2
         report = {
             "constructed_evidence": True,
             "browser_errors": errors,
             "source_unchanged": True,
             "provider_calls": 0,
+            "local_fixture_calls": len(fixture_requests),
+            "selected_trial_handoff": True,
+            "workflow_deep_link_reopen": True,
+            "evaluator_monitoring": True,
+            "case_drilldown": True,
+            "assistant_query_citation_and_draft": True,
             "roles": ["viewer", "reviewer", "editor", "admin"],
             "workspaces": 2,
             "mobile_width": 390,
