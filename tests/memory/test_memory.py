@@ -226,6 +226,17 @@ def test_mem0_adapter_rejects_records_without_complete_trusted_metadata(metadata
     assert adapter.query("verified result", reader=entry.scope) == ()
 
 
+@pytest.mark.parametrize("response", [{}, {"results": None}, {"results": [{"id": "unexpected"}]}])
+def test_mem0_exact_deletion_refuses_unverified_lookup(response) -> None:
+    class UnverifiedLookup(_FakeMem0):
+        def get_all(self, **_kwargs):
+            return response
+
+    adapter = Mem0MemoryAdapter(UnverifiedLookup())
+    with pytest.raises(Mem0MemoryError, match="exact entry lookup"):
+        adapter.delete(_entry("verified result"))
+
+
 def test_mem0_adapter_rejects_lifetime_metadata_mismatch() -> None:
     client = _FakeMem0()
     adapter = Mem0MemoryAdapter(client)
