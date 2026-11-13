@@ -64,6 +64,13 @@ def main():
         ScoreResult(False, 0, "PRIVATE-REFERENCE-SENTINEL", "wrong"),
     )
     original = (root / "saved.jsonl").read_bytes()
+    index_store = ResultStore(str(root), "live-index")
+    for i in range(205):
+        index_store.append(
+            BenchmarkTask(f"index-{i:04d}", "Public index input", "PRIVATE-REFERENCE-SENTINEL"),
+            AgentResponse(answer="wrong", raw_output="Constructed index observation"),
+            ScoreResult(False, 0, "PRIVATE-REFERENCE-SENTINEL", "wrong"),
+        )
     long_runs = ["browser-layout-comparison__opencode-" + str(i) * 60 for i in (1, 2)]
     for run_id in long_runs:
         layout_store = ResultStore(
@@ -413,7 +420,9 @@ def main():
         return await call_next(request)
 
     dotenv = args.output / "server.env"
-    dotenv.write_text("BROWSER_OBJECT_KEY=browser-object-secret\n")
+    dotenv.write_text(
+        "BROWSER_OBJECT_KEY=browser-object-secret\nBROWSER_FIXTURE_KEY=browser-fixture-secret\n"
+    )
     dotenv.chmod(0o600)
     servers = []
 
@@ -439,7 +448,16 @@ def main():
             assert not thread.is_alive()
         servers.clear()
 
+    continuation_receiver = None
+    continuation_thread = None
     try:
+        continuation_receiver = ThreadingHTTPServer(
+            ("127.0.0.1", receiver.server_port), FixtureHandler
+        )
+        continuation_thread = threading.Thread(
+            target=continuation_receiver.serve_forever, daemon=True
+        )
+        continuation_thread.start()
         object_url = serve(object_app)
         app = create_app(
             results_dir=root,
@@ -455,6 +473,32 @@ def main():
             page = browser.new_page(viewport={"width": 1440, "height": 1000})
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(local + "/research?run=live-index")
+            for count in (100, 200, 205):
+                page.get_by_role("button", name="Index next batch", exact=True).click()
+                expect(page.get_by_text(f"{count} indexed", exact=False)).to_be_visible()
+            with page.expect_response(
+                lambda r: r.url.endswith("/operations/index.query")
+            ) as index_page:
+                page.get_by_role("button", name="Next index page", exact=True).click()
+            assert index_page.value.json()["total"] == 205
+            assert index_page.value.json()["items"][0]["source"]["line"] == 51
+            page.get_by_role("textbox", name="Index view name", exact=True).fill(
+                "Recorded failures"
+            )
+            page.get_by_role("button", name="Save index view", exact=True).click()
+            expect(page.get_by_role("button", name="Save index view", exact=True)).to_be_enabled()
+            page.reload()
+            expect(page.get_by_text("205 indexed", exact=False)).to_be_visible()
+            page.get_by_role("button", name="Inspect indexed source", exact=True).first.click()
+            expect(
+                page.get_by_role("tab", name="Workflow & information flow", exact=True)
+            ).to_be_visible()
+            assert "source=" in page.url
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.wait_for_function("document.documentElement.scrollWidth <= innerWidth + 1")
+            page.screenshot(path=str(args.output / "native-index-mobile.png"), full_page=True)
+            page.set_viewport_size({"width": 1440, "height": 1000})
             page.goto(local + "/research?run=saved")
             page.get_by_role("button", name="Search", exact=True).click()
             page.get_by_role("button", name="Inspect", exact=True).first.click()
@@ -648,6 +692,26 @@ def main():
             page.get_by_role("button", name="Approve this draft action", exact=True).click()
             expect(page.get_by_text("Native draft applied", exact=True)).to_be_visible()
             page.screenshot(path=str(args.output / "assistant-cited-draft.png"), full_page=True)
+            question = "Explain this evidence in the same conversation"
+            page.get_by_role("textbox", name="Assistant follow-up question", exact=True).fill(
+                question
+            )
+            page.get_by_role("button", name="Prepare follow-up", exact=True).click()
+            expect(
+                page.get_by_role("button", name="Run admitted response", exact=True)
+            ).to_be_enabled()
+            page.get_by_role("button", name="Run admitted response", exact=True).click()
+            expect(
+                page.get_by_role("button", name="Run admitted response", exact=True)
+            ).to_be_disabled()
+            expect(page.get_by_text("Recorded evidence", exact=True)).to_have_count(2)
+            page.get_by_role("button", name="Open conversation transcript", exact=True).click()
+            expect(page.get_by_text(question, exact=True)).to_be_visible()
+            page.reload()
+            page.get_by_role("button", name="Reopen", exact=True).click()
+            page.get_by_role("button", name="Open conversation transcript", exact=True).click()
+            expect(page.get_by_text(question, exact=True)).to_be_visible()
+            assert len(fixture_requests) == 3
             assert "PRIVATE-REFERENCE-SENTINEL" not in page.content()
             page.close()
             stop_servers()
@@ -698,7 +762,7 @@ def main():
             assert not errors, errors
             browser.close()
         assert (root / "saved.jsonl").read_bytes() == original
-        assert len(fixture_requests) == 2
+        assert len(fixture_requests) == 3
         report = {
             "constructed_evidence": True,
             "browser_errors": errors,
@@ -711,6 +775,8 @@ def main():
             "evaluator_monitoring": True,
             "case_drilldown": True,
             "assistant_query_citation_and_draft": True,
+            "assistant_followup_canonical_reopen": True,
+            "native_index_pages_saved_view_and_mobile": True,
             "roles": ["viewer", "reviewer", "editor", "admin"],
             "workspaces": 2,
             "mobile_width": 390,
@@ -725,6 +791,10 @@ def main():
         print(json.dumps(report))
     finally:
         stop_servers()
+        if continuation_receiver is not None:
+            continuation_receiver.shutdown()
+            continuation_receiver.server_close()
+            continuation_thread.join()
 
 
 if __name__ == "__main__":

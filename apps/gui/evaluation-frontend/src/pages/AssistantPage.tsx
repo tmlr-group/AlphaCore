@@ -35,6 +35,9 @@ type Execution = {
   id: string;
   name: string;
   status: string;
+  event_cursor?: number;
+  turn_index?: number;
+  tool_operations?: string[];
   sources: Source[];
   query_evidence?: (QueryCitation & { result: unknown })[];
   results: {
@@ -63,7 +66,7 @@ function initialSource(text: string | null): Source[] {
 const key = (source: Source | QueryCitation) => JSON.stringify(source);
 export default function AssistantPage() {
   const [params] = useSearchParams();
-  const { allowed, error: accessError } = useWorkspace();
+  const { allowed, capability, error: accessError } = useWorkspace();
   const [sources, setSources] = useState<Source[]>(() =>
     initialSource(params.get("source")),
   );
@@ -85,6 +88,13 @@ export default function AssistantPage() {
   const [queryText, setQueryText] = useState("[]");
   const [allowDrafts, setAllowDrafts] = useState(false);
   const [maxTokens, setMaxTokens] = useState(128);
+  const [maxCalls, setMaxCalls] = useState(1);
+  const [toolOperations, setToolOperations] = useState<string[]>([]);
+  const [followup, setFollowup] = useState("");
+  const [transcript, setTranscript] = useState<{
+    id: string;
+    messages: { role: string; content: unknown; tool_calls?: unknown }[];
+  } | null>(null);
   const [queryPreview, setQueryPreview] = useState<unknown>(null);
   const [saved, setSaved] = useState<Execution[]>([]);
   const [active, setActive] = useState<Execution | null>(null);
@@ -355,8 +365,29 @@ export default function AssistantPage() {
             value={maxTokens}
             onChange={(value) => setMaxTokens(value ?? 128)}
           />
+          <InputNumber
+            aria-label="Assistant call budget"
+            min={1}
+            max={8}
+            value={maxCalls}
+            onChange={(value) => setMaxCalls(value ?? 1)}
+          />
+          <Select
+            mode="multiple"
+            aria-label="Admitted read-only assistant tools"
+            placeholder="Optional read-only investigation tools"
+            value={toolOperations}
+            onChange={setToolOperations}
+            style={{ width: "100%" }}
+            options={(capability?.assistant_read_tools ?? []).map((value) => ({
+              value,
+            }))}
+          />
           <Space wrap>
-            <Tag>1 call maximum · {maxTokens} output tokens · 120 seconds</Tag>
+            <Tag>
+              {maxCalls} calls maximum per turn · {maxTokens} output tokens per
+              call · 120 seconds
+            </Tag>
             <Button
               type="primary"
               loading={busy}
@@ -374,12 +405,15 @@ export default function AssistantPage() {
                       sources,
                       queries: investigationQueries(),
                       allow_drafts: allowDrafts,
+                      ...(toolOperations.length
+                        ? { tool_operations: toolOperations }
+                        : {}),
                       connection: {
                         id: selected.id,
                         version: selected.version,
                       },
                       limits: {
-                        max_calls: 1,
+                        max_calls: maxCalls,
                         max_output_tokens: maxTokens,
                         deadline_seconds: 120,
                       },
@@ -451,6 +485,87 @@ export default function AssistantPage() {
           }
         >
           <Space orientation="vertical" style={{ width: "100%" }}>
+            <Input.TextArea
+              aria-label="Assistant follow-up question"
+              value={followup}
+              onChange={(event) => setFollowup(event.target.value)}
+              rows={2}
+            />
+            <Space wrap>
+              <Button
+                disabled={
+                  busy ||
+                  !followup.trim() ||
+                  !active.event_cursor ||
+                  !["completed", "invalid_output", "cancelled"].includes(
+                    active.status,
+                  ) ||
+                  !allowed("assistant.continue")
+                }
+                onClick={() =>
+                  act(async () => {
+                    await mutation("assistant.continue", {
+                      execution_id: active.id,
+                      question: followup,
+                      expected_cursor: active.event_cursor,
+                      limits: {
+                        max_calls: maxCalls,
+                        max_output_tokens: maxTokens,
+                        deadline_seconds: 120,
+                      },
+                    });
+                    setActive(
+                      await operation("execution.get", {
+                        execution_id: active.id,
+                      }),
+                    );
+                    setFollowup("");
+                  })
+                }
+              >
+                Prepare follow-up
+              </Button>
+              <Button
+                disabled={busy || !allowed("assistant.conversation")}
+                onClick={() =>
+                  act(async () => {
+                    setTranscript(
+                      await operation("assistant.conversation", {
+                        execution_id: active.id,
+                      }),
+                    );
+                  })
+                }
+              >
+                Open conversation transcript
+              </Button>
+              <Tag>Turn {(active.turn_index ?? 0) + 1}</Tag>
+            </Space>
+            {transcript?.id === active.id && (
+              <details open>
+                <summary>Retained conversation</summary>
+                {transcript.messages.map((entry, index) => (
+                  <div key={index}>
+                    <Tag>{entry.role}</Tag>
+                    <pre
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                        maxHeight: 300,
+                        overflow: "auto",
+                      }}
+                    >
+                      {typeof entry.content === "string"
+                        ? entry.content
+                        : JSON.stringify(entry.content, null, 2)}
+                      {entry.tool_calls
+                        ? JSON.stringify(entry.tool_calls, null, 2)
+                        : ""}
+                    </pre>
+                  </div>
+                ))}
+              </details>
+            )}
             {active.error && (
               <Alert type="error" title={active.error.message} />
             )}{" "}

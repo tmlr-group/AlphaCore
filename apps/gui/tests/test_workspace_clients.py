@@ -56,6 +56,7 @@ def test_python_and_cli_share_scopes_and_revocation(
     from alphacore_cli.workspace import main
 
     url, identity, admin, viewer = workspace_server
+
     client = WorkspaceClient(url, workspace_id="one", token=viewer["token"])
     assert client.execute("governance.doctor")["identity"] == "multi_user"
     with pytest.raises(WorkspaceError) as failure:
@@ -208,6 +209,27 @@ def test_official_mcp_stdio_conformance_and_live_revocation(workspace_server, tm
 
     url, identity, admin, viewer = workspace_server
 
+    from alphadiana.research.indexing import ObservationIndex
+
+    root = identity.root_for("one")
+    (root / "indexed.jsonl").write_text(
+        json.dumps(
+            {
+                "task_id": "recorded",
+                "sample_index": 0,
+                "score": 0,
+                "score_status": "scored",
+                "ground_truth": "PRIVATE-INDEX-REFERENCE",
+            }
+        )
+        + "\n"
+    )
+    ObservationIndex(root, actor=admin).step(
+        run_id="indexed",
+        expected_version=0,
+        request_id="prepare-index",
+    )
+
     async def exercise():
         params = StdioServerParameters(
             command=sys.executable,
@@ -247,6 +269,15 @@ def test_official_mcp_stdio_conformance_and_live_revocation(workspace_server, tm
                 "experiment.population", {"run_ids": ["not-admitted"]}
             )
             assert json.loads(population.content[0].text) == expected
+            indexed = await session.call_tool("index.query", {"run_id": "indexed"})
+            expected_index = WorkspaceClient(
+                url, workspace_id="one", token=viewer["token"]
+            ).execute("index.query", {"run_id": "indexed"})
+            assert not indexed.isError
+            assert json.loads(indexed.content[0].text) == expected_index
+            assert expected_index["items"][0]["source"]["workspace_id"] == "one"
+            assert "PRIVATE-INDEX-REFERENCE" not in indexed.content[0].text
+            assert "index.step" not in names
             denied = await session.call_tool("assets.save", {})
             assert denied.isError
             identity.revoke(

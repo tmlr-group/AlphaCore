@@ -97,3 +97,26 @@ def test_role_change_takes_effect_for_existing_credentials(identities):
     store.set_role(admin, subject=subject, role="viewer")
     with pytest.raises(AccessDenied):
         store.authenticate(token, "alpha").require("edit")
+
+
+def test_background_refresh_rechecks_role_revocation_and_expiry(identities, monkeypatch):
+    store, _, admin = identities
+    invitation = store.invite(admin, username="background-editor", role="editor")
+    subject = store.accept_invitation(invitation["token"], "correct-user-password")["subject"]
+    token = store.login("background-editor", "correct-user-password")["token"]
+    original = store.authenticate(token, "alpha")
+    store.refresh(original).require("trial")
+    store.set_role(admin, subject=subject, role="viewer")
+    with pytest.raises(AccessDenied):
+        store.refresh(original).require("trial")
+    store.set_role(admin, subject=subject, role="editor")
+    key = store.create_key(admin, scopes=["read", "trial"], ttl=60)
+    scoped = store.authenticate(key["token"], "alpha")
+    assert store.refresh(scoped).scopes == frozenset({"read", "trial"})
+    store.revoke(admin, credential_id=key["credential_id"])
+    with pytest.raises(AccessDenied):
+        store.refresh(scoped)
+    future = time.time() + 86401
+    monkeypatch.setattr(time, "time", lambda: future)
+    with pytest.raises(AccessDenied):
+        store.refresh(original)

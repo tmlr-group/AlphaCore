@@ -15,6 +15,7 @@ export type Revision<T = Record<string, unknown>> = {
 };
 export type Capability = {
   version: number;
+  assistant_read_tools?: string[];
   workspace: Principal;
   operations: {
     name: string;

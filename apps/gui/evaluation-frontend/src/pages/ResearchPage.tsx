@@ -35,6 +35,7 @@ import type {
 } from "../research/model";
 import SequenceGraph from "../research/SequenceGraph";
 import SourceFlow from "../research/SourceFlow";
+import ObservationIndex from "../research/ObservationIndex";
 import Discussions from "../research/Discussions";
 import { useWorkspace } from "../workspace/useWorkspace";
 
@@ -368,6 +369,24 @@ export default function ResearchPage() {
             label: "Inspect & review",
             children: (
               <Row gutter={[16, 16]}>
+                {run && allowed("index.status") && (
+                  <Col xs={24}>
+                    <ObservationIndex
+                      key={run}
+                      run={run}
+                      canIndex={allowed("index.step")}
+                      onSelect={setSelected}
+                      onInspect={(source) =>
+                        navigate({
+                          source: sourceParam(source),
+                          queue: null,
+                          position: null,
+                          step: null,
+                        })
+                      }
+                    />
+                  </Col>
+                )}
                 <Col xs={24} lg={8}>
                   <Card title="Source evidence">
                     <Space orientation="vertical" style={{ width: "100%" }}>
