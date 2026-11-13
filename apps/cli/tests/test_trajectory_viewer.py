@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from alphacore_cli.trajectory_viewer import main
+from alphacore_cli.trajectory_viewer import main, render_verifier_panel
 
 
 def test_visualize_cli_renders_a_workflow_run(tmp_path: Path, capsys) -> None:
@@ -37,5 +37,19 @@ def test_visualize_cli_renders_a_workflow_run(tmp_path: Path, capsys) -> None:
     assert "p0000" in rendered
     assert "solve" in rendered
     assert "42" in rendered
+    assert "p0002" not in rendered
     assert "No trajectories on disk" not in rendered
     assert "wrote" in capsys.readouterr().out
+
+
+def test_verifier_panel_distinguishes_parsed_and_malformed_verdicts() -> None:
+    recorded = {"verdict": "inconclusive"}
+    valid = render_verifier_panel({"final_text": '{"verdict": "pass"}'}, recorded, None)
+    assert "Verifier verdict differs from the recorded verdict." in valid
+    assert "failed to parse" not in valid
+
+    malformed = render_verifier_panel(
+        {"final_text": r'{"verdict": "pass", "reason": "\le"}'}, recorded, None
+    )
+    assert "The displayed verifier JSON failed to parse." in malformed
+    assert "first invalid escape" in malformed
