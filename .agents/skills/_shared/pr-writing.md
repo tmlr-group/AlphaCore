@@ -5,13 +5,14 @@ Read the target repository's PR template, `AGENTS.md`, current title/body/discus
 ## Prepare a reviewable description
 
 - Search open and closed issues/PRs for distinctive component names, errors or outcomes; reuse current search evidence. Link overlap, compare acceptance before calling something duplicate, and disclose unavailable search access.
-- Lead with the concrete problem and resulting behavior. Explain important choices and contracts rather than paraphrasing filenames. Match the final scope, including when it changed during implementation.
+- Lead with who or what is affected, what happens today, and what will happen after the change. Use terms a maintainer outside the subsystem can follow. For a subtle behavior change, show one small before-and-after example.
+- If approval is required, state the behavior, compatibility concern, or risk the reviewer needs to judge. Point to the smallest useful test or diff hunk.
 - Link the governing issue or explain why none is needed. Use `Closes`/`Fixes` only when this delivery is expected to satisfy **all** its acceptance; use `Refs` for partial implementation or still-pending research. Automatic issue closure does not prove post-merge validation succeeded.
 - State scope and material non-goals, A/B reason, base/candidate identities, applicable human review, migration or dependency risks, and rollback where relevant. Preserve original author credit when integrating someone else's work.
-- Record exact commands, environment and observed results; write `Not run — <reason>` for absent evidence. Distinguish manual checks, remote CI, pre-merge checks and post-merge checks. Do not imply that an assigned person approved.
+- Summarize what each important check demonstrates and name the revision and environment it covered. Link commands and results if reviewers can open them. For local-only logs, include the pertinent result in the body. Mark checks that did not run and explain why. Report candidate checks, integrated checks, hosted CI, and human approval with their actual status.
 - Follow the local template without irrelevant boilerplate. Mark checklist items only when true. Omit credentials, private data, local absolute paths and large generated artifacts.
 
-Keep the description concise enough for a new reviewer. Link detailed evidence when it is long; the reader should still see blockers and verification limits without opening a separate log.
+Read the opening as a reviewer who only has the PR page. They should be able to explain the problem, expected behavior, and requested decision before opening the diff. Check that evidence, remaining gaps, and approval status match the candidate.
 
 ## Draft or publish
 
