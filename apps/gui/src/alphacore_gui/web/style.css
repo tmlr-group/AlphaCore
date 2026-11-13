@@ -327,13 +327,27 @@ code {
   gap: 4px;
   padding-bottom: 12px;
 }
-.systems > span {
+.systems > :is(span, a) {
   flex: 1;
   text-align: center;
   border-radius: 8px;
   padding: 7px 2px;
   font-size: 10px;
   color: var(--muted);
+}
+.systems > a:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.improve-page {
+  max-width: 64rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  align-items: flex-start;
+}
+.improve-page pre {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .systems .active-module {
   background: var(--tint);

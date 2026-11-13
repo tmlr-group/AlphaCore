@@ -4,7 +4,7 @@ from email.message import Message
 from urllib.error import HTTPError
 
 import pytest
-from alphacore_tui import workbench
+from alphacore_tui import commands, workbench
 
 
 class FakeWorkbenchHTTP:
@@ -54,6 +54,94 @@ def test_submit_and_read_canonical_task_events():
     assert app.lines == ["t-1  completed", "", "1  done"]
 
 
+def test_diana_backend_status_and_resumed_job_id_are_visible(monkeypatch):
+    class Diana:
+        def job(self, job_id):
+            return {
+                "job_id": job_id,
+                "status": "running",
+                "run_id": "run",
+                "worker_state": "running",
+            }
+
+        def change_job(self, job_id, action):
+            assert (job_id, action) == ("interrupted", "resume")
+            return {"job_id": "new-attempt"}
+
+        def job_logs(self, job_id):
+            assert job_id == "new-attempt"
+            return "worker event"
+
+    page = workbench.EvaluationPage(Diana(), None)
+    page.job_id = "interrupted"
+    monkeypatch.setattr(workbench.Workbench, "input", lambda *args: "y")
+    page.change(None, "resume")
+    page.toggle_logs(None)
+    assert page.read() == [
+        "new-attempt  running",
+        "Run: run",
+        "Worker: running",
+        "Progress: 0/0",
+        "",
+        "worker event",
+    ]
+
+
+def test_improve_requires_confirmation_and_reuses_request_key_after_failure(monkeypatch):
+    calls = []
+
+    class Hebe:
+        def select_version(self, body):
+            calls.append(body)
+            if len(calls) == 1:
+                raise RuntimeError("uncertain result")
+
+    page = workbench.ImprovementPage(Hebe(), None)
+    page.history = {"current_version_id": "base"}
+    answers = iter(
+        [
+            "candidate",
+            "reviewed",
+            "n",
+            "candidate",
+            "reviewed",
+            "y",
+            "key",
+            "candidate",
+            "reviewed",
+            "y",
+        ]
+    )
+    monkeypatch.setattr(workbench.Workbench, "input", lambda *args: next(answers))
+    page.select(None)
+    assert calls == []
+    with pytest.raises(ValueError, match="Selection request key"):
+        page.select(None)
+    page.select(None)
+    assert (
+        calls
+        == [
+            {
+                "version_id": "candidate",
+                "expected_version_id": "base",
+                "reason": "reviewed",
+                "idempotency_key": "key",
+            }
+        ]
+        * 2
+    )
+
+
+def test_cli_emits_the_same_approval_receipt(monkeypatch, capsys):
+    class Apollo:
+        def decide(self, task_id, operation_id, decision):
+            return {"id": task_id, "operations": [{"id": operation_id, "state": decision}]}
+
+    monkeypatch.setattr(commands, "Dashboard", lambda url, apollo: Apollo())
+    assert commands.main(["--url", "http://127.0.0.1:8000", "decide", "t", "op", "deny"]) == 0
+    assert json.loads(capsys.readouterr().out)["operations"] == [{"id": "op", "state": "deny"}]
+
+
 @pytest.mark.parametrize(
     "url", ["https://127.0.0.1:1", "http://example.com:1", "http://127.0.0.1:1/api"]
 )
@@ -94,6 +182,32 @@ def test_long_results_wrap_and_the_tail_can_be_scrolled_into_view():
 
     app.display(Screen())
     assert frames == ["中abcdef", "ghiTAIL", accented]
+
+
+def test_prompt_preserves_input_wider_than_the_terminal():
+    path = "/path/to/" + "文件" * 12 + "/request.json"
+    keys = iter([*path, "x", workbench.curses.KEY_BACKSPACE, "\n"])
+
+    class Screen:
+        def getmaxyx(self):
+            return 5, 24
+
+        def move(self, *_):
+            pass
+
+        def clrtoeol(self):
+            pass
+
+        def addstr(self, text):
+            assert all(len(line) < 24 for line in workbench._wrap_lines([text], 24))
+
+        def refresh(self):
+            pass
+
+        def get_wch(self):
+            return next(keys)
+
+    assert workbench.Workbench.input(Screen(), "Path: ") == path
 
 
 def test_saved_evaluation_and_improvement_do_not_require_backends(tmp_path, monkeypatch):

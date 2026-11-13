@@ -13,13 +13,24 @@ def main(argv=None):
     parser.add_argument("--registry", type=Path, help="Operator-owned registry JSON file.")
     parser.add_argument("--state", type=Path, help="Private durable task directory.")
     parser.add_argument(
+        "--hebe-repository", type=Path, help="Existing Hebe ledger to expose locally."
+    )
+    parser.add_argument("--hebe-run", help="One Hebe run ID to expose in Improve.")
+    parser.add_argument(
         "--port", type=int, default=0, help="Loopback port; default selects a free port."
     )
     args = parser.parse_args(argv)
+    if (args.hebe_repository is None) != (args.hebe_run is None):
+        parser.error("--hebe-repository and --hebe-run must be supplied together")
     from .http import WorkbenchServer
     from .providers import load_apollo
 
     try:
+        improvement = None
+        if args.hebe_repository is not None:
+            from .improvement import Improvement
+
+            improvement = Improvement(args.hebe_repository, args.hebe_run)
         provider = load_apollo()
         directory = provider.application_directory()
         service = provider.TaskService(
@@ -33,7 +44,7 @@ def main(argv=None):
     server = None
     previous = {}
     try:
-        server = WorkbenchServer(service, args.port, provider=provider)
+        server = WorkbenchServer(service, args.port, provider=provider, improvement=improvement)
 
         def stop(*_):
             threading.Thread(target=server.shutdown, daemon=True).start()
