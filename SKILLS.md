@@ -60,9 +60,9 @@ Example: `$3-review-pr Review #456 for recovery and resource-cleanup defects. Re
 
 Use this for a focused module check or a systematic review. Establish the time and resource budget before drafting the review plan. The [systematic review protocol](.agents/skills/4-check-code-quality/references/systematic-review.md) defines the budget, first full audit, weekly changes since each repository's last completed review, affected consumers, and checkpoint recovery. Each finding needs code evidence, concrete impact, priority, ownership, and acceptance criteria.
 
-When publication is authorized, keep one standing quality issue in each repository and add a run comment with the reviewed revisions and verification evidence. Link separately actionable work from the owning repository and hand off fixes or refactors to skill 2.
+When publication is authorized, use one issue per repository for the current run. Record the reviewed revisions and verification evidence there, and close it when the agreed acceptance is met. Link separately actionable work from the owning repository and hand off fixes or refactors to skill 2.
 
-Example: `$4-check-code-quality Run the four-repository systematic review within 12 hours on this 128 GB Mac. Set the budget before planning. Freeze each default branch, use its last completed checkpoint, and establish a full baseline where one is missing. Update each repository's standing quality issue and return the four run records by the deadline.`
+Example: `$4-check-code-quality Run the four-repository systematic review within 12 hours on this 128 GB Mac. Set the budget before planning. Freeze each default branch, use its last completed checkpoint, and establish a full baseline where one is missing. Record each repository's findings in its issue for this run and return the four run records by the deadline.`
 
 ### 5-clean-up-backlog: move existing work toward completion
 
