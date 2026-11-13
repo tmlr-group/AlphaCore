@@ -244,6 +244,7 @@ else
 
     # Start backend in background
     cd "$PROJECT_ROOT"
+    ALPHADIANA_FRONTEND_PORT="$FRONTEND_PORT" \
     "${PYTHON}" -m uvicorn alphacore_gui.evaluation.app:create_app --factory --host 127.0.0.1 --reload "${RELOAD_ARGS[@]}" --port "$BACKEND_PORT" &
     BACKEND_PID=$!
 
