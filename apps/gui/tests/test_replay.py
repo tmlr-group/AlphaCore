@@ -1,5 +1,6 @@
 """Replay transport owns presentation; injected providers own recorded data."""
 
+import gzip
 import subprocess
 import sys
 from functools import partial
@@ -75,7 +76,20 @@ def test_replay_http_assets_ranges_and_provider_media_boundary(tmp_path):
         response = client.getresponse()
         assert response.status == 200
         assert response.getheader("Content-Type").startswith("text/javascript")
-        assert response.read()
+        asset = response.read()
+        assert len(asset) >= 1024
+        for header, expected_encoding in (
+            ("br, gzip;q=0", None),
+            ("GZIP;Q=0.000", None),
+            ("br, gzip;q=0.5", "gzip"),
+            ("gzip", "gzip"),
+        ):
+            client.request("GET", "/ui-assets/math_replay.js", headers={"Accept-Encoding": header})
+            response = client.getresponse()
+            assert response.status == 200
+            assert response.getheader("Content-Encoding") == expected_encoding
+            body = response.read()
+            assert (gzip.decompress(body) if expected_encoding else body) == asset
         client.request("GET", "/ui-assets/../state.py")
         response = client.getresponse()
         assert response.status == 404

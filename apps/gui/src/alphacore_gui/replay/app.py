@@ -328,9 +328,15 @@ def _parse_byte_range(header: str | None, size: int) -> tuple[int, int] | bool |
 def _compress_http_body(body: bytes, accept_encoding: str | None) -> tuple[bytes, str | None]:
     """Compress large text responses when the browser advertises gzip support."""
 
-    encodings = {
-        choice.partition(";")[0].strip().lower() for choice in (accept_encoding or "").split(",")
-    }
-    if len(body) < 1_024 or "gzip" not in encodings:
+    if len(body) < 1_024:
         return body, None
-    return gzip.compress(body, compresslevel=6, mtime=0), "gzip"
+    for choice in (accept_encoding or "").split(","):
+        coding, separator, parameter = choice.strip().lower().partition(";")
+        if coding.rstrip() != "gzip":
+            continue
+        if separator:
+            weight = re.fullmatch(r"q=(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)", parameter.strip())
+            if weight is None or float(weight[1]) == 0:
+                continue
+        return gzip.compress(body, compresslevel=6, mtime=0), "gzip"
+    return body, None
