@@ -483,6 +483,7 @@ def main():
             def choose(label, text):
                 page.get_by_role("combobox", name=label, exact=True).click()
                 page.get_by_title(text, exact=True).last.click()
+                page.keyboard.press("Escape")
 
             choose("Trial prompt", "Saved prompt · v1")
             choose("Trial connection", "Preparation only")
