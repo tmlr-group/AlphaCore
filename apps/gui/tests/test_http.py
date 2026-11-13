@@ -75,6 +75,27 @@ def mutation_headers(server):
     return {"Origin": server.origin, "X-Alpha-Request": "1", "Content-Type": "application/json"}
 
 
+def test_optional_improve_uses_the_workbench_session_and_registered_provider(server, provider):
+    path = "/api/v1/improvement"
+    assert request(server, path)[0] == 404
+    calls = []
+    server.improvement = SimpleNamespace(
+        inspect=lambda: {"run": {"run_id": "registered"}},
+        select=lambda body: calls.append(body) or {"selection_id": "selection-1"},
+    )
+    status, headers, page = request(server, "/improve", headers={"Cookie": ""})
+    assert status == 200 and b"improve-select" in page
+    assert "HttpOnly; SameSite=Strict" in headers["Set-Cookie"]
+    assert request(server, path, headers={"Cookie": ""})[0] == 403
+    assert json.loads(request(server, path)[2])["history"]["run"]["run_id"] == "registered"
+    kwargs = {"method": "POST", "body": '{"version_id":"version-1"}'}
+    assert request(server, path + "/select", **kwargs)[0] == 403
+    assert not calls
+    status, _, body = request(server, path + "/select", headers=mutation_headers(server), **kwargs)
+    assert status == 200 and json.loads(body)["selection"]["selection_id"] == "selection-1"
+    assert calls == [{"version_id": "version-1"}] and not provider.calls
+
+
 def test_public_assets_bootstrap_cookie_and_preserve_browser_headers(server, provider):
     status, headers, body = request(server, "/", headers={"Cookie": ""})
     assert status == 200 and b"Alpha" in body
