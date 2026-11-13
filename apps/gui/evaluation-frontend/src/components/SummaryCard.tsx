@@ -1,3 +1,4 @@
+import { percent, seconds, accuracyColor } from '../scoreDisplay';
 import React from 'react';
 import { Card, Tag } from 'antd';
 import {
@@ -8,11 +9,9 @@ import {
 } from '@ant-design/icons';
 import type { RunSummary } from '../types';
 
-function fmtNum(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 10_000) return `${(n / 1_000).toFixed(0)}K`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
+function formatTokens(value: unknown): string {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value.toLocaleString('en-US') : 'Unknown';
 }
 
 function StatItem({
@@ -42,8 +41,7 @@ function StatItem({
   );
 }
 
-export default function SummaryCard({ summary }: { summary: RunSummary }) {
-  const accuracyColor = summary.accuracy_total >= 0.8 ? '#3f8600' : '#cf1322';
+export default function SummaryCard({ summary, inputTokens, outputTokens }: { summary: RunSummary; inputTokens: unknown; outputTokens: unknown }) {
 
   return (
     <Card
@@ -55,7 +53,7 @@ export default function SummaryCard({ summary }: { summary: RunSummary }) {
       }}
       styles={{ body: { padding: '14px 20px' } }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <Tag color="blue" style={{ fontSize: 13, padding: '2px 10px', fontWeight: 600, borderRadius: 6 }}>
           {summary.agent}
         </Tag>
@@ -72,11 +70,11 @@ export default function SummaryCard({ summary }: { summary: RunSummary }) {
       )}
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '16px 24px', flexWrap: 'wrap' }}>
         <StatItem
-          label="Planned sample accuracy"
-          value={Math.round(summary.accuracy_total * 100)}
-          suffix="%"
+          label={summary.score_contract?.kind === 'continuous' ? 'Binary accuracy (not applicable)' : 'Planned sample accuracy'}
+          value={percent(summary.accuracy_total)}
+          suffix={summary.accuracy_total == null ? undefined : "%"}
           icon={<CheckCircleOutlined />}
-          color={accuracyColor}
+          color={accuracyColor(summary.accuracy_total)}
         />
         <StatItem
           label="Completed"
@@ -91,20 +89,23 @@ export default function SummaryCard({ summary }: { summary: RunSummary }) {
         />
         <StatItem
           label="Avg Time"
-          value={summary.mean_wall_time_sec.toFixed(1)}
-          suffix="s"
+          value={seconds(summary.mean_wall_time_sec)}
+          suffix={summary.mean_wall_time_sec == null ? undefined : "s"}
           icon={<ClockCircleOutlined />}
         />
         <StatItem
-          label="Prompt Tok"
-          value={fmtNum(summary.total_tokens.prompt_tokens || 0)}
+          label="Total Input Tokens"
+          value={formatTokens(inputTokens)}
           icon={<ThunderboltOutlined />}
         />
         <StatItem
-          label="Compl Tok"
-          value={fmtNum(summary.total_tokens.completion_tokens || 0)}
+          label="Total Output Tokens"
+          value={formatTokens(outputTokens)}
           icon={<ThunderboltOutlined />}
         />
+        {Object.entries(summary.benchmark_metrics ?? {}).map(([name, metric]) =>
+          <StatItem key={name} label={name} value={metric.mean} suffix={'n=' + metric.count}
+            icon={<CheckCircleOutlined />} />)}
         {summary.num_samples > 1 && (
           <>
             <StatItem
@@ -114,15 +115,15 @@ export default function SummaryCard({ summary }: { summary: RunSummary }) {
             />
             <StatItem
               label={`${summary.samples_independent ? 'Pass' : 'Sequential Any'}@${summary.num_samples}`}
-              value={Math.round(summary.pass_at_k * 100)}
-              suffix="%"
+              value={percent(summary.pass_at_k)}
+              suffix={summary.pass_at_k == null ? undefined : "%"}
               icon={<CheckCircleOutlined />}
-              color={summary.pass_at_k >= 0.8 ? '#3f8600' : '#cf1322'}
+              color={accuracyColor(summary.pass_at_k)}
             />
             <StatItem
               label={`${summary.samples_independent ? 'Avg' : 'Sequential Mean'}@${summary.num_samples}`}
-              value={Math.round(summary.avg_at_k * 100)}
-              suffix="%"
+              value={percent(summary.avg_at_k)}
+              suffix={summary.avg_at_k == null ? undefined : "%"}
               icon={<CheckCircleOutlined />}
             />
           </>

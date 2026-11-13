@@ -146,6 +146,21 @@ def main():
             page = browser.new_page(viewport={"width": 1440, "height": 1000})
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(local + "/research?run=saved")
+            page.get_by_role("button", name="Search", exact=True).click()
+            page.get_by_role("button", name="Inspect", exact=True).first.click()
+            page.get_by_role("tab", name="Workflow & information flow", exact=True).click()
+            expect(page.get_by_role("radio", name="Call tree", exact=True)).to_be_visible()
+            page.get_by_role("radio", name="Full evidence graph", exact=True).click()
+            expect(page.get_by_label("Agent information-flow graph", exact=True)).to_be_visible()
+            page.locator('[data-node-id="output"]').click()
+            expect(page.get_by_role("heading", name="Event details", exact=True)).to_be_visible()
+            saved_link = page.url
+            assert "wf_digest=" in saved_link and "source=" in saved_link
+            page.reload()
+            expect(page.get_by_role("heading", name="Event details", exact=True)).to_be_visible()
+            assert "PRIVATE-REFERENCE-SENTINEL" not in page.content()
+            page.screenshot(path=str(args.output / "workflow-native-desktop.png"), full_page=True)
             page.goto(local + "/studio")
             page.get_by_role("textbox", name="Asset ID", exact=True).fill("browser-prompt")
             page.get_by_role("textbox", name="Asset name", exact=True).fill("Browser prompt")

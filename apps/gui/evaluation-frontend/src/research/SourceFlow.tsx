@@ -1,0 +1,42 @@
+import { useEffect, useState } from "react";
+import { Alert, Spin } from "antd";
+import { InformationFlow } from "../components/WorkflowPanel";
+import type { Graph } from "../components/WorkflowPanel";
+import { operation } from "../workspace/client";
+import type { Source } from "./model";
+
+export default function SourceFlow({ source }: { source: Source }) {
+  const identity = JSON.stringify(source);
+  const [loaded, setLoaded] = useState<{
+    identity: string;
+    graph?: Graph;
+    error?: string;
+  } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    operation<Graph>(
+      "workflow.graph",
+      { source: JSON.parse(identity) },
+      controller.signal,
+    )
+      .then((graph) => {
+        if (!controller.signal.aborted) setLoaded({ identity, graph });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setLoaded({ identity, error: String(error) });
+      });
+    return () => controller.abort();
+  }, [identity]);
+  const current = loaded?.identity === identity ? loaded : null;
+  if (current?.error) return <Alert type="error" title={current.error} />;
+  return current?.graph ? (
+    <InformationFlow
+      key={identity}
+      graph={current.graph}
+      attempt={current.graph.identity}
+    />
+  ) : (
+    <Spin aria-label="Loading saved workflow" />
+  );
+}

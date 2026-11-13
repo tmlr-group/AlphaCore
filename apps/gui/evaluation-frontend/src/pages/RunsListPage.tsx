@@ -1,4 +1,5 @@
 import { useWorkspace } from "../workspace/useWorkspace";
+import { percent } from "../scoreDisplay";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -90,9 +91,12 @@ export default function RunsListPage() {
       r.benchmark.toLowerCase().includes(search.toLowerCase()),
   );
 
-  const bestAccuracy = runs.length
-    ? Math.max(...runs.map((r) => r.accuracy_total))
-    : 0;
+  const knownAccuracies = runs.flatMap((r) =>
+    r.accuracy_total == null ? [] : [r.accuracy_total],
+  );
+  const bestAccuracy = knownAccuracies.length
+    ? Math.max(...knownAccuracies)
+    : null;
   const totalTasks = runs.reduce((s, r) => s + r.total_tasks, 0);
   const totalTokens = runs.reduce(
     (s, r) =>
@@ -175,8 +179,9 @@ export default function RunsListPage() {
       title: "Accuracy",
       dataIndex: "accuracy",
       key: "accuracy",
-      sorter: (a, b) => a.accuracy - b.accuracy,
-      render: (_acc: number, r: RunSummary) => {
+      sorter: (a, b) => (a.accuracy ?? -1) - (b.accuracy ?? -1),
+      render: (_acc: number | null, r: RunSummary) => {
+        if (r.accuracy_total == null) return <span>Unknown</span>;
         const correct = Math.round(
           r.accuracy_total * (r.expected_sample_count ?? r.total_tasks),
         );
@@ -199,9 +204,9 @@ export default function RunsListPage() {
             {r.num_samples > 1 && (
               <div style={{ fontSize: 11, color: "#8c8c8c", marginTop: 1 }}>
                 {r.samples_independent ? "Pass" : "Sequential Any"}@
-                {r.num_samples}: {Math.round(r.pass_at_k * 100)}%{" · "}
+                {r.num_samples}: {percent(r.pass_at_k)}%{" · "}
                 {r.samples_independent ? "Avg" : "Sequential Mean"}@
-                {r.num_samples}: {Math.round(r.avg_at_k * 100)}%
+                {r.num_samples}: {percent(r.avg_at_k)}%
               </div>
             )}
           </div>
@@ -240,7 +245,8 @@ export default function RunsListPage() {
       title: "Avg Time",
       dataIndex: "mean_wall_time_sec",
       key: "time",
-      sorter: (a, b) => a.mean_wall_time_sec - b.mean_wall_time_sec,
+      sorter: (a, b) =>
+        (a.mean_wall_time_sec ?? -1) - (b.mean_wall_time_sec ?? -1),
       render: (t: number) => `${t.toFixed(1)}s`,
     },
     {
@@ -348,7 +354,10 @@ export default function RunsListPage() {
                 <span
                   style={{
                     fontSize: 18,
-                    color: bestAccuracy >= 0.8 ? "#3f8600" : "#595959",
+                    color:
+                      bestAccuracy != null && bestAccuracy >= 0.8
+                        ? "#3f8600"
+                        : "#595959",
                   }}
                 >
                   <CheckCircleOutlined />
@@ -368,14 +377,21 @@ export default function RunsListPage() {
                 style={{
                   fontSize: 32,
                   fontWeight: 700,
-                  color: bestAccuracy >= 0.8 ? "#3f8600" : "#141414",
+                  color:
+                    bestAccuracy != null && bestAccuracy >= 0.8
+                      ? "#3f8600"
+                      : "#141414",
                   lineHeight: 1,
                 }}
               >
-                {Math.round(bestAccuracy * 100)}
-                <span style={{ fontSize: 18, fontWeight: 600, marginLeft: 2 }}>
-                  %
-                </span>
+                {percent(bestAccuracy)}
+                {bestAccuracy != null && (
+                  <span
+                    style={{ fontSize: 18, fontWeight: 600, marginLeft: 2 }}
+                  >
+                    %
+                  </span>
+                )}
               </div>
             </Tooltip>
           </Card>

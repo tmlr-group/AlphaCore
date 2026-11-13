@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from "react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Card,
   Table,
@@ -11,28 +11,61 @@ import {
   Radio,
   Button,
   message,
-} from 'antd';
-import { ArrowLeftOutlined } from '@ant-design/icons';
-import type { ColumnsType } from 'antd/es/table';
-import type { RunDetail, TaskResult } from '../types';
-import { getRun } from '../api';
-import SummaryCard from '../components/SummaryCard';
-import ScoreChart from '../components/ScoreChart';
-import TokenChart from '../components/TokenChart';
-import TimeChart from '../components/TimeChart';
-import TrajectoryViewer from '../components/TrajectoryViewer';
+} from "antd";
+import { ArrowLeftOutlined } from "@ant-design/icons";
+import type { ColumnsType } from "antd/es/table";
+import type { RunDetail, TaskResult } from "../types";
+import { getRun } from "../api";
+import SummaryCard from "../components/SummaryCard";
+import ScoreChart from "../components/ScoreChart";
+import TokenChart from "../components/TokenChart";
+import TimeChart from "../components/TimeChart";
+import TrajectoryViewer from "../components/TrajectoryViewer";
+import WorkflowPanel from "../components/WorkflowPanel";
+import type { WorkflowReport } from "../components/WorkflowPanel";
 
 const { Paragraph, Text } = Typography;
 
-type FilterMode = 'all' | 'correct' | 'wrong' | 'error';
+type FilterMode = "all" | "correct" | "wrong" | "error";
 
 export default function RunDetailPage() {
   const { runId } = useParams<{ runId: string }>();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<FilterMode>('all');
+  const [filter, setFilter] = useState<FilterMode>("all");
   const [drawerTask, setDrawerTask] = useState<TaskResult | null>(null);
+  const [workflow, setWorkflow] = useState<{
+    runId: string;
+    report: WorkflowReport | null;
+    error: string;
+  } | null>(null);
+  const currentWorkflow = workflow?.runId === runId ? workflow : null;
+  const workflowSummary = currentWorkflow?.report?.tables.summary[0];
+
+  useEffect(() => {
+    if (!runId) return;
+    const abort = new AbortController();
+    fetch(`/api/runs/${encodeURIComponent(runId)}/workflow`, {
+      signal: abort.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok)
+          throw new Error(
+            `Workflow evidence request failed (${response.status})`,
+          );
+        return (await response.json()) as WorkflowReport;
+      })
+      .then((report) => {
+        if (!abort.signal.aborted) setWorkflow({ runId, report, error: "" });
+      })
+      .catch((error) => {
+        if (!abort.signal.aborted)
+          setWorkflow({ runId, report: null, error: String(error) });
+      });
+    return () => abort.abort();
+  }, [runId]);
 
   useEffect(() => {
     if (!runId) return;
@@ -42,27 +75,39 @@ export default function RunDetailPage() {
       .finally(() => setLoading(false));
   }, [runId]);
 
-  if (loading) return <Spin size="large" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 'calc(100vh - 96px)' }} />;
-  if (!detail) return (
-    <div>
-      <Button
-        icon={<ArrowLeftOutlined />}
-        type="text"
-        onClick={() => navigate('/')}
-        style={{ marginBottom: 16 }}
-      >
-        Back to Runs
-      </Button>
+  if (loading)
+    return (
+      <Spin
+        size="large"
+        style={{
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          height: "calc(100vh - 96px)",
+        }}
+      />
+    );
+  if (!detail)
+    return (
       <div>
-        <Text type="secondary">Run not found</Text>
+        <Button
+          icon={<ArrowLeftOutlined />}
+          type="text"
+          onClick={() => navigate("/")}
+          style={{ marginBottom: 16 }}
+        >
+          Back to Runs
+        </Button>
+        <div>
+          <Text type="secondary">Run not found</Text>
+        </div>
       </div>
-    </div>
-  );
+    );
 
   const filteredResults = detail.results.filter((r) => {
-    if (filter === 'correct') return r.correct === true;
-    if (filter === 'wrong') return r.correct === false;
-    if (filter === 'error') return r.correct === null;
+    if (filter === "correct") return r.correct === true;
+    if (filter === "wrong") return r.correct === false;
+    if (filter === "error") return r.correct === null;
     return true;
   });
 
@@ -74,18 +119,18 @@ export default function RunDetailPage() {
 
   const columns: ColumnsType<TaskResult> = [
     {
-      title: 'Task ID',
-      dataIndex: 'task_id',
-      key: 'task_id',
+      title: "Task ID",
+      dataIndex: "task_id",
+      key: "task_id",
       width: 120,
       sorter: (a, b) => a.task_id.localeCompare(b.task_id),
     },
     ...(isMultiSample
       ? [
           {
-            title: 'Sample',
-            dataIndex: 'sample_index',
-            key: 'sample_index',
+            title: "Sample",
+            dataIndex: "sample_index",
+            key: "sample_index",
             width: 80,
             sorter: (a: TaskResult, b: TaskResult) =>
               a.sample_index - b.sample_index,
@@ -94,36 +139,38 @@ export default function RunDetailPage() {
         ]
       : []),
     {
-      title: 'Problem',
-      dataIndex: 'problem',
-      key: 'problem',
+      title: "Problem",
+      dataIndex: "problem",
+      key: "problem",
       ellipsis: true,
       render: (text: string) => (
-        <Text style={{ fontSize: 12 }}>{text.length > 120 ? text.slice(0, 120) + '...' : text}</Text>
+        <Text style={{ fontSize: 12 }}>
+          {text.length > 120 ? text.slice(0, 120) + "..." : text}
+        </Text>
       ),
     },
     {
-      title: 'Expected',
-      dataIndex: 'ground_truth',
-      key: 'ground_truth',
+      title: "Expected",
+      dataIndex: "ground_truth",
+      key: "ground_truth",
       width: 100,
-      render: (v: unknown) => <Tag>{v != null ? String(v) : '-'}</Tag>,
+      render: (v: unknown) => <Tag>{v != null ? String(v) : "-"}</Tag>,
     },
     {
-      title: 'Predicted',
-      dataIndex: 'predicted',
-      key: 'predicted',
+      title: "Predicted",
+      dataIndex: "predicted",
+      key: "predicted",
       width: 100,
-      render: (v: unknown) => <Tag>{v != null ? String(v) : '-'}</Tag>,
+      render: (v: unknown) => <Tag>{v != null ? String(v) : "-"}</Tag>,
     },
     {
-      title: 'Result',
-      dataIndex: 'correct',
-      key: 'correct',
+      title: "Result",
+      dataIndex: "correct",
+      key: "correct",
       width: 80,
       filters: [
-        { text: 'Correct', value: true },
-        { text: 'Wrong', value: false },
+        { text: "Correct", value: true },
+        { text: "Wrong", value: false },
       ],
       onFilter: (v, r) => r.correct === v,
       render: (correct: boolean | null) =>
@@ -136,32 +183,35 @@ export default function RunDetailPage() {
         ),
     },
     {
-      title: 'Score',
-      dataIndex: 'score',
-      key: 'score',
+      title: "Score",
+      dataIndex: "score",
+      key: "score",
       width: 80,
       sorter: (a, b) => (a.score ?? 0) - (b.score ?? 0),
-      render: (s: number | null) =>
-        s !== null ? s.toFixed(2) : '-',
+      render: (s: number | null) => (s !== null ? s.toFixed(2) : "-"),
     },
     {
-      title: 'Time (s)',
-      dataIndex: 'wall_time_sec',
-      key: 'time',
+      title: "Time (s)",
+      dataIndex: "wall_time_sec",
+      key: "time",
       width: 100,
       sorter: (a, b) => a.wall_time_sec - b.wall_time_sec,
       render: (t: number) => t.toFixed(1),
     },
     {
-      title: 'Tokens',
-      key: 'tokens',
+      title: "Tokens",
+      key: "tokens",
       width: 100,
       render: (_: unknown, r: TaskResult) => {
         const prompt = r.token_usage?.prompt_tokens;
         const completion = r.token_usage?.completion_tokens;
-        if (prompt == null && completion == null) return '-';
+        if (prompt == null && completion == null) return "-";
         const total = (prompt ?? 0) + (completion ?? 0);
-        return total === 0 ? '-' : total > 1000 ? `${(total / 1000).toFixed(1)}K` : total;
+        return total === 0
+          ? "-"
+          : total > 1000
+            ? `${(total / 1000).toFixed(1)}K`
+            : total;
       },
     },
   ];
@@ -171,37 +221,95 @@ export default function RunDetailPage() {
       <Button
         icon={<ArrowLeftOutlined />}
         type="text"
-        onClick={() => navigate('/')}
+        onClick={() => navigate("/")}
         style={{ marginBottom: 16 }}
       >
         Back to Runs
       </Button>
 
-      <Button onClick={() => navigate(`/research?run=${encodeURIComponent(runId ?? '')}`)} style={{ marginLeft: 12 }}>
+      <Button
+        onClick={() =>
+          navigate(`/research?run=${encodeURIComponent(runId ?? "")}`)
+        }
+        style={{ marginLeft: 12 }}
+      >
         Inspect &amp; review
       </Button>
-      <SummaryCard summary={detail.summary} />
+      <SummaryCard
+        summary={detail.summary}
+        inputTokens={workflowSummary?.total_input_tokens}
+        outputTokens={workflowSummary?.total_output_tokens}
+      />
 
       <Tabs
-        defaultActiveKey="charts"
+        activeKey={
+          params.get("tab") ?? (params.has("wf_task") ? "workflow" : "charts")
+        }
+        onChange={(key) =>
+          setParams((previous) => {
+            const next = new URLSearchParams(previous);
+            next.set("tab", key);
+            return next;
+          })
+        }
         items={[
           {
-            key: 'charts',
-            label: 'Charts',
+            key: "workflow",
+            label: "Workflow efficiency & information flow",
             children: (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <WorkflowPanel
+                key={runId}
+                runId={runId!}
+                report={currentWorkflow?.report ?? null}
+                error={currentWorkflow?.error ?? ""}
+              />
+            ),
+          },
+          {
+            key: "charts",
+            label: "Charts",
+            children: (
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: 16 }}
+              >
                 <Card title="Score by Task" size="small">
-                  <ScoreChart results={detail.results} />
+                  {detail.summary.score_contract?.kind === "continuous" ? (
+                    <Text>
+                      Binary pass/fail does not apply. Inspect the declared
+                      continuous metrics or retained Bio evidence; absent
+                      scientific scores remain Unknown.
+                    </Text>
+                  ) : (
+                    <ScoreChart results={detail.results} />
+                  )}
                 </Card>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 16 }}>
-                  <Card title="Token Usage by Task" size="small" style={{ overflow: 'hidden', minWidth: 0 }}>
-                    <div style={{ overflow: 'hidden', minWidth: 0 }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))",
+                    gap: 16,
+                  }}
+                >
+                  <Card
+                    title="Token Usage by Task"
+                    size="small"
+                    style={{ overflow: "hidden", minWidth: 0 }}
+                  >
+                    <div style={{ overflow: "hidden", minWidth: 0 }}>
                       <TokenChart results={detail.results} />
                     </div>
                   </Card>
-                  <Card title="Time by Task" size="small" style={{ overflow: 'hidden', minWidth: 0 }}>
-                    <div style={{ overflow: 'hidden', minWidth: 0 }}>
-                      <TimeChart results={detail.results} />
+                  <Card
+                    title="Time by Task"
+                    size="small"
+                    style={{ overflow: "hidden", minWidth: 0 }}
+                  >
+                    <div style={{ overflow: "hidden", minWidth: 0 }}>
+                      {detail.summary.mean_wall_time_sec == null ? (
+                        <Text>Comparable execution timing: Unknown</Text>
+                      ) : (
+                        <TimeChart results={detail.results} />
+                      )}
                     </div>
                   </Card>
                 </div>
@@ -209,8 +317,8 @@ export default function RunDetailPage() {
             ),
           },
           {
-            key: 'results',
-            label: 'Results Table',
+            key: "results",
+            label: "Results Table",
             children: (
               <Card
                 size="small"
@@ -246,28 +354,29 @@ export default function RunDetailPage() {
                   pagination={{
                     pageSize: 50,
                     showSizeChanger: true,
-                    pageSizeOptions: ['20', '50', '100'],
+                    pageSizeOptions: ["20", "50", "100"],
                     hideOnSinglePage: true,
-                    showTotal: (total, range) => `${range[0]}-${range[1]} / ${total} items`,
+                    showTotal: (total, range) =>
+                      `${range[0]}-${range[1]} / ${total} items`,
                   }}
                   size="small"
                   onRow={(record) => ({
                     onClick: () => setDrawerTask(record),
-                    style: { cursor: 'pointer' },
+                    style: { cursor: "pointer" },
                   })}
                 />
               </Card>
             ),
           },
           {
-            key: 'config',
-            label: 'Config',
+            key: "config",
+            label: "Config",
             children: (
               <Card size="small">
                 <pre style={{ fontSize: 12, margin: 0 }}>
                   {detail.config
                     ? JSON.stringify(detail.config, null, 2)
-                    : 'No config found'}
+                    : "No config found"}
                 </pre>
               </Card>
             ),
@@ -282,16 +391,16 @@ export default function RunDetailPage() {
             ? isMultiSample
               ? `Task: ${drawerTask.task_id}  ·  sample ${drawerTask.sample_index}`
               : `Task: ${drawerTask.task_id}`
-            : ''
+            : ""
         }
         open={!!drawerTask}
         onClose={() => setDrawerTask(null)}
-        styles={{ wrapper: { width: '720px' } }}
+        styles={{ wrapper: { width: "720px" } }}
       >
         {drawerTask && (
           <div>
             <Card size="small" title="Problem" style={{ marginBottom: 16 }}>
-              <Paragraph style={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>
+              <Paragraph style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>
                 {drawerTask.problem}
               </Paragraph>
             </Card>
@@ -301,10 +410,13 @@ export default function RunDetailPage() {
                 <Text strong>Expected:</Text> {String(drawerTask.ground_truth)}
               </p>
               <p>
-                <Text strong>Predicted:</Text> {drawerTask.predicted != null ? String(drawerTask.predicted) : '-'}
+                <Text strong>Predicted:</Text>{" "}
+                {drawerTask.predicted != null
+                  ? String(drawerTask.predicted)
+                  : "-"}
               </p>
               <p>
-                <Text strong>Result:</Text>{' '}
+                <Text strong>Result:</Text>{" "}
                 {drawerTask.correct === true ? (
                   <Tag color="success">PASS</Tag>
                 ) : drawerTask.correct === false ? (
@@ -312,16 +424,18 @@ export default function RunDetailPage() {
                 ) : (
                   <Tag color="warning">ERROR</Tag>
                 )}
-                {drawerTask.finish_reason === 'length' && (
+                {drawerTask.finish_reason === "length" && (
                   <Tag color="orange">Truncated</Tag>
                 )}
               </p>
               {drawerTask.error && (
                 <p>
-                  <Text strong>Error:</Text>{' '}
+                  <Text strong>Error:</Text>{" "}
                   <Text type="danger">
-                    {String(drawerTask.error.error_type ?? '')}
-                    {drawerTask.error.message ? `: ${String(drawerTask.error.message)}` : ''}
+                    {String(drawerTask.error.error_type ?? "")}
+                    {drawerTask.error.message
+                      ? `: ${String(drawerTask.error.message)}`
+                      : ""}
                   </Text>
                 </p>
               )}
@@ -332,7 +446,7 @@ export default function RunDetailPage() {
               )}
             </Card>
 
-<Card size="small" title="Agent Trajectory">
+            <Card size="small" title="Agent Trajectory">
               <TrajectoryViewer trajectory={drawerTask.trajectory} />
             </Card>
           </div>

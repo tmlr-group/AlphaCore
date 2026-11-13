@@ -1,3 +1,4 @@
+import { percent, seconds, accuracyColor } from '../scoreDisplay';
 import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Card, Table, Tag, Statistic, Row, Col, Spin, Button, Typography, message } from 'antd';
@@ -5,6 +6,7 @@ import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Column } from '@ant-design/charts';
 import type { CompareRunEntry } from '../types';
 import { compareRuns } from '../api';
+import WorkflowComparison from '../components/WorkflowComparison';
 
 const { Text } = Typography;
 
@@ -37,9 +39,9 @@ export default function ComparePage() {
   ].sort();
 
   // Summary comparison chart data
-  const summaryData = entries.map((e) => ({
+  const summaryData = entries.filter(e => e.summary.accuracy_total != null).map((e) => ({
     run: e.run_id.length > 25 ? e.run_id.slice(0, 25) + '...' : e.run_id,
-    accuracy: Math.round(e.summary.accuracy_total * 100),
+    accuracy: percent(e.summary.accuracy_total),
   }));
 
   // Build table columns: Task ID + one column per run
@@ -89,6 +91,7 @@ export default function ComparePage() {
         Back to Runs
       </Button>
 
+      <WorkflowComparison key={runsParam} runs={runsParam} />
       <Row gutter={16} style={{ marginBottom: 24 }}>
         {entries.map((e) => (
           <Col key={e.run_id} span={Math.min(8, Math.floor(24 / entries.length))}>
@@ -97,10 +100,10 @@ export default function ComparePage() {
                 <Col span={8}>
                   <Statistic
                     title="Accuracy"
-                    value={Math.round(e.summary.accuracy_total * 100)}
-                    suffix="%"
+                    value={percent(e.summary.accuracy_total)}
+                    suffix={e.summary.accuracy_total == null ? undefined : "%"}
                     styles={{
-                      content: { color: e.summary.accuracy_total >= 0.8 ? '#3f8600' : '#cf1322' },
+                      content: { color: accuracyColor(e.summary.accuracy_total) },
                     }}
                   />
                 </Col>
@@ -110,8 +113,8 @@ export default function ComparePage() {
                 <Col span={8}>
                   <Statistic
                     title="Avg Time"
-                    value={e.summary.mean_wall_time_sec.toFixed(1)}
-                    suffix="s"
+                    value={seconds(e.summary.mean_wall_time_sec)}
+                    suffix={e.summary.mean_wall_time_sec == null ? undefined : "s"}
                   />
                 </Col>
               </Row>
@@ -120,15 +123,15 @@ export default function ComparePage() {
                   <Col span={8}>
                     <Statistic
                       title={`${e.summary.samples_independent ? 'Pass' : 'Sequential Any'}@${e.summary.num_samples}`}
-                      value={Math.round(e.summary.pass_at_k * 100)}
-                      suffix="%"
+                      value={percent(e.summary.pass_at_k)}
+                      suffix={e.summary.pass_at_k == null ? undefined : "%"}
                     />
                   </Col>
                   <Col span={8}>
                     <Statistic
                       title={`${e.summary.samples_independent ? 'Avg' : 'Sequential Mean'}@${e.summary.num_samples}`}
-                      value={Math.round(e.summary.avg_at_k * 100)}
-                      suffix="%"
+                      value={percent(e.summary.avg_at_k)}
+                      suffix={e.summary.avg_at_k == null ? undefined : "%"}
                     />
                   </Col>
                 </Row>

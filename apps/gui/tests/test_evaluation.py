@@ -108,6 +108,10 @@ def test_routes_preserve_recorded_openapi_v1_contract(tmp_path):
     new = create_app(results_dir=tmp_path, configs_dir=tmp_path).openapi()
     for path, contract in old["paths"].items():
         assert new["paths"][path] == contract
+    # Binary responses retain their values. Continuous outcomes require nullable
+    # binary rates and their canonical metric metadata; all other schemas stay frozen.
+    summary_fixture = fixture.with_name("evaluation-summary-v1-continuous.json")
+    old["components"]["schemas"]["RunSummaryResponse"] = json.loads(summary_fixture.read_text())
     assert new["components"] == old["components"]
 
 

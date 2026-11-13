@@ -1,6 +1,6 @@
 """HTTP request and response declarations; Diana owns every domain operation."""
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from .providers import load_diana
 
@@ -25,6 +25,20 @@ def create_router(service):
     @router.get("/runs/{run_id}", response_model=RunDetailResponse)
     def get_run(run_id: str):
         return service.get_run(run_id=run_id)
+
+    @router.get("/runs/{run_id}/workflow")
+    def get_workflow(run_id: str):
+        if not callable(getattr(service, "get_workflow", None)):
+            raise HTTPException(501, "Installed Diana provider does not support workflow inspection")
+        return service.get_workflow(run_id=run_id)
+
+    @router.get("/runs/{run_id}/workflow/graph")
+    def get_information_flow(run_id: str, task_id: str, sample_index: int = Query(0, ge=0),
+                             attempt_id: str | None = None,
+                             execution_index: int | None = Query(None, ge=0)):
+        if not callable(getattr(service, "get_information_flow", None)):
+            raise HTTPException(501, "Installed Diana provider does not support workflow graph inspection")
+        return service.get_information_flow(run_id, task_id, sample_index, attempt_id, execution_index)
 
     @router.get("/runs/{run_id}/config")
     def get_run_config(run_id: str):

@@ -34,6 +34,7 @@ import type {
   Value,
 } from "../research/model";
 import SequenceGraph from "../research/SequenceGraph";
+import SourceFlow from "../research/SourceFlow";
 import Discussions from "../research/Discussions";
 import { useWorkspace } from "../workspace/useWorkspace";
 
@@ -528,8 +529,16 @@ export default function ResearchPage() {
                             </Link>
                           </Space>
                           <Tabs
-                            defaultActiveKey="task"
+                            activeKey={params.get("tab") ?? "task"}
+                            onChange={(tab) => navigate({ tab })}
                             items={[
+                              {
+                                key: "workflow",
+                                label: "Workflow & information flow",
+                                children: (
+                                  <SourceFlow source={current.source} />
+                                ),
+                              },
                               {
                                 key: "assets",
                                 label: "Consumed prompts and skills",

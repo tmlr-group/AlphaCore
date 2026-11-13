@@ -95,6 +95,30 @@ def test_unauthenticated_and_cross_workspace_reads_fail(authenticated):
     assert all(set(person) == {"subject", "username", "role"} for person in people.json())
 
 
+def test_native_workflow_requires_same_workspace_source_and_fresh_row(authenticated):
+    client, identity, tokens = authenticated
+    source = operation(client, tokens, "observe", {"run_id": "alpha"}).json()["items"][0]["source"]
+    path = identity.root_for("alpha") / "alpha.jsonl"
+    original = path.read_bytes()
+    graph = operation(client, tokens, "workflow.graph", {"source": source}, role="viewer")
+    assert graph.status_code == 200 and "PRIVATE-alpha" not in graph.text
+    assert graph.json()["source"] == source
+    assert graph.json()["identity"]["source_sha256"] == source["sha256"]
+    assert path.read_bytes() == original
+    assert (
+        operation(
+            client, tokens, "workflow.graph", {"source": source}, workspace="bravo"
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get("/api/runs/alpha/workflow", headers=headers(tokens, "viewer")).status_code == 403
+    )
+    path.write_bytes(original.replace(b'"wrong"', b'"changed"'))
+    stale = operation(client, tokens, "workflow.graph", {"source": source}, role="viewer")
+    assert stale.status_code == 422 and "changed" in stale.json()["detail"]
+
+
 def test_reviewer_cannot_edit_assets_and_authenticated_attribution_wins(authenticated):
     client, _, tokens = authenticated
     source = operation(client, tokens, "observe", {"run_id": "alpha"}).json()["items"][0]["source"]
