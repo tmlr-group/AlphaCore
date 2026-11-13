@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import date
+from threading import RLock
+from types import TracebackType
 from typing import Any
 
 from .interface import (
     MemoryEntry,
     MemoryLifetime,
     MemoryScope,
+    _validate_expiration,
     canonical_entry_id,
 )
 
@@ -28,12 +32,20 @@ class Mem0MemoryAdapter:
     non-replayable.
     """
 
-    def __init__(self, client: Any) -> None:
+    def __init__(self, client: Any, *, owns_client: bool = False) -> None:
         if not callable(getattr(client, "add", None)) or not callable(
             getattr(client, "search", None)
         ):
             raise TypeError("Mem0 client must provide add and search")
         self._client = client
+        self._lock = RLock()
+        self._closed = False
+        self._shutdown: list[Callable[[], None]] = []
+        if owns_client:
+            close = getattr(client, "close", None)
+            if not callable(close):
+                raise TypeError("an owned Mem0 client must provide close")
+            self._shutdown.append(close)
 
     @classmethod
     def from_config(cls, config: Mapping[str, Any]) -> Mem0MemoryAdapter:
@@ -41,10 +53,70 @@ class Mem0MemoryAdapter:
             from mem0 import Memory
         except ImportError as exc:  # pragma: no cover - exercised without optional extra
             raise Mem0MemoryError("Mem0 is unavailable; install alphacore[mem0]") from exc
-        return cls(Memory.from_config(dict(config)))
+        client = Memory.from_config(dict(config))
+        adapter = cls(client, owns_client=True)
+        # Mem0 closes its history database but leaves child clients open.
+        seen = {id(client)}
+        for name in ("embedding_model", "llm", "vector_store"):
+            provider = getattr(client, name, None)
+            child = getattr(provider, "client", None)
+            close = getattr(child, "close", None)
+            if callable(close) and id(child) not in seen:
+                adapter._shutdown.append(close)
+                seen.add(id(child))
+        return adapter
 
-    def write(self, entry: MemoryEntry) -> str:
+    def close(self) -> None:
+        """Disable this adapter and release resources it owns."""
+        with self._lock:
+            self._closed = True
+            failure = None
+            remaining = []
+            for close in self._shutdown:
+                try:
+                    close()
+                except Exception as exc:
+                    remaining.append(close)
+                    if failure is None:
+                        failure = exc
+            self._shutdown = remaining
+            if failure is not None:
+                raise Mem0MemoryError("could not close owned Mem0 resources") from failure
+
+    def __enter__(self) -> Mem0MemoryAdapter:
+        with self._lock:
+            self._ensure_open()
+            return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise Mem0MemoryError("Mem0 memory adapter is closed")
+
+    def write(self, entry: MemoryEntry, *, expires_on: date | None = None) -> str:
+        _validate_expiration(expires_on)
+        with self._lock:
+            self._ensure_open()
+            return self._write(entry, expires_on=expires_on)
+
+    def _write(self, entry: MemoryEntry, *, expires_on: date | None) -> str:
         entry_id = canonical_entry_id(entry)
+        if expires_on is not None:
+            records = self._matching_records(entry)
+            if records:
+                for record_id in records:
+                    self._client.update(record_id, expiration_date=expires_on.isoformat())
+                return entry_id
+        elif callable(getattr(self._client, "get_all", None)) and self._matching_records(entry):
+            return entry_id
+        options = {"expiration_date": expires_on.isoformat()} if expires_on is not None else {}
         result = self._client.add(
             entry.model_dump_json(),
             user_id=entry.scope.namespace_id,
@@ -56,12 +128,60 @@ class Mem0MemoryAdapter:
                 "alphaapollo_lifetime": entry.lifetime.value,
             },
             infer=False,
+            **options,
         )
         if not _write_was_acknowledged(result):
             raise Mem0MemoryError("Mem0 add did not acknowledge an ADD or UPDATE")
         return entry_id
 
+    def delete(self, entry: MemoryEntry) -> bool:
+        """Remove all provider copies of this exact entry from active recall."""
+        if not isinstance(entry, MemoryEntry):
+            raise TypeError("entry must be a MemoryEntry")
+        with self._lock:
+            self._ensure_open()
+            records = self._matching_records(entry)
+            for record_id in records:
+                self._client.delete(record_id)
+            if records and self._matching_records(entry):
+                raise Mem0MemoryError("Mem0 still returns the deleted entry")
+            return bool(records)
+
+    def _matching_records(self, entry: MemoryEntry) -> tuple[str, ...]:
+        get_all = getattr(self._client, "get_all", None)
+        if not callable(get_all):
+            raise Mem0MemoryError("Mem0 client does not support exact entry lookup")
+        entry_id = canonical_entry_id(entry)
+        filters = {
+            "user_id": entry.scope.namespace_id,
+            "agent_id": entry.scope.task_id,
+            "run_id": _run_filter(entry),
+            "alphaapollo_entry_id": entry_id,
+        }
+        limit = 100
+        while True:
+            rows = _search_records(get_all(filters=filters, top_k=limit, show_expired=True))
+            if len(rows) < limit:
+                break
+            limit *= 2
+        ids: dict[str, None] = {}
+        for row in rows:
+            if _decode_entry(row) != entry or any(
+                row.get(key) != filters[key] for key in ("user_id", "agent_id", "run_id")
+            ):
+                continue
+            record_id = row.get("id")
+            if not isinstance(record_id, str) or not record_id:
+                raise Mem0MemoryError("Mem0 returned a matching entry without an ID")
+            ids[record_id] = None
+        return tuple(ids)
+
     def query(self, query: str, *, reader: MemoryScope, top_k: int = 5) -> tuple[MemoryEntry, ...]:
+        with self._lock:
+            self._ensure_open()
+            return self._query(query, reader=reader, top_k=top_k)
+
+    def _query(self, query: str, *, reader: MemoryScope, top_k: int) -> tuple[MemoryEntry, ...]:
         if not query.strip():
             raise ValueError("memory query must be non-empty")
         if top_k < 1:

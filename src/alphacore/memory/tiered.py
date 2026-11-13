@@ -5,11 +5,19 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Callable, Sequence
+from datetime import date
 from enum import Enum
+from threading import RLock
 from typing import Protocol, runtime_checkable
 
 from .grep_stm import MemorySource, grep
-from .interface import MemoryEntry, MemoryScope, SharedMemory, canonical_entry_id
+from .interface import (
+    MemoryEntry,
+    MemoryScope,
+    SharedMemory,
+    _validate_expiration,
+    canonical_entry_id,
+)
 from .working_memory import WorkingMemory
 
 _WORD = re.compile(r"\w+", re.UNICODE)
@@ -65,23 +73,36 @@ class TieredMemory:
         if entry_gate is not None and not callable(entry_gate):
             raise TypeError("entry_gate must be callable when provided")
         self._entry_gate = entry_gate or (lambda _entry: True)
+        self._mutation = RLock()
 
-    def write(self, entry: MemoryEntry) -> str:
+    def write(self, entry: MemoryEntry, *, expires_on: date | None = None) -> str:
+        _validate_expiration(expires_on)
         if not self._entry_gate(entry):
             raise MemoryPolicyError("memory entry rejected by contamination policy")
-        entry_id = self._working.write(entry)
-        if self._persistent is not None:
-            persisted_id = self._persistent.write(entry)
-            if persisted_id != entry_id:
-                raise RuntimeError("persistent memory returned a non-canonical entry id")
-        return entry_id
+        entry_id = canonical_entry_id(entry)
+        options = {"expires_on": expires_on} if expires_on is not None else {}
+        with self._mutation:
+            if self._persistent is not None:
+                if self._persistent.write(entry, **options) != entry_id:
+                    raise RuntimeError("persistent memory returned a non-canonical entry id")
+            return self._working.write(entry, **options)
+
+    def delete(self, entry: MemoryEntry) -> bool:
+        """Remove an exact entry from the working index and durable provider."""
+        delete = getattr(self._persistent, "delete", None)
+        if self._persistent is not None and not callable(delete):
+            raise TypeError("persistent memory does not support exact entry deletion")
+        with self._mutation:
+            persistent_removed = delete(entry) if delete is not None else False
+            return self._working.delete(entry) or persistent_removed
 
     def warm(self, entry: MemoryEntry) -> str:
         """Hydrate the process cache without repeating a durable write."""
 
         if not self._entry_gate(entry):
             raise MemoryPolicyError("memory entry rejected by contamination policy")
-        return self._working.write(entry)
+        with self._mutation:
+            return self._working.write(entry)
 
     def snapshot(self, *, reader: MemoryScope) -> tuple[MemoryEntry, ...]:
         return tuple(

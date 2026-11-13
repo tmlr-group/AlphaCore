@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import threading
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -49,7 +50,17 @@ def _worker(stage: str, config_path: Path):
 
     config = json.loads(config_path.read_text())
     entries = _entries()
-    adapter = DEFAULT_MEMORY_BACKENDS.build("mem0", config)
+    with DEFAULT_MEMORY_BACKENDS.build("mem0", config) as adapter:
+        _exercise(stage, adapter, config, entries, canonical_entry_id)
+    adapter.close()
+    from alphacore.memory import Mem0MemoryError
+
+    with pytest.raises(Mem0MemoryError, match="closed"):
+        adapter.query("approved result", reader=entries[0].scope)
+    print(json.dumps({"stage": stage, "passed": True}))
+
+
+def _exercise(stage, adapter, config, entries, canonical_entry_id):
     if stage == "write":
         for entry in entries:
             assert adapter.write(entry) == canonical_entry_id(entry)
@@ -86,7 +97,19 @@ def _worker(stage: str, config_path: Path):
 
         with pytest.raises(BadRequestError):
             adapter.query("approved result", reader=entries[0].scope)
-    print(json.dumps({"stage": stage, "passed": True}))
+    if stage == "expire-delete":
+        from alphacore.memory.interface import _utc_date
+
+        assert adapter.write(entries[0], expires_on=_utc_date() - timedelta(days=1))
+        adapter.write(entries[0])  # Journal replay must preserve expiration.
+        assert set(adapter.query("approved result", reader=entries[0].scope)) == set(entries[1:3])
+        assert adapter.delete(entries[0])
+        assert not adapter.delete(entries[0])
+        assert adapter.write(entries[1], expires_on=date.max)
+        assert adapter.delete(entries[1])
+    if stage == "after-delete":
+        assert adapter.query("approved result", reader=entries[0].scope) == (entries[2],)
+        assert adapter.query("approved result", reader=entries[4].scope) == (entries[4],)
 
 
 @pytest.mark.skipif(
@@ -172,7 +195,14 @@ def test_real_mem0_chroma_reopens_exact_scoped_entries(tmp_path):
         "NO_PROXY": "127.0.0.1,localhost",
     }
     try:
-        for stage in ("write", "reopen", "tamper", "embedding-error"):
+        for stage in (
+            "write",
+            "reopen",
+            "expire-delete",
+            "after-delete",
+            "tamper",
+            "embedding-error",
+        ):
             if stage == "embedding-error":
                 fail_embeddings.set()
             result = subprocess.run(

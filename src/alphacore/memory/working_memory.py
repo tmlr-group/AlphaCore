@@ -12,12 +12,13 @@ import math
 import re
 import threading
 from collections.abc import Sequence
+from datetime import date
 from typing import Protocol, runtime_checkable
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .interface import MemoryEntry, MemoryScope, canonical_entry_id
+from .interface import MemoryEntry, MemoryScope, _utc_date, _validate_expiration, canonical_entry_id
 
 _TOKEN = re.compile(r"[A-Za-z0-9_.:+-]+")
 FloatVector = NDArray[np.float64]
@@ -104,28 +105,58 @@ class WorkingMemory:
         self._dedup_threshold = float(dedup_threshold)
         self._entries: dict[str, MemoryEntry] = {}
         self._vectors: dict[str, FloatVector] = {}
+        self._expiration: dict[str, date] = {}
         self._dimension: int | None = None
         self._lock = threading.RLock()
 
     def __len__(self) -> int:
         with self._lock:
+            self._purge_expired()
             return len(self._entries)
 
-    def write(self, entry: MemoryEntry) -> str:
+    def write(self, entry: MemoryEntry, *, expires_on: date | None = None) -> str:
+        _validate_expiration(expires_on)
         if not isinstance(entry, MemoryEntry):
             entry = MemoryEntry.model_validate(entry, strict=True)
         entry_id = canonical_entry_id(entry)
         with self._lock:
+            self._purge_expired()
             if entry_id in self._entries:
+                if expires_on is not None:
+                    self._expiration[entry_id] = expires_on
                 return entry_id
         vector = self._encode_one(entry.content)
         with self._lock:
             if entry_id in self._entries:
+                if expires_on is not None:
+                    self._expiration[entry_id] = expires_on
                 return entry_id
             self._validate_dimension(vector)
             self._entries[entry_id] = entry
             self._vectors[entry_id] = vector
+            if expires_on is not None:
+                self._expiration[entry_id] = expires_on
             return entry_id
+
+    def delete(self, entry: MemoryEntry) -> bool:
+        """Remove an exact entry and its vector from this index."""
+        if not isinstance(entry, MemoryEntry):
+            raise TypeError("entry must be a MemoryEntry")
+        with self._lock:
+            return self._discard(canonical_entry_id(entry))
+
+    def _discard(self, entry_id: str) -> bool:
+        entry = self._entries.pop(entry_id, None)
+        self._vectors.pop(entry_id, None)
+        self._expiration.pop(entry_id, None)
+        return entry is not None
+
+    def _purge_expired(self) -> None:
+        if self._expiration:
+            today = _utc_date()
+            for entry_id, expires_on in tuple(self._expiration.items()):
+                if expires_on < today:
+                    self._discard(entry_id)
 
     def query(self, query: str, *, reader: MemoryScope, top_k: int = 5) -> tuple[MemoryEntry, ...]:
         if not query.strip():
@@ -189,6 +220,7 @@ class WorkingMemory:
         if not 0.0 <= effective_threshold <= 1.0:
             raise ValueError("threshold must be between zero and one")
         with self._lock:
+            self._purge_expired()
             if canonical_entry_id(entry) in self._entries:
                 return True
             visible_ids = [
@@ -213,6 +245,7 @@ class WorkingMemory:
 
     def snapshot(self, *, reader: MemoryScope) -> tuple[MemoryEntry, ...]:
         with self._lock:
+            self._purge_expired()
             return tuple(entry for entry in self._entries.values() if entry.visible_to(reader))
 
     def _encode_one(self, text: str) -> FloatVector:
