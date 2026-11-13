@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphacore-tui"
-version = "0.1.0"
+version = "0.2.2"
 description = "Terminal workbench for the Alpha systems"
 readme = "README.md"
 license = "Apache-2.0"
@@ -17,6 +17,7 @@ dev = ["pytest>=7,<10"]
 
 [project.scripts]
 alpha-tui = "alphacore_tui.workbench:main"
+alpha-workbench-op = "alphacore_tui.commands:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

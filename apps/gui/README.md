@@ -14,9 +14,14 @@ model downloads are performed for help.
 
 HTTP authentication, same-origin controls, body limits, and asset contents are
 preserved from Apollo `045f5dbc`. The backend exposes authorized resources and
-mutations; the GUI does not read its private state directories. Existing data
-locations remain unchanged. Evaluate and Improve views remain unavailable until
-their public backend operations are migrated and tested.
+mutations. The GUI uses the Apollo API for task state and approval decisions.
+
+Enable the optional Improve page for one existing Hebe run with
+`alpha-workbench --registry registry.json --state tasks --hebe-repository ./ledger --hebe-run RUN_ID`.
+Install the compatible Hebe wheel in that workbench environment. The page reads
+public history and records a version choice with a reason and the expected
+current version. Hebe validates and persists the selection. Run uses the
+Apollo-only profile when the Hebe flags are omitted.
 
 This is one P8 migration slice. Existing domain CLI migration and final combined acceptance remain follow-up
 work.

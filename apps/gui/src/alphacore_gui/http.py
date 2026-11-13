@@ -10,11 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import urlsplit
 
+from .improvement import ImprovementError
 from .providers import load_apollo
 
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
+    "/improve": ("improve.html", "text/html"),
+    "/improve.js": ("improve.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
     "/apollo.png": ("apollo.png", "image/png"),
     "/diana.png": ("diana.png", "image/png"),
@@ -25,9 +28,10 @@ ASSETS = {
 class WorkbenchServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, service, port=0, *, provider=None):
+    def __init__(self, service, port=0, *, provider=None, improvement=None):
         self.provider = provider if provider is not None else load_apollo()
         self.service = service
+        self.improvement = improvement
         self.session = secrets.token_urlsafe(32)
         super().__init__(("127.0.0.1", port), Handler)
         # Cookies are host-scoped, so simultaneous loopback ports need distinct names.
@@ -152,14 +156,22 @@ class Handler(BaseHTTPRequestHandler):
                     200,
                     files("alphacore_gui").joinpath("web", name).read_bytes(),
                     mime,
-                    cookie=path == "/",
+                    cookie=path in {"/", "/improve"},
                 )
                 return
             self.authenticate()
             if not path.startswith("/api/v1/"):
                 raise provider.RequestError("unknown_api", "Use a supported /api/v1 resource.", 404)
+            improve = path in {"/api/v1/improvement", "/api/v1/improvement/select"}
+            if improve and (
+                self.server.improvement is None or mutation != path.endswith("/select")
+            ):
+                raise ImprovementError(
+                    "improvement_unavailable", "Improve is not enabled for this request.", 404
+                )
             if mutation:
-                provider.validate_mutation_route(path)
+                if not improve:
+                    provider.validate_mutation_route(path)
                 if self.headers.get("Content-Type") != "application/json":
                     raise provider.RequestError("content_type", "Use application/json.", 415)
                 try:
@@ -173,8 +185,19 @@ class Handler(BaseHTTPRequestHandler):
                 raw = self.rfile.read(size)
                 if len(raw) != size:
                     raise provider.RequestError("incomplete_body", "Request body was incomplete.")
-                response = provider.mutate_resource(self.server.service, path, json.loads(raw))
+                body = json.loads(raw)
+                if improve:
+                    self.reply(
+                        200, {"api_version": 1, "selection": self.server.improvement.select(body)}
+                    )
+                    return
+                response = provider.mutate_resource(self.server.service, path, body)
             else:
+                if improve:
+                    self.reply(
+                        200, {"api_version": 1, "history": self.server.improvement.inspect()}
+                    )
+                    return
                 response = provider.read_resource(
                     self.server.service,
                     path,
@@ -183,6 +206,10 @@ class Handler(BaseHTTPRequestHandler):
                 )
             self.reply(response.status, response.body, response.mime)
         except provider.RequestError as exc:
+            self.reply(
+                exc.status, {"api_version": 1, "error": {"code": exc.code, "message": str(exc)}}
+            )
+        except ImprovementError as exc:
             self.reply(
                 exc.status, {"api_version": 1, "error": {"code": exc.code, "message": str(exc)}}
             )
