@@ -7,6 +7,10 @@ objectives, or application workflows. Optional [CLI](apps/cli), [GUI](apps/gui)
 and [terminal](apps/tui) applications use public backend operations independently
 of the foundation package.
 
+The independent [optional shared-serving package](packages/serving) provides an
+experimental authenticated gateway and explicit replica admission/drain lifecycle.
+It is not required for foundation imports or local Mac generation.
+
 The first extraction provides `alphacore.hashing.file_sha256(Path)`, preserving
 the streaming checksum used by Apollo model verification and Diana artifacts.
 `alphacore.identity.component_identity()` records the effective Core source and
