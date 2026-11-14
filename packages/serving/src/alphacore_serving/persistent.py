@@ -147,7 +147,8 @@ class SupervisedProcessResource:
                 value = read_record(status)
                 if value["state"] == "running":
                     return
-                raise RuntimeError(f"supervised allocation failed: {value['state']}")
+                if value["state"] != "starting":
+                    raise RuntimeError(f"supervised allocation failed: {value['state']}")
             if self._launcher.poll() is not None:
                 raise RuntimeError("supervisor exited before publishing its ownership receipt")
             await asyncio.sleep(0.02)

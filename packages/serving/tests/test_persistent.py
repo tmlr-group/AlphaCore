@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import httpx
 import psutil
@@ -14,6 +15,33 @@ from alphacore_serving.persistent import SupervisedProcessResource, read_record,
 from alphacore_serving.pool import ModelIdentity, Pool, Replica, Tenant
 
 MODEL = ModelIdentity("fixture", "fixed-weights", "python-fixture")
+
+
+def test_allocation_waits_for_published_starting_state(tmp_path, monkeypatch):
+    from alphacore_serving import persistent
+
+    async def check():
+        target = SupervisedProcessResource(
+            tmp_path / "allocation", [sys.executable, "-c", "pass"], log_path=tmp_path / "log"
+        )
+        target.prepare()
+
+        def launching(*args, **kwargs):
+            write_record(target.directory / "status.json", {"state": "starting"})
+            return SimpleNamespace(poll=lambda: None)
+
+        monkeypatch.setattr(persistent.subprocess, "Popen", launching)
+
+        async def finish_startup():
+            await asyncio.sleep(0.06)
+            write_record(target.directory / "status.json", {"state": "running"})
+
+        startup = asyncio.create_task(finish_startup())
+        await asyncio.wait_for(target.allocate(), 1)
+        assert startup.done()
+        assert read_record(target.directory / "status.json")["state"] == "running"
+
+    asyncio.run(check())
 
 
 def pool():
