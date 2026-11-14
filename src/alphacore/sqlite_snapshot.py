@@ -31,6 +31,10 @@ def coordinated_sqlite_snapshot(databases, *, limit=64 * 1024 * 1024):
             connection = sqlite3.connect(path, timeout=10)
             resources.callback(connection.close)
             connection.execute("BEGIN IMMEDIATE")
+            page_count = connection.execute("PRAGMA page_count").fetchone()[0]
+            page_size = connection.execute("PRAGMA page_size").fetchone()[0]
+            if page_count * page_size > limit:
+                raise ValueError("database snapshot exceeds size limit")
             locks.append(connection)
         with tempfile.TemporaryDirectory(prefix="alpha-sqlite-snapshot-") as temporary:
             snapshots = {}
