@@ -160,8 +160,13 @@ def create_app(
 
             class LeasedStream(StreamingResponse):
                 async def __call__(self, scope, receive, send):
+                    async def send_with_deadline(message):
+                        await asyncio.wait_for(send(message), deadline - loop.time())
+
                     try:
-                        await super().__call__(scope, receive, send)
+                        # A client that stops reading can block ASGI writes even
+                        # when waiting for the next upstream frame is bounded.
+                        await super().__call__(scope, receive, send_with_deadline)
                     finally:
                         try:
                             await upstream.aclose()

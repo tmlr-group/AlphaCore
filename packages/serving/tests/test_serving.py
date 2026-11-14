@@ -6,6 +6,7 @@ import pytest
 from alphacore_serving.control import Controller
 from alphacore_serving.gateway import GatewayLimits, create_app
 from alphacore_serving.pool import AdmissionError, ModelIdentity, Pool, Replica, Tenant
+from starlette.requests import ClientDisconnect
 
 MODEL = ModelIdentity("model", "weights-sha", "runtime-pin")
 
@@ -406,6 +407,73 @@ def test_stream_disconnect_closes_upstream_and_releases_slot():
             }
             await asyncio.wait_for(app(scope, receive, send), 1)
             assert closed.is_set() and replica.active == 0
+
+    run(check())
+
+
+def test_stream_deadline_releases_slot_when_client_stops_reading():
+    async def check():
+        closed = asyncio.Event()
+        body_sent = asyncio.Event()
+
+        class Body(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                yield b'data: {"model":"model","choices":[]}\n\n'
+                await asyncio.Event().wait()
+
+            async def aclose(self):
+                closed.set()
+
+        pool = Pool({"a": Tenant()})
+        replica = ready(pool)
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, stream=Body()))
+        ) as client:
+            app = create_app(
+                pool,
+                {"logical": MODEL},
+                {"secret": "a"},
+                client,
+                limits=GatewayLimits(request_seconds=0.1),
+            )
+            body = json.dumps({"model": "logical", "stream": True}).encode()
+            received = False
+
+            async def receive():
+                nonlocal received
+                if not received:
+                    received = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                await asyncio.Event().wait()
+
+            async def send(message):
+                if message["type"] == "http.response.body":
+                    body_sent.set()
+                    await asyncio.Event().wait()
+
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0", "spec_version": "2.4"},
+                "method": "POST",
+                "path": "/v1/chat/completions",
+                "raw_path": b"/v1/chat/completions",
+                "query_string": b"",
+                "headers": [(b"authorization", b"Bearer secret")],
+                "scheme": "http",
+                "server": ("gateway", 80),
+                "client": ("client", 1),
+            }
+            task = asyncio.create_task(app(scope, receive, send))
+            try:
+                await asyncio.wait_for(body_sent.wait(), 0.5)
+                done, _ = await asyncio.wait({task}, timeout=0.5)
+                assert task in done
+                with pytest.raises((asyncio.TimeoutError, ClientDisconnect)):
+                    task.result()
+                assert closed.is_set() and replica.active == 0
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
     run(check())
 
