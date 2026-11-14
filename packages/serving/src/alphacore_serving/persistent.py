@@ -126,6 +126,8 @@ class SupervisedProcessResource:
     async def allocate(self):
         if self._launcher is not None:
             raise ValueError("supervised allocation already launched")
+        if (self.directory / "status.json").exists():
+            raise ValueError("supervised allocation already attempted; use a fresh receipt")
         receipt = read_record(self.directory / "launch.json")
         if receipt["spec"] != self.spec or (self.directory / "stop.json").exists():
             raise ValueError("supervised launch differs from its durable intent or was stopped")

@@ -47,6 +47,8 @@ class Controller:
                 raise RuntimeError("recover the durable controller before joining replicas")
             if replica.name in self.pool.replicas:
                 raise ValueError("replica already registered")
+            if replica.state != "loading" or replica.active:
+                raise ValueError("new replicas must start loading with no active requests")
             if self.journal is not None:
                 self.journal.add(replica, resource)
             self.pool.add(replica)

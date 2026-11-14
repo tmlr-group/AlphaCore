@@ -16,6 +16,7 @@ async def supervise(directory):
     directory = private_directory(directory)
     lock = lock_file(directory / "launch.lock", blocking=True)
     resource = None
+    owns_attempt = False
     status = {
         "state": "starting",
         "supervisor": {"pid": os.getpid(), "created": psutil.Process().create_time()},
@@ -24,6 +25,12 @@ async def supervise(directory):
         launch = read_record(directory / "launch.json")
         if launch.get("schema") != SCHEMA or launch["boot_time"] != psutil.boot_time():
             raise ValueError("invalid or obsolete launch receipt")
+        status_path = directory / "status.json"
+        if status_path.exists():
+            previous = read_record(status_path)
+            if previous["state"] == "released":
+                return
+            raise RuntimeError("allocation already attempted; refusing supervisor replay")
         if (directory / "stop.json").exists():
             write_record(
                 directory / "status.json", {"state": "released", "reason": "before-launch"}
@@ -31,6 +38,7 @@ async def supervise(directory):
             return
         # Publish ownership before allocation, so recovery never confuses an
         # abandoned allocation with one that has not started.
+        owns_attempt = True
         write_record(directory / "status.json", status)
 
         def stop(*_args):
@@ -61,8 +69,9 @@ async def supervise(directory):
                         status.update(state="cleanup_failed", error=type(exc).__name__)
                         write_record(directory / "status.json", status)
                         await asyncio.sleep(0.1)
-            status.update(state="released")
-            write_record(directory / "status.json", status)
+            if owns_attempt:
+                status.update(state="released")
+                write_record(directory / "status.json", status)
         finally:
             os.close(lock)
 

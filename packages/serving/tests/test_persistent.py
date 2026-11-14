@@ -160,6 +160,32 @@ def test_lost_or_reused_owner_never_adopts_external_pid(tmp_path):
     asyncio.run(check())
 
 
+def test_supervisor_cannot_replay_or_erase_abandoned_allocation(tmp_path):
+    async def check():
+        async with client() as http:
+            owner = Controller(pool(), http, journal=tmp_path / "journal")
+            target = resource(owner, tmp_path)
+            owner.journal.add(Replica("r", "http://fixture/v1", MODEL), target)
+            previous = {"state": "running", "supervisor": {"pid": os.getpid(), "created": 0}}
+            write_record(target.directory / "status.json", previous)
+            try:
+                attempt = subprocess.run(
+                    [sys.executable, "-m", "alphacore_serving._supervisor", str(target.directory)],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                assert attempt.returncode != 0 and "refusing supervisor replay" in attempt.stderr
+                assert read_record(target.directory / "status.json") == previous
+                assert not (tmp_path / "allocation.log").exists()
+                with pytest.raises(ValueError, match="already attempted"):
+                    await target.allocate()
+            finally:
+                os.close(owner.journal._lock)
+
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize("failure", ["spawn", "readiness", "cancel"])
 def test_failed_or_cancelled_join_releases_allocation(tmp_path, failure):
     async def check():
@@ -269,5 +295,21 @@ def test_journal_refuses_symlink_or_shared_directory(tmp_path):
             link.symlink_to(shared, target_is_directory=True)
             with pytest.raises(ValueError, match="private directory"):
                 Controller(pool(), http, journal=link)
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("state,active", [("ready", 0), ("loading", 1)])
+def test_invalid_initial_replica_has_no_durable_side_effects(tmp_path, state, active):
+    async def check():
+        async with client() as http:
+            owner = Controller(pool(), http, journal=tmp_path / "journal")
+            target = resource(owner, tmp_path)
+            replica = Replica("r", "http://fixture/v1", MODEL, state=state, active=active)
+            with pytest.raises(ValueError, match="must start loading"):
+                await owner.join(replica, target)
+            assert not owner.journal.entries and not owner.pool.replicas
+            assert not target.directory.exists()
+            owner.close()
 
     asyncio.run(check())
