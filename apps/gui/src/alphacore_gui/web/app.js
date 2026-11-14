@@ -1273,7 +1273,11 @@ async function refresh() {
           selectProfiles();
         }
         const next =
-          task.id + task.status + json(task.events) + json(task.artifacts);
+          task.id +
+          task.status +
+          json(task.events) +
+          json(task.artifacts) +
+          json(task.evidence?.outputs);
         if (signature !== next) {
           renderTask(task);
           signature = next;
@@ -1281,6 +1285,7 @@ async function refresh() {
         renderProgress(task);
         renderOperations(task);
         renderRecovery(task);
+        await refreshVerification(task);
         set(
           "elapsed",
           task.elapsed_s == null
@@ -2131,3 +2136,155 @@ themePreference.addEventListener("change", () => {
     applyTheme(themePreference.matches ? "dark" : "light");
 });
 refresh();
+
+let verificationTask = "";
+let verificationRevision = 0;
+let verificationFetch = 0;
+let verificationDirty = false;
+let verificationData = null;
+let verificationPending = false;
+function invalidateVerification() {
+  verificationRevision++;
+  verificationDirty = true;
+  $("verification-results").replaceChildren();
+  set(
+    "verification-status",
+    "Draft changed. Previous checks do not verify this draft; check again.",
+  );
+}
+for (const id of [
+  "verification-artifact",
+  "verification-claims",
+  "verification-max-claims",
+])
+  $(id).addEventListener("input", invalidateVerification);
+
+function displayVerification(data) {
+  verificationData = data;
+  const before = $("verification-artifact").value;
+  $("verification-artifact").replaceChildren(
+    ...data.artifacts.map((artifact) => {
+      const option = document.createElement("option");
+      option.value = artifact.id;
+      option.textContent = `${artifact.id} · ${artifact.bytes} bytes · ${artifact.sha256.slice(0, 12)}`;
+      return option;
+    }),
+  );
+  if (data.artifacts.some((a) => a.id === before))
+    $("verification-artifact").value = before;
+  $("verification-run").disabled =
+    verificationPending || !data.artifacts.length;
+  if (verificationDirty) return;
+  $("verification-results").replaceChildren(
+    ...data.receipts.map((receipt) => {
+      const article = document.createElement("article");
+      const title = document.createElement("h4");
+      title.textContent =
+        receipt.status === "current"
+          ? "Current saved artifact check"
+          : receipt.status === "stale"
+            ? "Stale check — artifact changed"
+            : "Invalid saved check";
+      const pre = document.createElement("pre");
+      pre.textContent = json({
+        artifact: receipt.artifact_id,
+        digest: receipt.artifact_sha256,
+        coverage: receipt.result?.coverage,
+        claims: receipt.result?.claims,
+        budget: receipt.result?.budget,
+        usage: receipt.result?.usage,
+        message: receipt.message,
+      });
+      article.append(title, pre);
+      return article;
+    }),
+  );
+  set(
+    "verification-status",
+    data.receipts.length
+      ? "Saved checks apply only to their recorded artifact and assertions. No general correctness certification."
+      : "No saved checks. Declare assertions before checking.",
+  );
+}
+async function refreshVerification(task) {
+  const available =
+    bootstrap.capabilities?.artifact_verification &&
+    task.status === "completed";
+  show("verification-panel", Boolean(available));
+  if (!available) return;
+  if (verificationTask !== task.id) {
+    verificationTask = task.id;
+    verificationRevision++;
+    verificationDirty = false;
+    verificationData = null;
+    $("verification-results").replaceChildren();
+  }
+  if (verificationPending) return;
+  const request = ++verificationFetch;
+  const navigation = navigationRevision;
+  try {
+    const data = await api(`tasks/${encodeURIComponent(task.id)}/verification`);
+    if (
+      selected !== task.id ||
+      request !== verificationFetch ||
+      navigation !== navigationRevision
+    )
+      return;
+    displayVerification(data.verification);
+  } catch (error) {
+    if (
+      selected !== task.id ||
+      request !== verificationFetch ||
+      navigation !== navigationRevision
+    )
+      return;
+    $("verification-results").replaceChildren();
+    set("verification-status", `Checks unavailable: ${error.message}`);
+  }
+}
+$("verification-run").addEventListener("click", async () => {
+  const taskId = selected;
+  const revision = verificationRevision;
+  const navigation = navigationRevision;
+  const artifact = verificationData?.artifacts.find(
+    (a) => a.id === $("verification-artifact").value,
+  );
+  if (!artifact || verificationPending || verificationTask !== taskId) return;
+  verificationPending = true;
+  $("verification-run").disabled = true;
+  verificationFetch++;
+  $("verification-results").replaceChildren();
+  set("verification-status", "Checking the selected artifact…");
+  try {
+    const data = await api(`tasks/${encodeURIComponent(taskId)}/verification`, {
+      artifact_id: artifact.id,
+      expected_sha256: artifact.sha256,
+      claims: JSON.parse($("verification-claims").value),
+      budget: {
+        max_claims: Number($("verification-max-claims").value),
+        max_bytes: 65536,
+        max_seconds: 1,
+      },
+    });
+    if (
+      selected !== taskId ||
+      revision !== verificationRevision ||
+      navigation !== navigationRevision
+    )
+      return;
+    verificationDirty = false;
+    displayVerification(data.verification);
+  } catch (error) {
+    if (
+      selected !== taskId ||
+      revision !== verificationRevision ||
+      navigation !== navigationRevision
+    )
+      return;
+    $("verification-results").replaceChildren();
+    set("verification-status", `Check not accepted: ${error.message}`);
+  } finally {
+    verificationPending = false;
+    $("verification-run").disabled = !verificationData?.artifacts.length;
+  }
+});
