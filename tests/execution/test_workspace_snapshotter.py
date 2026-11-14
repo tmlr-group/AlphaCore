@@ -16,6 +16,7 @@ import hashlib
 import io
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -194,6 +195,39 @@ def test_failed_rollback_retains_originals_for_recovery(tmp_path, monkeypatch):
     backups = list(workspace.glob(".snapshot-previous-*"))
     assert len(backups) == 1
     assert _read_tree(backups[0]) == {"unsaved": b"keep"}
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+def test_backup_cleanup_does_not_change_restore_outcome(tmp_path, monkeypatch, caplog, rollback):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    value = workspace / "value"
+    value.write_text("snapshot")
+    snapshotter = WorkspaceSnapshotter()
+    ref = snapshotter.snapshot(workspace)
+    value.write_text("current")
+    original_replace = os.replace
+    original_rmtree = shutil.rmtree
+
+    def replace(source, target, *args, **kwargs):
+        if rollback and pathlib.Path(source).parent.name == "workspace" and target == value:
+            raise OSError("injected install failure")
+        return original_replace(source, target, *args, **kwargs)
+
+    def fail_cleanup(path, *args, **kwargs):
+        if pathlib.Path(path).name.startswith(".snapshot-previous-"):
+            raise PermissionError("injected backup cleanup failure")
+        return original_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", replace)
+    monkeypatch.setattr(shutil, "rmtree", fail_cleanup)
+    if rollback:
+        with pytest.raises(SnapshotError, match="injected install failure"):
+            snapshotter.restore(workspace, ref)
+    else:
+        snapshotter.restore(workspace, ref)
+    assert value.read_text() == ("current" if rollback else "snapshot")
+    assert "could not remove workspace restore backup" in caplog.text
 
 
 def test_unsafe_late_member_does_not_change_live_workspace(tmp_path):

@@ -136,9 +136,16 @@ class WorkspaceSnapshotter:
                 raise SnapshotError(
                     f"restore rollback failed; originals retained at {backup}"
                 ) from rollback_error
-            shutil.rmtree(backup)
+            WorkspaceSnapshotter._discard_restore_backup(backup)
             raise
-        shutil.rmtree(backup)
+        WorkspaceSnapshotter._discard_restore_backup(backup)
+
+    @staticmethod
+    def _discard_restore_backup(backup: pathlib.Path) -> None:
+        try:
+            shutil.rmtree(backup)
+        except OSError:
+            logger.warning("could not remove workspace restore backup %s", backup, exc_info=True)
 
     # ------------------------------------------------------------------
     # git path (Docker workspaces) — reuses the CLISandboxEnv reset idiom
