@@ -527,6 +527,7 @@ def test_owned_process_signals_precede_reaping(tmp_path, monkeypatch):
 
         monkeypatch.setattr(os, "killpg", witness)
         try:
+
             async def wait_for_ready():
                 while "ready" not in log_path.read_text():
                     await asyncio.sleep(0.01)
@@ -624,6 +625,7 @@ def test_cancel_during_process_release_preserves_cleanup_owner(tmp_path):
         await resource.allocate()
         process = resource.process
         try:
+
             async def wait_for_ready():
                 while "ready" not in log_path.read_text():
                     await asyncio.sleep(0.01)
