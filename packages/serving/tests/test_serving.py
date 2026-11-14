@@ -499,6 +499,47 @@ def test_owned_process_allocation_and_idempotent_cleanup(tmp_path):
     run(check())
 
 
+def test_owned_process_signals_precede_reaping(tmp_path, monkeypatch):
+    import os
+    import signal
+    import sys
+
+    from alphacore_serving.backends import ProcessResource
+
+    async def check():
+        log_path = tmp_path / "engine.log"
+        resource = ProcessResource(
+            [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(30)"],
+            log_path=log_path,
+            stop_seconds=1,
+        )
+        await resource.allocate()
+        process = resource.process
+        signals = []
+        original = os.killpg
+
+        def witness(pgid, sig):
+            if sig:
+                signals.append((sig, process.returncode))
+                if process.returncode is not None:
+                    return
+            return original(pgid, sig)
+
+        monkeypatch.setattr(os, "killpg", witness)
+        try:
+            async def wait_for_ready():
+                while "ready" not in log_path.read_text():
+                    await asyncio.sleep(0.01)
+
+            await asyncio.wait_for(wait_for_ready(), 3)
+        finally:
+            await resource.release()
+        assert process.returncode == -signal.SIGTERM
+        assert signals == [(signal.SIGTERM, None), (signal.SIGKILL, None)]
+
+    run(check())
+
+
 def test_backlogged_tenant_cannot_starve_another_tenant():
     async def check():
         pool = Pool({"a": Tenant(max_active=5), "b": Tenant()})
@@ -563,34 +604,39 @@ def test_disconnected_queued_request_is_cancelled_without_dispatch():
     run(check())
 
 
-def test_cancel_during_process_creation_preserves_cleanup_owner(tmp_path, monkeypatch):
+def test_cancel_during_process_release_preserves_cleanup_owner(tmp_path):
     import sys
 
     from alphacore_serving.backends import ProcessResource
 
     async def check():
-        original = asyncio.create_subprocess_exec
-        launched = asyncio.Event()
-
-        async def delayed(*args, **kwargs):
-            process = await original(*args, **kwargs)
-            launched.set()
-            await asyncio.sleep(0.03)
-            return process
-
-        monkeypatch.setattr(asyncio, "create_subprocess_exec", delayed)
+        log_path = tmp_path / "engine.log"
         resource = ProcessResource(
-            [sys.executable, "-c", "import time; time.sleep(30)"], log_path=tmp_path / "engine.log"
+            [
+                sys.executable,
+                "-c",
+                "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                "print('ready', flush=True); time.sleep(30)",
+            ],
+            log_path=log_path,
+            stop_seconds=0.2,
         )
-        allocation = asyncio.create_task(resource.allocate())
-        await launched.wait()
-        allocation.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await allocation
+        await resource.allocate()
         process = resource.process
-        assert process is not None
-        await resource.release()
-        assert process.returncode is not None
+        try:
+            async def wait_for_ready():
+                while "ready" not in log_path.read_text():
+                    await asyncio.sleep(0.01)
+
+            await asyncio.wait_for(wait_for_ready(), 3)
+            release = asyncio.create_task(resource.release())
+            await asyncio.sleep(0)
+            release.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await release
+        finally:
+            await asyncio.gather(resource.release(), resource.release())
+        assert process.returncode is not None and resource.process is None
 
     run(check())
 

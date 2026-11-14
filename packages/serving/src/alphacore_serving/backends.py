@@ -3,7 +3,10 @@
 import asyncio
 import math
 import os
+import select
 import signal
+import subprocess
+import time
 from pathlib import Path
 
 
@@ -26,6 +29,8 @@ class ProcessResource:
     ):
         if os.name != "posix":
             raise ValueError("local process groups require a POSIX host")
+        if not hasattr(select, "kqueue") and not hasattr(os, "waitid"):
+            raise ValueError("local process groups require a non-reaping exit observer")
         if not argv or not all(isinstance(arg, str) and arg for arg in argv):
             raise ValueError("explicit nonempty engine argv is required")
         if not math.isfinite(stop_seconds) or stop_seconds <= 0:
@@ -35,55 +40,93 @@ class ProcessResource:
         self.cwd = cwd
         self.env = None if env is None else dict(env)
         self.stop_seconds = stop_seconds
-        self.process: asyncio.subprocess.Process | None = None
-        self._log = None
+        self.process: subprocess.Popen | None = None
+        self._cleanup: asyncio.Task | None = None
 
     async def allocate(self):
         if self.process is not None:
             raise ValueError("process resource already allocated")
+        if signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL:
+            raise ValueError("local process ownership requires the default SIGCHLD disposition")
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        self._log = self.log_path.open("xb")
-        creation = asyncio.create_task(
-            asyncio.create_subprocess_exec(
-                *self.argv,
+        # Popen does not register an asyncio child watcher. Only this resource
+        # may reap the leader, and it does so after the final group signal.
+        with self.log_path.open("xb") as log:
+            self.process = subprocess.Popen(
+                self.argv,
                 cwd=self.cwd,
                 env=self.env,
-                stdout=self._log,
-                stderr=asyncio.subprocess.STDOUT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        )
-        try:
-            self.process = await asyncio.shield(creation)
-        except asyncio.CancelledError:
-            # Cancellation must not lose a process created before the coroutine returned.
-            self.process = await creation
-            raise
-        except BaseException:
-            self._log.close()
-            self._log = None
-            raise
 
     async def release(self):
         process = self.process
+        if process is None:
+            return
+        if self._cleanup is None:
+            self._cleanup = asyncio.create_task(self._stop(process))
+        await asyncio.shield(self._cleanup)
+
+    async def _stop(self, process: subprocess.Popen):
         try:
-            if process is not None:
-                # The process may have exited while descendants still hold resources.
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
-                    await asyncio.wait_for(process.wait(), self.stop_seconds)
-                except asyncio.TimeoutError:
-                    pass
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                await process.wait()
-                self.process = None
+            await asyncio.to_thread(self._stop_group, process)
+            self.process = None
         finally:
-            if self._log is not None:
-                self._log.close()
-                self._log = None
+            self._cleanup = None
+
+    def _stop_group(self, process: subprocess.Popen):
+        if process.returncode is not None:
+            raise RuntimeError("cannot signal a reaped engine process group")
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            # Darwin may reject a group signal to an exited, unreaped leader.
+            # Check the final signal after the grace period.
+            pass
+        _wait_for_group_leader(process.pid, self.stop_seconds)
+        signal_error = None
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except PermissionError as error:
+            signal_error = error
+        process.wait(timeout=self.stop_seconds)
+        if signal_error is not None:
+            try:
+                os.killpg(process.pid, 0)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                pass
+            raise signal_error
+
+
+def _wait_for_group_leader(pid: int, timeout: float):
+    """Wait for engine exit without releasing its process-group identity."""
+    if hasattr(select, "kqueue"):
+        queue = select.kqueue()
+        try:
+            event = select.kevent(
+                pid,
+                filter=select.KQ_FILTER_PROC,
+                flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                fflags=select.KQ_NOTE_EXIT,
+            )
+            try:
+                queue.control([event], 1, timeout)
+            except ProcessLookupError:
+                # An unreaped Darwin zombie is invisible to kqueue registration.
+                pass
+        finally:
+            queue.close()
+        return
+
+    deadline = time.monotonic() + timeout
+    while not os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(min(0.01, remaining))

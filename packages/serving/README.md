@@ -92,8 +92,10 @@ endpoint's model binding unchanged. Different identities never share a route.
 `ExternalEndpoint` never starts/stops an externally owned service.
 `backends.ProcessResource` optionally allocates a POSIX engine from explicit argv
 (without a shell), an exclusive log file and optional environment/working
-directory. It retains the process group through cancellation, terminates it on
-release and escalates to kill after the configured grace period. Engine packages
+directory. Release sends TERM to the group and allows the leader up to the
+configured grace period to exit. It sends KILL to the still-owned group before
+reaping the leader. A cancelled caller may await release again. The resource is
+the sole child reaper and requires the default SIGCHLD disposition. Engine packages
 and model files are independently installed by the operator. No remote/resource
 manager provisioner is implied.
 
