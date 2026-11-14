@@ -99,12 +99,66 @@ the sole child reaper and requires the default SIGCHLD disposition. Engine packa
 and model files are independently installed by the operator. No remote/resource
 manager provisioner is implied.
 
-Use one authoritative controller in one ASGI worker. There is no persistent
-restart/adoption journal, distributed coordinator, token quota/priority policy,
+Use one authoritative controller in one ASGI worker. There is no distributed
+coordinator, token quota/priority policy,
 automatic health eviction, prefix-cache routing, autoscaler, multi-host
 allocator, live TP resizing or MoE elastic-EP support. Do not deploy multiple
-workers against this in-memory registry or describe reconciliation as crash
-recovery. Automatic scaling and restart recovery remain separate acceptance work.
+workers against the same registry. Automatic scaling is evaluated separately
+from fixed-pool serving.
+
+## Durable controller recovery on a local POSIX host
+
+Opt into `Controller(pool, client, journal=absolute_private_directory)` and
+`persistent.SupervisedProcessResource` for controller restart recovery. Base Core
+and an ordinary in-memory serving controller remain independent of this mode.
+The journal uses an exclusive controller lock; a second controller cannot share
+it. Resource intent is fsynced before allocation, and readiness is persisted before
+admission. The journal requires an initially empty pool and owned mode-0700
+directories, with bounded, owner-only regular receipt files.
+
+```python
+from pathlib import Path
+from uuid import uuid4
+from alphacore_serving.persistent import SupervisedProcessResource
+
+controller = Controller(pool, client, journal=Path("/absolute/private/serving-state"))
+await controller.recover()  # Reclaim interrupted allocations before accepting work.
+allocation = SupervisedProcessResource(
+    controller.journal.resources / uuid4().hex,
+    ["/absolute/engine-python", "-m", "engine.server", "--port", "8101"],
+    log_path=Path("/absolute/private/engine-unique.log"),
+    stop_seconds=10,
+)
+await controller.join(Replica("replica-1", "http://127.0.0.1:8101/v1", identity), allocation)
+# At orderly shutdown:
+await controller.reconcile(desired=set())
+controller.close()
+```
+
+Each allocation starts a separate supervisor that retains the engine's unreaped
+group leader through cleanup, including when the original controller is killed.
+Recovery writes durable stop intent and waits for the supervisor's release
+receipt and ownership lock. It never signals a recorded PID, adopts a process
+name, or assumes a disappeared controller stopped its engines. Intent and lock
+ordering also prevents a late supervisor from launching after cancellation.
+Engine children must remain in the allocated process group; engines that detach
+or invoke external service managers are outside this local trusted profile.
+
+Recovery conservatively stops old allocations. Interrupted client streams fail;
+they are not replayed, resumed, or counted as successful. An explicit fresh join
+must perform loading and readiness again. This is resource recovery, not
+transparent request failover. Ordinary draining still preserves live streams and
+retains receipts on timeout or failed release. Final resource receipts and logs
+remain available after registry removal.
+
+If the supervisor itself is killed or loses its ownership lock while its engine
+may exist, recovery fails closed and retains the receipt. It cannot safely adopt
+the abandoned numeric process group. This requires operator reconciliation; do
+not delete the journal or signal a recorded PID without independent ownership
+proof. A verified different host boot allows obsolete allocations to be retired.
+Persistent journals cannot wrap externally owned endpoints or arbitrary resource
+implementations. The in-memory `ExternalEndpoint` path remains available and
+never claims ownership of another service.
 
 ## Mac witness and qualification boundary
 

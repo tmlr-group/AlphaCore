@@ -26,25 +26,49 @@ class ExternalEndpoint:
 
 
 class Controller:
-    def __init__(self, pool: Pool, client: httpx.AsyncClient):
+    def __init__(self, pool: Pool, client: httpx.AsyncClient, *, journal=None):
         self.pool = pool
         self.client = client
         self._resources: dict[str, Resource] = {}
         self._lock = asyncio.Lock()
+        self.journal = None
+        if journal is not None:
+            from .persistent import Journal
+
+            if pool.replicas:
+                raise ValueError("durable recovery requires an initially empty pool")
+            self.journal = Journal(journal)
+        self._recovered = self.journal is None or not self.journal.entries
 
     async def join(self, replica: Replica, resource: Resource, *, timeout: float = 60):
         # Serialize control operations, not requests. One controller owns the pool.
         async with self._lock:
+            if not self._recovered:
+                raise RuntimeError("recover the durable controller before joining replicas")
+            if replica.name in self.pool.replicas:
+                raise ValueError("replica already registered")
+            if replica.state != "loading" or replica.active:
+                raise ValueError("new replicas must start loading with no active requests")
+            if self.journal is not None:
+                self.journal.add(replica, resource)
             self.pool.add(replica)
             self._resources[replica.name] = resource
             try:
                 await asyncio.wait_for(self._load(replica, resource), timeout)
+                if self.journal is not None:
+                    self.journal.transition(replica.name, "ready")
                 self.pool.ready(replica.name)
             except BaseException:
                 self.pool.drain(replica.name)
                 # Do not delete ownership until release has succeeded. A failed release
                 # stays draining and can be retried by remove/reconcile.
-                await asyncio.shield(resource.release())
+                try:
+                    if self.journal is not None:
+                        self.journal.transition(replica.name, "draining")
+                finally:
+                    await asyncio.shield(resource.release())
+                if self.journal is not None:
+                    self.journal.remove(replica.name)
                 self.pool.remove(replica.name)
                 del self._resources[replica.name]
                 raise
@@ -81,8 +105,12 @@ class Controller:
         async with self._lock:
             if name not in self._resources:
                 raise ValueError("controller does not own this replica")
+            if self.journal is not None:
+                self.journal.transition(name, "draining")
             await self.pool.wait_drained(name, timeout)
             await self._resources[name].release()
+            if self.journal is not None:
+                self.journal.remove(name)
             self.pool.remove(name)
             del self._resources[name]
 
@@ -93,3 +121,28 @@ class Controller:
         for name in list(self._resources):
             if name not in desired:
                 await self.remove(name, timeout=timeout)
+
+    async def recover(self, *, timeout: float = 60):
+        """Reclaim previous allocations before routing; never replay interrupted work.
+
+        Old streams belonged to the lost controller. They are invalidated, not
+        assumed complete or resumed. Explicit join performs fresh model readiness.
+        """
+        if self.journal is None or self._recovered:
+            return
+        async with self._lock:
+            restored = self.journal.restore()
+            for replica, resource in restored:
+                if replica.name not in self._resources:
+                    self.pool.add(replica)
+                    self.pool.drain(replica.name)
+                    self._resources[replica.name] = resource
+        await self.reconcile(desired=set(), timeout=timeout)
+        self._recovered = True
+
+    def close(self):
+        """Release the single-controller lock only after owned allocations are gone."""
+        if self._resources:
+            raise RuntimeError("reconcile owned resources before closing the controller")
+        if self.journal is not None:
+            self.journal.close()
