@@ -1802,7 +1802,7 @@ const completed = {
   artifacts: ["answer", "trajectory", "configuration", "provenance"],
 };
 
-async function fixture(context, advanced = true) {
+async function fixture(context, advanced = true, verification = false) {
   // These existing contract tests exercise the evidence controls. Separate
   // chat-first tests below cover the default, closed inspector.
   if (advanced)
@@ -1845,6 +1845,7 @@ async function fixture(context, advanced = true) {
     let body;
     if (url.pathname.endsWith("/bootstrap"))
       body = {
+        capabilities: { artifact_verification: verification },
         projects: [{ id: "local", name: "Timing fixtures" }],
         profiles: [
           {
@@ -2422,4 +2423,175 @@ test("failed run keeps partial output distinct from canonical completion", async
   await expect(page.locator(".stream-message h4")).toContainText("incomplete");
   await expect(page.locator(".stream-text")).toHaveText("Partial only");
   await expect(page.locator("#answer")).not.toContainText("Partial only");
+});
+
+test("artifact checks show counterevidence and become stale after source edits", async ({
+  page,
+  context,
+}) => {
+  await fixture(context, true, true);
+  const receipt = {
+    id: "saved",
+    artifact_id: "answer",
+    artifact_sha256: "a".repeat(64),
+    status: "current",
+    result: {
+      coverage: { declared: 2, checked: 2, supported: 1, refuted: 1 },
+      claims: [
+        {
+          id: "counter",
+          state: "refuted",
+          evidence: { excerpt: "<script>counterevidence</script>" },
+        },
+      ],
+      budget: { max_claims: 8, max_bytes: 65536, max_seconds: 1 },
+      usage: { model_calls: 0 },
+    },
+  };
+  const data = {
+    artifacts: [{ id: "answer", sha256: "a".repeat(64), bytes: 40 }],
+    receipts: [receipt],
+  };
+  await context.route("**/tasks/fixture-prior/verification", (route) =>
+    route.fulfill({ json: { api_version: 1, verification: data } }),
+  );
+  await page.goto("http://127.0.0.1:49991/#fixture-prior");
+  await expect(
+    page.getByRole("heading", { name: "Current saved artifact check" }),
+  ).toBeVisible();
+  await expect(page.locator("#verification-results")).toContainText(
+    "counterevidence",
+  );
+  await expect(page.locator("#verification-results script")).toHaveCount(0);
+  receipt.status = "stale";
+  data.artifacts[0].sha256 = "b".repeat(64);
+  await expect(
+    page.getByRole("heading", { name: "Stale check — artifact changed" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Current saved artifact check" }),
+  ).toHaveCount(0);
+});
+
+test("editing assertions invalidates results and rejects a late check response", async ({
+  page,
+  context,
+}) => {
+  await fixture(context, true, true);
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  let posted;
+  const data = {
+    artifacts: [{ id: "answer", sha256: "a".repeat(64), bytes: 40 }],
+    receipts: [],
+  };
+  await context.route("**/tasks/fixture-prior/verification", async (route) => {
+    if (route.request().method() === "POST") {
+      posted = route.request().postDataJSON();
+      await pending;
+      return route.fulfill({
+        json: {
+          api_version: 1,
+          verification: {
+            ...data,
+            receipts: [
+              {
+                id: "saved",
+                status: "current",
+                result: {
+                  coverage: {
+                    declared: 1,
+                    checked: 1,
+                    supported: 1,
+                    refuted: 0,
+                    uncovered: 0,
+                  },
+                },
+              },
+            ],
+          },
+        },
+      });
+    }
+    return route.fulfill({ json: { api_version: 1, verification: data } });
+  });
+  await page.goto("http://127.0.0.1:49991/#fixture-prior");
+  await page
+    .getByLabel("Declared assertions (JSON)")
+    .fill('[{"id":"one","operator":"contains","text":"first"}]');
+  await page.getByRole("button", { name: "Check current artifact" }).click();
+  await expect.poll(() => posted).toBeTruthy();
+  expect(posted.expected_sha256).toBe("a".repeat(64));
+  expect(posted.budget).toEqual({
+    max_claims: 8,
+    max_bytes: 65536,
+    max_seconds: 1,
+  });
+  await page
+    .getByLabel("Declared assertions (JSON)")
+    .fill('[{"id":"two","operator":"contains","text":"changed"}]');
+  release();
+  await expect(
+    page.getByRole("button", { name: "Check current artifact" }),
+  ).toBeEnabled();
+  await expect(page.locator("#verification-status")).toContainText(
+    "Draft changed",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Current saved artifact check" }),
+  ).toHaveCount(0);
+});
+
+test("returning to a task does not revive its pre-navigation check response", async ({
+  page,
+  context,
+}) => {
+  const state = await fixture(context, true, true);
+  state.tasks.push({
+    ...structuredClone(completed),
+    id: "other-artifact-task",
+  });
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  let started = false;
+  const data = {
+    artifacts: [{ id: "answer", sha256: "a".repeat(64), bytes: 40 }],
+    receipts: [],
+  };
+  await context.route("**/verification", async (route) => {
+    if (route.request().method() === "POST") {
+      started = true;
+      await pending;
+      return route.fulfill({
+        json: {
+          api_version: 1,
+          verification: {
+            ...data,
+            receipts: [{ id: "old", status: "current", result: {} }],
+          },
+        },
+      });
+    }
+    return route.fulfill({ json: { api_version: 1, verification: data } });
+  });
+  await page.goto("http://127.0.0.1:49991/#fixture-prior");
+  await page.getByRole("button", { name: "Check current artifact" }).click();
+  await expect.poll(() => started).toBeTruthy();
+  await page.evaluate(async () => {
+    location.hash = "other-artifact-task";
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    location.hash = "fixture-prior";
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  release();
+  await expect(
+    page.getByRole("button", { name: "Check current artifact" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("heading", { name: "Current saved artifact check" }),
+  ).toHaveCount(0);
 });
