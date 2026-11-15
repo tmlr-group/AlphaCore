@@ -59,6 +59,7 @@ from alphacore.generation.base import (
     reject_standard_key_overrides,
     with_backend_metadata,
 )
+from alphacore.generation.gateway import gateway_response_identity
 
 _STANDARD_REQUEST_KEYS = frozenset(
     {
@@ -388,10 +389,27 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                 self._stream_timeout,
                 self._execution_control,
             )
+            gateway = getattr(raw, "gateway_identity", {})
         else:
             if self._execution_control is not None:
                 self._execution_control.check()
-            raw = client.chat.completions.create(**kwargs)
+            raw_api = getattr(client.chat.completions, "with_raw_response", None)
+            if raw_api is None:
+                raw = client.chat.completions.create(**kwargs)
+                gateway = {}
+            else:
+                try:
+                    wire = raw_api.create(**kwargs)
+                except Exception as error:
+                    self._observe_gateway(
+                        request, getattr(getattr(error, "response", None), "headers", None)
+                    )
+                    raise
+                try:
+                    gateway = self._observe_gateway(request, wire.headers)
+                    raw = wire.parse()
+                finally:
+                    wire.http_response.close()
         if self._execution_control is not None:
             self._execution_control.check()
         if budget:
@@ -455,6 +473,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             backend_metadata={
                 "response_id": getattr(raw, "id", None),
                 "model": getattr(raw, "model", None),
+                **({"gateway": gateway} if gateway else {}),
                 **({"context_budget": budget} if budget else {}),
                 **(
                     {"parallel_tool_calls_requested": False}
@@ -468,6 +487,23 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             response_logprobs=logprobs,
             provenance=provenance,
         )
+
+    def _observe_gateway(self, request, headers):
+        gateway = gateway_response_identity(headers)
+        if gateway and self._event_observer is not None:
+            try:
+                self._event_observer(
+                    {
+                        "kind": "gateway_response_received",
+                        "request_id": request.request_id,
+                        "group_id": request.group_id,
+                        "sample_id": request.sample_id,
+                        "gateway": gateway,
+                    }
+                )
+            except Exception:
+                pass  # Observers cannot change the canonical generation result.
+        return gateway
 
     def _fit_context(self, kwargs: dict[str, Any]) -> dict[str, int]:
         """Count the complete multimodal prompt on vLLM; never trim history.

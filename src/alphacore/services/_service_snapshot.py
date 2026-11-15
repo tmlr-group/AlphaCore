@@ -74,7 +74,9 @@ def backup(profile, destination, *, native_bundle=None, native_quiesced=False):
     if any(path.is_symlink() for path in (target, *target.parents)):
         raise ValueError("Snapshot directory must not use symbolic links")
     with FileLease.acquire(profile.directory / "operation.lock"):
-        for role in ("web", "worker", "clickhouse", "postgres", "redis", "minio"):
+        from alphacore.services._langfuse_ai import service_images
+
+        for role in service_images(config):
             container = profile._container(config, role)
             if container is not None and container.get("State", {}).get("Running"):
                 raise ValueError("Stop all engine writers before taking a snapshot")
@@ -116,7 +118,7 @@ def backup(profile, destination, *, native_bundle=None, native_quiesced=False):
     }
 
 
-def restore(profile, snapshot, *, target_image_lock=None):
+def restore(profile, snapshot, *, target_image_lock=None, ai_profile=None):
     source = Path(snapshot).expanduser().absolute()
     if any(path.is_symlink() for path in (source, *source.parents)):
         raise ValueError("Snapshot directory must not use symbolic links")
@@ -164,7 +166,7 @@ def restore(profile, snapshot, *, target_image_lock=None):
         "imported": [],
     }
     profile._prepare(
-        new_config(lock, config["ports"]["web"], config["ports"]["media"]),
+        new_config(lock, config["ports"]["web"], config["ports"]["media"], ai=ai_profile),
         restore_progress=progress,
     )
     with FileLease.acquire(profile.directory / "operation.lock"):
@@ -195,4 +197,5 @@ def restore(profile, snapshot, *, target_image_lock=None):
         "started": False,
         "native_bundle": str(native) if native else None,
         "native_restore_owner": "Diana",
+        "ai_requires_explicit_readmission": config.get("ai") is not None and ai_profile is None,
     }

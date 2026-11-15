@@ -16,13 +16,13 @@ from pathlib import Path
 from alphacore.execution.container_runtime.podman_cli import PodmanCLI
 from alphacore.services._langfuse_config import (
     MIB,
-    ROLES,
     SECRET_FIELDS,
     VOLUMES,
     environment,
     new_config,
     new_secrets,
     process,
+    service_name,
     validate_lock,
     validate_ports,
 )
@@ -40,12 +40,13 @@ class LangfuseProfile:
         self.directory = path
         self.cli = cli or PodmanCLI()
 
-    def initialize(self, image_lock=None, *, web_port=19300, media_port=19090):
+    def initialize(self, image_lock=None, *, web_port=19300, media_port=19090, ai_profile=None):
         if image_lock is None:
-            image_lock = json.loads(
-                files("alphacore.services").joinpath("langfuse-images.json").read_text()
+            resource = (
+                "langfuse-ai-images.json" if ai_profile is not None else "langfuse-images.json"
             )
-        config = new_config(image_lock, web_port, media_port)
+            image_lock = json.loads(files("alphacore.services").joinpath(resource).read_text())
+        config = new_config(image_lock, web_port, media_port, ai=ai_profile)
         return self._prepare(config)
 
     def _prepare(self, config, *, restore_progress=None):
@@ -72,27 +73,38 @@ class LangfuseProfile:
             "smtp",
             "enterprise",
         }
+        is_ai = isinstance(config, dict) and config.get("schema") == "alphacore.langfuse-profile.v2"
+        if is_ai:
+            required.add("ai")
         if (
             not isinstance(config, dict)
             or set(config) != required
-            or config["schema"] != "alphacore.langfuse-profile.v1"
+            or config["schema"]
+            not in {"alphacore.langfuse-profile.v1", "alphacore.langfuse-profile.v2"}
             or not isinstance(config["id"], str)
             or not re.fullmatch(r"[0-9a-f]{32}", config["id"])
-            or any(
-                config[key] is not False
-                for key in required - {"schema", "id", "image_lock", "ports"}
-            )
         ):
             raise ValueError("Unsupported optional engine profile")
         if not isinstance(config["ports"], dict) or set(config["ports"]) != {"web", "media"}:
             raise ValueError("Invalid engine port configuration")
         validate_lock(config["image_lock"])
         validate_ports(config["ports"]["web"], config["ports"]["media"])
+        expected = new_config(
+            config["image_lock"],
+            config["ports"]["web"],
+            config["ports"]["media"],
+            ai=config.get("ai") if is_ai else None,
+        )
+        if any(config[key] != value for key, value in expected.items() if key != "id") or any(
+            type(config[key]) is not bool
+            for key in ("autostart", "telemetry", "models", "gateway", "halo", "smtp", "enterprise")
+        ):
+            raise ValueError("Service flags must match the explicit supported profile")
         return config
 
     @staticmethod
     def _name(config, role):
-        return f"alphacore-lf-{config['id'][:16]}-{role}"
+        return service_name(config, role)
 
     @staticmethod
     def _owned(data, config, *, container=False):
@@ -123,9 +135,9 @@ class LangfuseProfile:
             raise ValueError("Invalid private service secrets")
         return values
 
-    def _files(self, config):
+    def _files(self, config, *, environments=None):
         values = self._values()
-        for role, fields in environment(config, values).items():
+        for role, fields in (environments or environment(config, values)).items():
             atomic_bytes(
                 self.directory / f"{role}.env",
                 "".join(f"{key}={value}\n" for key, value in fields.items()).encode(),
@@ -153,21 +165,29 @@ class LangfuseProfile:
                 progress = json.loads(read_bytes(self.directory, "restore.json", limit=64 * 1024))
                 if progress.get("state") != "completed":
                     raise ValueError("Restore is incomplete; recover to a new empty destination")
+            expected = environment(config, self._values())
+            from alphacore.services._langfuse_ai import service_images
+
+            images = service_images(config)
+            if config.get("ai") is not None:
+                import platform
+
+                if platform.system() != "Linux" or platform.machine() != "x86_64":
+                    raise ValueError("The pinned AI beta profile supports Linux amd64 only")
             if not self.cli.rootless():
                 raise ValueError("This service profile requires rootless Podman")
-            for image in config["image_lock"]["images"].values():
+            for image in images.values():
                 if not self.cli.image_exists(image):
                     if not pull:
                         raise ValueError(
                             "Pinned engine images are missing; explicitly admit image pulling"
                         )
                     self.cli.pull(image, timeout=900)
-            expected = environment(config, self._values())
-            for role in ROLES:
+            for role in images:
                 retained = self._container(config, role)
                 if retained is None:
                     continue
-                image = json.loads(self.cli.inspect(config["image_lock"]["images"][role]).stdout)[0]
+                image = json.loads(self.cli.inspect(images[role]).stdout)[0]
                 actual_env = dict(
                     value.split("=", 1)
                     for value in retained.get("Config", {}).get("Env", [])
@@ -180,7 +200,7 @@ class LangfuseProfile:
                         "Existing service image/configuration changed; "
                         "use explicit upgrade recovery"
                     )
-            self._files(config)
+            self._files(config, environments=expected)
             labels = {LABEL: config["id"]}
             pod_name = self._name(config, "pod")
             pod = self.cli.inspect_pod(pod_name, check=False)
@@ -188,13 +208,17 @@ class LangfuseProfile:
                 data = json.loads(pod.stdout)
                 self._owned(data[0] if isinstance(data, list) else data, config)
             else:
+                ports = [
+                    f"127.0.0.1:{config['ports']['web']}:3000",
+                    f"127.0.0.1:{config['ports']['media']}:9002",
+                ]
+                if config.get("gateway"):
+                    port = config["ai"]["gateway"]["port"]
+                    ports.append(f"127.0.0.1:{port}:{port}")
                 self.cli.create_pod(
                     pod_name,
                     labels=labels,
-                    ports=[
-                        f"127.0.0.1:{config['ports']['web']}:3000",
-                        f"127.0.0.1:{config['ports']['media']}:9002",
-                    ],
+                    ports=ports,
                 )
             for role in VOLUMES:
                 name = self._name(config, role + "-data")
@@ -203,7 +227,7 @@ class LangfuseProfile:
                     self._owned(json.loads(volume.stdout)[0], config)
                 else:
                     self.cli.create_volume(name, labels=labels)
-            for role in (*VOLUMES, "web", "worker"):
+            for role in (*VOLUMES, "web", "worker", *(("gateway",) if config["gateway"] else ())):
                 if role == "web":
                     self._wait_services(config, tuple(VOLUMES), seconds=90)
                 elif role == "worker":
@@ -224,7 +248,7 @@ class LangfuseProfile:
                         ":/run/profile/clickhouse-client.xml:ro"
                     )
                 self.cli.run(
-                    config["image_lock"]["images"][role],
+                    images[role],
                     detach=True,
                     name=self._name(config, role),
                     volumes=mounts,
@@ -253,6 +277,8 @@ class LangfuseProfile:
                     ],
                 )
             self._wait_services(config, ("worker",), seconds=180)
+            if config["gateway"]:
+                self._wait_services(config, ("gateway",), seconds=30)
             atomic_json(
                 self.directory / "runtime.json",
                 {
@@ -269,15 +295,18 @@ class LangfuseProfile:
             self, destination, native_bundle=native_bundle, native_quiesced=native_quiesced
         )
 
-    def restore(self, snapshot, *, target_image_lock=None):
+    def restore(self, snapshot, *, target_image_lock=None, ai_profile=None):
         from alphacore.services._service_snapshot import restore
 
-        return restore(self, snapshot, target_image_lock=target_image_lock)
+        return restore(self, snapshot, target_image_lock=target_image_lock, ai_profile=ai_profile)
 
     def stop(self):
         config = self.config()
         with FileLease.acquire(self.directory / "operation.lock"):
-            for role in ("web", "worker", "clickhouse", "postgres", "minio", "redis"):
+            roles = ("web", "worker", "clickhouse", "postgres", "minio", "redis")
+            if config["gateway"]:
+                roles = ("gateway", *roles)
+            for role in roles:
                 container = self._container(config, role)
                 if container is not None and container.get("State", {}).get("Running"):
                     self.cli.stop(container["Id"], stop_timeout=60, timeout=85, check=True)
@@ -288,7 +317,11 @@ class LangfuseProfile:
                 self.cli.stop_pod(self._name(config, "pod"))
         return self.status()
 
-    def _services(self, config, roles=ROLES):
+    def _services(self, config, roles=None):
+        from alphacore.services._langfuse_ai import service_images
+
+        images = service_images(config)
+        roles = tuple(images) if roles is None else roles
         services = []
         for role in roles:
             row = self._container(config, role)
@@ -298,7 +331,7 @@ class LangfuseProfile:
                     "id": row.get("Id") if row else None,
                     "state": row.get("State", {}).get("Status", "unknown") if row else "absent",
                     "running": bool(row and row.get("State", {}).get("Running")),
-                    "image": config["image_lock"]["images"][role],
+                    "image": images[role],
                 }
             )
         return services
@@ -331,9 +364,11 @@ class LangfuseProfile:
             "ports": config["ports"],
             "autostart": False,
             "features": {
-                key: "disabled"
+                key: "configured_beta" if config[key] else "disabled"
                 for key in ("models", "gateway", "halo", "smtp", "enterprise", "telemetry")
             },
+            "ai_model_readiness": "not_probed",
+            "ai_sandbox": "unavailable",
             "native_offline": "independent",
         }
 
@@ -346,6 +381,11 @@ def main(argv=None):
     init.add_argument("--image-lock", type=Path, help="Override the packaged tested image lock")
     init.add_argument("--web-port", type=int, default=19300)
     init.add_argument("--media-port", type=int, default=19090)
+    init.add_argument(
+        "--ai-profile",
+        type=Path,
+        help="Explicit beta configuration; credentials are environment references",
+    )
     start = sub.add_parser("start")
     start.add_argument("--pull", action="store_true")
     sub.add_parser("stop")
@@ -356,6 +396,9 @@ def main(argv=None):
     save.add_argument("--native-quiesced", action="store_true")
     recover = sub.add_parser("restore")
     recover.add_argument("--snapshot", required=True, type=Path)
+    recover.add_argument(
+        "--ai-profile", type=Path, help="Explicitly readmit a beta profile after restore"
+    )
     upgrade = sub.add_parser(
         "upgrade", help="Stage 4.76→4.77 in new volumes; explicit start follows"
     )
@@ -367,6 +410,7 @@ def main(argv=None):
             json.loads(args.image_lock.read_text()) if args.image_lock else None,
             web_port=args.web_port,
             media_port=args.media_port,
+            ai_profile=json.loads(args.ai_profile.read_text()) if args.ai_profile else None,
         )
     elif args.command == "start":
         result = profile.start(pull=args.pull)
@@ -386,7 +430,10 @@ def main(argv=None):
             args.output, native_bundle=native, native_quiesced=args.native_quiesced
         )
     elif args.command == "restore":
-        result = profile.restore(args.snapshot)
+        result = profile.restore(
+            args.snapshot,
+            ai_profile=json.loads(args.ai_profile.read_text()) if args.ai_profile else None,
+        )
     elif args.command == "upgrade":
         lock = json.loads(files("alphacore.services").joinpath("langfuse-images.json").read_text())
         result = profile.restore(args.snapshot, target_image_lock=lock)

@@ -67,6 +67,32 @@ def readiness(cli, services, config):
                 pass
         elif role == "minio":
             results[role] = http_health(config["ports"]["media"], "/minio/health/live")
+        elif role == "gateway":
+            from alphacore.services._langfuse_config import service_name
+
+            if not http_health(config["ai"]["gateway"]["port"], "/ready"):
+                continue
+            try:
+                probe = cli.exec(
+                    service["id"],
+                    [
+                        "wget",
+                        "-qO",
+                        "-",
+                        "-T",
+                        "3",
+                        f"http://{service_name(config, 'pod')}:3000/api/public/health",
+                    ],
+                    timeout=5,
+                    check=False,
+                )
+                value = json.loads(probe.stdout) if probe.ok and len(probe.stdout) <= 16384 else {}
+                results[role] = (
+                    value.get("status") == "OK"
+                    and value.get("version") == config["image_lock"]["release"]
+                )
+            except (PodmanError, ValueError, AttributeError):
+                pass
         else:
             results[role] = http_health(
                 config["ports"]["web"],
