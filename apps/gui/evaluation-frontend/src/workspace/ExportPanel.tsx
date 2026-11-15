@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Card, Input, Progress, Space, Typography } from "antd";
 import { downloadJson, mutation, operation } from "./client";
 import type { Revision } from "./client";
+import ObjectExportPanel from "./ObjectExportPanel";
 
 type Export = Revision<{
   status: string;
@@ -124,7 +125,10 @@ export default function ExportPanel({ runs }: { runs: string[] }) {
                 disabled={active || current.content.status === "completed"}
                 onClick={() =>
                   act(async () => {
-                    await mutation("export.start", { export_id: current.id });
+                    await mutation("export.start", {
+                      export_id: current.id,
+                      expected_version: current.version,
+                    });
                     setCurrent(
                       await operation<Export>("export.get", {
                         export_id: current.id,
@@ -142,6 +146,7 @@ export default function ExportPanel({ runs }: { runs: string[] }) {
                     setCurrent(
                       await mutation<Export>("export.cancel", {
                         export_id: current.id,
+                        expected_version: current.version,
                       }),
                     );
                   })
@@ -176,6 +181,12 @@ export default function ExportPanel({ runs }: { runs: string[] }) {
             </Space>
           </>
         )}
+        <ObjectExportPanel
+          runs={runs}
+          exportId={
+            current?.content.status === "completed" ? current.id : undefined
+          }
+        />
       </Space>
     </Card>
   );

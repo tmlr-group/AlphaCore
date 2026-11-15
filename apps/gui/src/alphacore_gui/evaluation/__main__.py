@@ -20,6 +20,11 @@ def main(argv=None):
     )
     parser.add_argument("--workspace-id", default="local")
     parser.add_argument(
+        "--engine-profile",
+        type=Path,
+        help="Read the explicitly managed default-workspace engine status; never starts it",
+    )
+    parser.add_argument(
         "--register-workspace", nargs=2, action="append", default=[], metavar=("ID", "PATH")
     )
     parser.add_argument(
@@ -35,7 +40,48 @@ def main(argv=None):
     parser.add_argument(
         "--workspace-policy",
         type=Path,
-        help="Server-owned per-workspace provider and callout grants",
+        help="Server-owned per-workspace provider, callout and object destination grants",
+    )
+    parser.add_argument(
+        "--object-targets", type=Path, help="Server-owned immutable HTTP object destinations JSON"
+    )
+    parser.add_argument(
+        "--export-interval",
+        type=int,
+        default=0,
+        help="Enable default-workspace export polling in seconds; 0 disables it",
+    )
+    parser.add_argument(
+        "--observation-targets",
+        type=Path,
+        help="Server-owned OTLP project bindings JSON; no keys are accepted from browser clients",
+    )
+    parser.add_argument(
+        "--evaluation-interval",
+        type=int,
+        default=0,
+        help="Opt in to default-workspace evaluator polling; 0 disables it",
+    )
+    parser.add_argument(
+        "--evaluation-token-ref",
+        default="DIANA_EVALUATION_TOKEN",
+        help="Service credential revalidated before each evaluation admission",
+    )
+    parser.add_argument(
+        "--observation-interval",
+        type=int,
+        default=0,
+        help="Opt in to default-workspace remote indexing in seconds; 0 disables it",
+    )
+    parser.add_argument(
+        "--observation-token-ref",
+        default="DIANA_OBSERVATION_TOKEN",
+        help="Scoped service credential revalidated before each remote indexing operation",
+    )
+    parser.add_argument(
+        "--export-token-ref",
+        default="DIANA_EXPORT_TOKEN",
+        help="Service credential reference, revalidated before every export batch",
     )
     parser.add_argument(
         "--monitor-interval",
@@ -107,14 +153,37 @@ def main(argv=None):
                 print("Initial administrator created.")
         elif args.bootstrap_admin or args.register_workspace:
             parser.error("identity operations require --identity-dir")
+        engine_status = None
+        if args.engine_profile:
+            from alphacore.services.langfuse import LangfuseProfile
+
+            engine_status = LangfuseProfile(args.engine_profile).status
+        observation_targets = (
+            json.loads(args.observation_targets.read_text()) if args.observation_targets else None
+        )
         if args.doctor:
             from alphadiana.research.governance import GovernanceWorkspace
 
+            from alphacore.observation_targets import ObservationTargets
+
+            report = GovernanceWorkspace(
+                root, identity_path=access.path if access else None
+            ).doctor()
+            destinations = ObservationTargets(observation_targets).available()
+            report["capabilities"]["otlp_engine"] = (
+                "configured" if destinations else "not_configured"
+            )
             print(
                 json.dumps(
-                    GovernanceWorkspace(
-                        root, identity_path=access.path if access else None
-                    ).doctor(),
+                    {
+                        **report,
+                        **({"engine": engine_status()} if engine_status else {}),
+                        "observations": {
+                            "destinations": destinations,
+                            "configured_interval_seconds": args.observation_interval,
+                            "autostart": False,
+                        },
+                    },
                     indent=2,
                 )
             )
@@ -137,6 +206,17 @@ def main(argv=None):
             monitor_interval=args.monitor_interval,
             monitor_token_ref=args.monitor_token_ref,
             deliver_alerts=args.deliver_alerts,
+            object_targets=json.loads(args.object_targets.read_text())
+            if args.object_targets
+            else None,
+            export_interval=args.export_interval,
+            export_token_ref=args.export_token_ref,
+            engine_status=engine_status,
+            observation_targets=observation_targets,
+            observation_interval=args.observation_interval,
+            observation_token_ref=args.observation_token_ref,
+            evaluation_interval=args.evaluation_interval,
+            evaluation_token_ref=args.evaluation_token_ref,
         )
     except (ImportError, RuntimeError, ValueError, OSError) as error:
         print(f"alpha-evaluation-dashboard: {error}", file=sys.stderr)

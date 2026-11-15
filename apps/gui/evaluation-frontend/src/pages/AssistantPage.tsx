@@ -6,6 +6,7 @@ import {
   Card,
   Checkbox,
   Input,
+  InputNumber,
   List,
   Select,
   Space,
@@ -18,19 +19,30 @@ import type { Revision } from "../workspace/client";
 import { useWorkspace } from "../workspace/useWorkspace";
 import type { Source } from "../research/model";
 
+type QueryCitation = {
+  kind: "query";
+  operation: string;
+  arguments: object;
+  snapshot_sha256: string;
+};
+type Draft = { operation: string; arguments: Record<string, unknown> };
 type Claim = {
   text: string;
   kind: "evidence" | "hypothesis";
-  sources: Source[];
+  sources: (Source | QueryCitation)[];
 };
 type Execution = {
   id: string;
   name: string;
   status: string;
+  event_cursor?: number;
+  turn_index?: number;
+  tool_operations?: string[];
   sources: Source[];
+  query_evidence?: (QueryCitation & { result: unknown })[];
   results: {
     content: string;
-    analysis?: { claims: Claim[] };
+    analysis?: { claims: Claim[]; drafts?: Draft[] };
     validation_error?: string;
     usage: object;
     seconds: number;
@@ -51,10 +63,10 @@ function initialSource(text: string | null): Source[] {
     return [];
   }
 }
-const key = (source: Source) => JSON.stringify(source);
+const key = (source: Source | QueryCitation) => JSON.stringify(source);
 export default function AssistantPage() {
   const [params] = useSearchParams();
-  const { allowed, error: accessError } = useWorkspace();
+  const { allowed, capability, error: accessError } = useWorkspace();
   const [sources, setSources] = useState<Source[]>(() =>
     initialSource(params.get("source")),
   );
@@ -72,12 +84,30 @@ export default function AssistantPage() {
   const [question, setQuestion] = useState(
     "Explain the selected solver evidence. Distinguish facts from hypotheses.",
   );
+  const [includeReports, setIncludeReports] = useState(false);
+  const [queryText, setQueryText] = useState("[]");
+  const [allowDrafts, setAllowDrafts] = useState(false);
+  const [maxTokens, setMaxTokens] = useState(128);
+  const [maxCalls, setMaxCalls] = useState(1);
+  const [toolOperations, setToolOperations] = useState<string[]>([]);
+  const [followup, setFollowup] = useState("");
+  const [transcript, setTranscript] = useState<{
+    id: string;
+    messages: { role: string; content: unknown; tool_calls?: unknown }[];
+  } | null>(null);
+  const [queryPreview, setQueryPreview] = useState<unknown>(null);
   const [saved, setSaved] = useState<Execution[]>([]);
   const [active, setActive] = useState<Execution | null>(null);
   const [events, setEvents] = useState<Record<string, unknown>[]>([]);
   const [rubrics, setRubrics] = useState<{ id: string; name: string }[]>([]);
   const [rubric, setRubric] = useState("");
   const [action, setAction] = useState<Revision | null>(null);
+  const currentAction =
+    action?.content.execution_id === active?.id ? action : null;
+  const [applied, setApplied] = useState<{
+    action_id: string;
+    result: unknown;
+  } | null>(null);
   const [queue, setQueue] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -153,6 +183,33 @@ export default function AssistantPage() {
     } finally {
       setBusy(false);
     }
+  }
+  function investigationQueries() {
+    const custom = JSON.parse(queryText);
+    if (!Array.isArray(custom))
+      throw new Error("Saved evidence queries must be a list");
+    return [
+      ...(includeReports
+        ? sources.map((source) => ({
+            operation: "workflow.report",
+            arguments: { source },
+          }))
+        : []),
+      ...custom,
+    ];
+  }
+  async function previewDraft(draft: Draft) {
+    if (!active) throw new Error("Open a completed assistant response");
+    setAction(null);
+    setApplied(null);
+    setQueue("");
+    setAction(
+      await mutation<Revision>("assistant.action_preview", {
+        execution_id: active.id,
+        operation: draft.operation,
+        arguments: draft.arguments,
+      }),
+    );
   }
   async function load(more = false) {
     const page = await operation<{
@@ -251,8 +308,86 @@ export default function AssistantPage() {
             onChange={setConnection}
             style={{ width: "100%" }}
           />
+          <Checkbox
+            checked={includeReports}
+            onChange={(event) => setIncludeReports(event.target.checked)}
+          >
+            Include delivered-context reports (up to 8 sources)
+          </Checkbox>
+          <details>
+            <summary>Saved evidence queries</summary>
+            <Input.TextArea
+              aria-label="Investigation queries"
+              value={queryText}
+              onChange={(event) => setQueryText(event.target.value)}
+              rows={5}
+            />
+          </details>
+          <Button
+            disabled={!allowed("assistant.evidence")}
+            onClick={() =>
+              act(async () =>
+                setQueryPreview(
+                  await operation("assistant.evidence", {
+                    queries: investigationQueries(),
+                  }),
+                ),
+              )
+            }
+          >
+            Preview investigation evidence
+          </Button>
+          {queryPreview !== null && (
+            <details>
+              <summary>Checked query preview</summary>
+              <pre
+                style={{
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                  maxHeight: 400,
+                  overflow: "auto",
+                }}
+              >
+                {JSON.stringify(queryPreview, null, 2)}
+              </pre>
+            </details>
+          )}
+          <Checkbox
+            checked={allowDrafts}
+            onChange={(event) => setAllowDrafts(event.target.checked)}
+          >
+            Request prompt, evaluator, dashboard or review draft proposals
+          </Checkbox>
+          <InputNumber
+            aria-label="Assistant output token budget"
+            min={1}
+            max={4096}
+            value={maxTokens}
+            onChange={(value) => setMaxTokens(value ?? 128)}
+          />
+          <InputNumber
+            aria-label="Assistant call budget"
+            min={1}
+            max={8}
+            value={maxCalls}
+            onChange={(value) => setMaxCalls(value ?? 1)}
+          />
+          <Select
+            mode="multiple"
+            aria-label="Admitted read-only assistant tools"
+            placeholder="Optional read-only investigation tools"
+            value={toolOperations}
+            onChange={setToolOperations}
+            style={{ width: "100%" }}
+            options={(capability?.assistant_read_tools ?? []).map((value) => ({
+              value,
+            }))}
+          />
           <Space wrap>
-            <Tag>1 call maximum · 128 output tokens · 120 seconds</Tag>
+            <Tag>
+              {maxCalls} calls maximum per turn · {maxTokens} output tokens per
+              call · 120 seconds
+            </Tag>
             <Button
               type="primary"
               loading={busy}
@@ -263,17 +398,23 @@ export default function AssistantPage() {
                   if (!selected) throw new Error("Select a saved connection.");
                   setAction(null);
                   setQueue("");
+                  setApplied(null);
                   setActive(
                     await mutation<Execution>("assistant.prepare", {
                       question,
                       sources,
+                      queries: investigationQueries(),
+                      allow_drafts: allowDrafts,
+                      ...(toolOperations.length
+                        ? { tool_operations: toolOperations }
+                        : {}),
                       connection: {
                         id: selected.id,
                         version: selected.version,
                       },
                       limits: {
-                        max_calls: 1,
-                        max_output_tokens: 128,
+                        max_calls: maxCalls,
+                        max_output_tokens: maxTokens,
                         deadline_seconds: 120,
                       },
                     }),
@@ -344,6 +485,87 @@ export default function AssistantPage() {
           }
         >
           <Space orientation="vertical" style={{ width: "100%" }}>
+            <Input.TextArea
+              aria-label="Assistant follow-up question"
+              value={followup}
+              onChange={(event) => setFollowup(event.target.value)}
+              rows={2}
+            />
+            <Space wrap>
+              <Button
+                disabled={
+                  busy ||
+                  !followup.trim() ||
+                  !active.event_cursor ||
+                  !["completed", "invalid_output", "cancelled"].includes(
+                    active.status,
+                  ) ||
+                  !allowed("assistant.continue")
+                }
+                onClick={() =>
+                  act(async () => {
+                    await mutation("assistant.continue", {
+                      execution_id: active.id,
+                      question: followup,
+                      expected_cursor: active.event_cursor,
+                      limits: {
+                        max_calls: maxCalls,
+                        max_output_tokens: maxTokens,
+                        deadline_seconds: 120,
+                      },
+                    });
+                    setActive(
+                      await operation("execution.get", {
+                        execution_id: active.id,
+                      }),
+                    );
+                    setFollowup("");
+                  })
+                }
+              >
+                Prepare follow-up
+              </Button>
+              <Button
+                disabled={busy || !allowed("assistant.conversation")}
+                onClick={() =>
+                  act(async () => {
+                    setTranscript(
+                      await operation("assistant.conversation", {
+                        execution_id: active.id,
+                      }),
+                    );
+                  })
+                }
+              >
+                Open conversation transcript
+              </Button>
+              <Tag>Turn {(active.turn_index ?? 0) + 1}</Tag>
+            </Space>
+            {transcript?.id === active.id && (
+              <details open>
+                <summary>Retained conversation</summary>
+                {transcript.messages.map((entry, index) => (
+                  <div key={index}>
+                    <Tag>{entry.role}</Tag>
+                    <pre
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                        maxHeight: 300,
+                        overflow: "auto",
+                      }}
+                    >
+                      {typeof entry.content === "string"
+                        ? entry.content
+                        : JSON.stringify(entry.content, null, 2)}
+                      {entry.tool_calls
+                        ? JSON.stringify(entry.tool_calls, null, 2)
+                        : ""}
+                    </pre>
+                  </div>
+                ))}
+              </details>
+            )}
             {active.error && (
               <Alert type="error" title={active.error.message} />
             )}{" "}
@@ -374,14 +596,39 @@ export default function AssistantPage() {
                             <Typography.Text>{claim.text}</Typography.Text>
                           </Space>
                           <Space wrap>
-                            {claim.sources.map((source) => (
-                              <Link
-                                key={key(source)}
-                                to={`/research?${new URLSearchParams({ run: source.run_id, source: key(source) })}`}
-                              >
-                                Source row {source.line}
-                              </Link>
-                            ))}
+                            {claim.sources.map((source) =>
+                              "run_id" in source ? (
+                                <Link
+                                  key={key(source)}
+                                  to={`/research?${new URLSearchParams({ run: source.run_id, source: key(source) })}`}
+                                >
+                                  Source row {source.line}
+                                </Link>
+                              ) : (
+                                <details key={key(source)}>
+                                  <summary>
+                                    {source.operation} ·{" "}
+                                    {source.snapshot_sha256.slice(0, 12)}
+                                  </summary>
+                                  <pre
+                                    style={{
+                                      whiteSpace: "pre-wrap",
+                                      overflowWrap: "anywhere",
+                                    }}
+                                  >
+                                    {JSON.stringify(
+                                      active.query_evidence?.find(
+                                        (item) =>
+                                          item.snapshot_sha256 ===
+                                          source.snapshot_sha256,
+                                      ),
+                                      null,
+                                      2,
+                                    )}
+                                  </pre>
+                                </details>
+                              ),
+                            )}
                           </Space>
                         </Space>
                       </List.Item>
@@ -396,6 +643,28 @@ export default function AssistantPage() {
                   {result.seconds.toFixed(2)} s · actual usage{" "}
                   {JSON.stringify(result.usage)}
                 </Typography.Text>
+                {result.analysis?.drafts?.map((draft, index) => (
+                  <Card
+                    key={index}
+                    size="small"
+                    title={`Proposed ${draft.operation}`}
+                  >
+                    <pre
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {JSON.stringify(draft.arguments, null, 2)}
+                    </pre>
+                    <Button
+                      disabled={!allowed("assistant.action_preview") || busy}
+                      onClick={() => act(() => previewDraft(draft))}
+                    >
+                      Preview proposed draft
+                    </Button>
+                  </Card>
+                ))}
               </Card>
             ))}
             <details>
@@ -432,44 +701,74 @@ export default function AssistantPage() {
                     disabled={!allowed("assistant.action_preview") || !rubric}
                     onClick={() =>
                       act(async () =>
-                        setAction(
-                          await mutation<Revision>("assistant.action_preview", {
-                            execution_id: active.id,
-                            operation: "create_queue",
-                            arguments: {
-                              name: "Assistant evidence review",
-                              rubric_id: rubric,
-                              sources: active.sources,
-                            },
-                          }),
-                        ),
+                        previewDraft({
+                          operation: "create_queue",
+                          arguments: {
+                            name: "Assistant evidence review",
+                            rubric_id: rubric,
+                            sources: active.sources,
+                          },
+                        }),
                       )
                     }
                   >
                     Preview review-queue action
                   </Button>
-                  {action && (
+                  {currentAction && (
                     <>
                       <Alert
                         type="info"
-                        title="Review draft preview"
-                        description={`${active.sources.length} checked sources will enter the selected rubric queue.`}
+                        title="Validated native draft preview"
+                        description={
+                          <pre
+                            style={{
+                              whiteSpace: "pre-wrap",
+                              overflowWrap: "anywhere",
+                            }}
+                          >
+                            {JSON.stringify(
+                              currentAction.content.validated_preview,
+                              null,
+                              2,
+                            )}
+                          </pre>
+                        }
                       />
                       <Button
-                        disabled={!allowed("assistant.action_approve")}
+                        disabled={!allowed("assistant.action_approve") || busy}
                         onClick={() =>
                           act(async () => {
                             const result = await operation<{ id: string }>(
                               "assistant.action_approve",
-                              { action_id: action.id, approved: true },
+                              { action_id: currentAction.id, approved: true },
                             );
-                            setQueue(result.id);
+                            if (
+                              currentAction.content.operation === "create_queue"
+                            )
+                              setQueue(result.id);
+                            setApplied({ action_id: currentAction.id, result });
                           })
                         }
                       >
                         Approve this draft action
                       </Button>
                     </>
+                  )}
+                  {applied && applied.action_id === currentAction?.id && (
+                    <Alert
+                      type="success"
+                      title="Native draft applied"
+                      description={
+                        <pre
+                          style={{
+                            whiteSpace: "pre-wrap",
+                            overflowWrap: "anywhere",
+                          }}
+                        >
+                          {JSON.stringify(applied.result, null, 2)}
+                        </pre>
+                      }
+                    />
                   )}
                   {queue && (
                     <Link

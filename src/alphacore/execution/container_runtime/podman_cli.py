@@ -183,6 +183,44 @@ class PodmanCLI:
     def pull(self, image: str, *, timeout: float | None = None) -> PodmanResult:
         return self._run(["pull", normalize_podman_image_ref(image)], timeout=timeout)
 
+    def create_pod(self, name: str, *, ports: Sequence[str], labels: Mapping[str, str]) -> str:
+        args = ["pod", "create", "--name", name]
+        for port in ports:
+            args.extend(["--publish", port])
+        for key, value in sorted(labels.items()):
+            args.extend(["--label", f"{key}={value}"])
+        return self._run(args).stdout.strip()
+
+    def inspect_pod(self, name: str, *, check: bool = True) -> PodmanResult:
+        return self._run(["pod", "inspect", name], check=check)
+
+    def inspect_container(self, name: str, *, check: bool = True) -> PodmanResult:
+        return self._run(["container", "inspect", name], check=check)
+
+    def stop_pod(self, name: str, *, timeout: float = 120) -> PodmanResult:
+        return self._run(["pod", "stop", "--time", "60", name], timeout=timeout)
+
+    def kill(self, container_id: str, *, signal: str = "KILL") -> PodmanResult:
+        return self._run(["kill", "--signal", signal, container_id])
+
+    def create_volume(self, name: str, *, labels: Mapping[str, str]) -> str:
+        args = ["volume", "create"]
+        for key, value in sorted(labels.items()):
+            args.extend(["--label", f"{key}={value}"])
+        return self._run([*args, name]).stdout.strip()
+
+    def inspect_volume(self, name: str, *, check: bool = True) -> PodmanResult:
+        return self._run(["volume", "inspect", name], check=check)
+
+    def export_volume(self, name: str, output: str, *, timeout: float = 300) -> PodmanResult:
+        return self._run(["volume", "export", "--output", output, name], timeout=timeout)
+
+    def import_volume(self, name: str, source: str, *, timeout: float = 300) -> PodmanResult:
+        return self._run(["volume", "import", name, source], timeout=timeout)
+
+    def remove_volume(self, name: str) -> PodmanResult:
+        return self._run(["volume", "rm", name])
+
     def build(
         self,
         context: str,

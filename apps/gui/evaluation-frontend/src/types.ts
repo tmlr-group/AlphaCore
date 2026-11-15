@@ -1,4 +1,6 @@
 export interface RunSummary {
+  score_contract?: Record<string, unknown>;
+  benchmark_metrics?: Record<string, { mean: number; count: number; min: number; max: number }>;
   run_id: string;
   agent: string;
   agent_version: string;
@@ -6,23 +8,23 @@ export interface RunSummary {
   total_tasks: number;
   completed: number;
   failed: number;
-  accuracy: number;
-  accuracy_total: number;
+  accuracy: number | null;
+  accuracy_total: number | null;
   expected_sample_count?: number;
   valid_scored?: number;
   missing_samples?: number;
   missing_tasks?: number;
   strict_report_issues?: string[];
-  mean_score: number;
-  mean_wall_time_sec: number;
+  mean_score: number | null;
+  mean_wall_time_sec: number | null;
   total_tokens: { prompt_tokens: number; completion_tokens: number };
-  per_category: Record<string, number>;
+  per_category: Record<string, number | null>;
   error_distribution: Record<string, number>;
   model: string;
   num_samples: number;
   samples_independent: boolean;
-  pass_at_k: number;
-  avg_at_k: number;
+  pass_at_k: number | null;
+  avg_at_k: number | null;
   per_category_pass_at_k: Record<string, number>;
   per_category_avg_at_k: Record<string, number>;
   timestamp: string;

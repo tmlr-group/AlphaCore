@@ -1,0 +1,12 @@
+{
+  "schema": "alphacore.langfuse-images.v1",
+  "release": "4.77.0",
+  "images": {
+    "web": "docker.langfuse.com/langfuse/langfuse@sha256:0abfa4e216bc452cdbad7c96fb7b8c8f882b5e7039430cb05f209c1735acbd6c",
+    "worker": "docker.langfuse.com/langfuse/langfuse-worker@sha256:1bc3597ff4c953e98ff9ee474a7d634e97664e4df298fdf20f13ecc834c89438",
+    "postgres": "docker.io/library/postgres@sha256:6f7593c161689b6b02c78668b314af7da8811b592c5519108c57a49d0b6ad788",
+    "redis": "docker.io/library/redis@sha256:2e3eb11462c4e3759e6972678dd051d150ff54b1e60714b3c33b701260172a90",
+    "clickhouse": "docker.io/clickhouse/clickhouse-server@sha256:6eb24df16477b65c87b772a56eb341a9624529491856c103e74c537db59669f1",
+    "minio": "cgr.dev/chainguard/minio@sha256:96b6cf3e14084d3427ec46de10c2873af61b945ad9272eec266cfc8df551cba5"
+  }
+}

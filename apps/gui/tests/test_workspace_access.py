@@ -44,6 +44,24 @@ def authenticated(tmp_path):
         configs_dir=tmp_path / "configs",
         identity_dir=identity.directory,
         workspace_id="alpha",
+        engine_status=lambda: {"ready": True, "release": "fixture-alpha-only"},
+        object_targets={
+            "archive": {"url": "http://127.0.0.1:9/objects", "credential_ref": "EXPORT_KEY"}
+        },
+        observation_targets={
+            "local-index": {
+                "base_url": "http://127.0.0.1:9",
+                "project_id": "alpha-project",
+                "public_key_ref": "OBS_PUBLIC",
+                "secret_key_ref": "OBS_SECRET",
+            }
+        },
+        workspace_policy={
+            "providers": {},
+            "callouts": {},
+            "objects": {"alpha": ["archive"]},
+            "observations": {"alpha": ["local-index"]},
+        },
     )
     with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         yield client, identity, tokens
@@ -59,6 +77,34 @@ def operation(client, tokens, name, arguments=None, role="admin", workspace="alp
         json=arguments or {},
         headers=headers(tokens, role, workspace),
     )
+
+
+def test_engine_status_is_scoped_read_only_and_cannot_start_services(authenticated):
+    client, _, tokens = authenticated
+    alpha = operation(client, tokens, "engine.status", role="viewer")
+    assert alpha.status_code == 200 and alpha.json()["release"] == "fixture-alpha-only"
+    bravo = operation(client, tokens, "engine.status", workspace="bravo")
+    assert bravo.status_code == 200 and bravo.json() == {"configured": False, "autostart": False}
+    assert operation(client, tokens, "engine.start").status_code == 422
+    doctor = operation(client, tokens, "governance.doctor", role="viewer")
+    assert doctor.json()["engine"] == alpha.json()
+
+
+def test_observation_destinations_are_workspace_scoped_and_admin_admitted(authenticated):
+    client, _, tokens = authenticated
+    alpha = operation(client, tokens, "mirror.destinations", role="viewer")
+    assert alpha.status_code == 200 and alpha.json()[0]["project_id"] == "alpha-project"
+    assert operation(client, tokens, "mirror.destinations", workspace="bravo").json() == []
+    arguments = {
+        "source": {"kind": "run", "id": "saved"},
+        "destination": "local-index",
+        "request_id": "prepare-index",
+    }
+    for role in ("viewer", "reviewer", "editor"):
+        assert operation(client, tokens, "mirror.prepare", arguments, role=role).status_code == 403
+    assert operation(
+        client, tokens, "mirror.prepare", arguments, workspace="bravo"
+    ).status_code in {404, 422}
 
 
 def test_unauthenticated_and_cross_workspace_reads_fail(authenticated):
@@ -93,6 +139,80 @@ def test_unauthenticated_and_cross_workspace_reads_fail(authenticated):
     people = operation(client, tokens, "people.list", role="viewer")
     assert people.status_code == 200
     assert all(set(person) == {"subject", "username", "role"} for person in people.json())
+
+
+def test_object_storage_grants_and_revocation_share_native_authority(authenticated):
+    client, _, tokens = authenticated
+    available = operation(client, tokens, "export.targets")
+    assert available.json() == [{"id": "archive", "profile": "http-immutable-v1"}]
+    assert "127.0.0.1" not in available.text and "EXPORT_KEY" not in available.text
+    assert operation(client, tokens, "export.targets", workspace="bravo").json() == []
+    assert operation(client, tokens, "export.schedule_tick", role="editor").status_code == 403
+    arguments = {
+        "schedule_id": "hourly",
+        "expected_version": 0,
+        "content": {
+            "run_ids": ["alpha"],
+            "page_size": 100,
+            "interval_seconds": 3600,
+            "destination": "archive",
+            "enabled": True,
+        },
+        "request_id": "schedule",
+    }
+    assert (
+        operation(client, tokens, "export.schedule_save", arguments, workspace="bravo").status_code
+        == 422
+    )
+    key = client.post(
+        "/api/auth/keys", json={"scopes": ["read", "manage"]}, headers=headers(tokens)
+    ).json()
+    scoped = {"Authorization": "Bearer " + key["token"], "X-Workspace-Id": "alpha"}
+    saved = client.post(
+        "/api/research/operations/export.schedule_save", json=arguments, headers=scoped
+    )
+    assert saved.status_code == 200
+    assert operation(client, tokens, "export.scheduler_status").json()["autostart"] is False
+    client.post(
+        "/api/auth/keys/revoke",
+        json={"credential_id": key["credential_id"]},
+        headers=headers(tokens),
+    ).raise_for_status()
+    assert (
+        client.post(
+            "/api/research/operations/export.schedule_tick", json={}, headers=scoped
+        ).status_code
+        == 403
+    )
+    events = operation(client, tokens, "history.list").json()["items"]
+    assert any(
+        e["credential_id"] == key["credential_id"] and e["operation"] == "save_export_schedule"
+        for e in events
+    )
+
+
+def test_native_workflow_requires_same_workspace_source_and_fresh_row(authenticated):
+    client, identity, tokens = authenticated
+    source = operation(client, tokens, "observe", {"run_id": "alpha"}).json()["items"][0]["source"]
+    path = identity.root_for("alpha") / "alpha.jsonl"
+    original = path.read_bytes()
+    graph = operation(client, tokens, "workflow.graph", {"source": source}, role="viewer")
+    assert graph.status_code == 200 and "PRIVATE-alpha" not in graph.text
+    assert graph.json()["source"] == source
+    assert graph.json()["identity"]["source_sha256"] == source["sha256"]
+    assert path.read_bytes() == original
+    assert (
+        operation(
+            client, tokens, "workflow.graph", {"source": source}, workspace="bravo"
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get("/api/runs/alpha/workflow", headers=headers(tokens, "viewer")).status_code == 403
+    )
+    path.write_bytes(original.replace(b'"wrong"', b'"changed"'))
+    stale = operation(client, tokens, "workflow.graph", {"source": source}, role="viewer")
+    assert stale.status_code == 422 and "changed" in stale.json()["detail"]
 
 
 def test_reviewer_cannot_edit_assets_and_authenticated_attribution_wins(authenticated):
@@ -236,3 +356,82 @@ def test_workspace_admin_cannot_use_ungranted_server_secrets_or_legacy_host_conf
         == 403
     )
     assert client.get("/api/runs/alpha", headers=headers(tokens)).status_code == 403
+
+
+def test_media_payload_and_price_operations_keep_role_and_workspace_boundaries(authenticated):
+    import base64
+
+    client, _, tokens = authenticated
+    source = operation(client, tokens, "observe", {"run_id": "alpha"}, role="viewer").json()[
+        "items"
+    ][0]["source"]
+    assert (
+        operation(client, tokens, "media.list", {"source": source}, role="viewer").status_code
+        == 200
+    )
+    for role in ("viewer", "reviewer"):
+        assert (
+            operation(
+                client,
+                tokens,
+                "media.upload",
+                {
+                    "source": source,
+                    "name": "supplement",
+                    "data_base64": base64.b64encode(b"public").decode(),
+                    "request_id": "upload-" + role,
+                },
+                role=role,
+            ).status_code
+            == 403
+        )
+        assert operation(client, tokens, "pricing.save", {}, role=role).status_code == 403
+        assert operation(client, tokens, "evaluation.activate", {}, role=role).status_code == 403
+    uploaded = operation(
+        client,
+        tokens,
+        "media.upload",
+        {
+            "source": source,
+            "name": "supplement",
+            "data_base64": base64.b64encode(b"public").decode(),
+            "request_id": "upload",
+        },
+        role="editor",
+    )
+    assert uploaded.status_code == 200
+    media = operation(client, tokens, "media.list", {"source": source}, role="viewer").json()[
+        "items"
+    ][0]
+    read = operation(
+        client, tokens, "media.read", {"source": source, "media_id": media["id"]}, role="viewer"
+    )
+    assert base64.b64decode(read.json()["data_base64"]) == b"public"
+    assert (
+        operation(
+            client,
+            tokens,
+            "media.read",
+            {"source": source, "media_id": media["id"]},
+            workspace="bravo",
+        ).status_code
+        == 403
+    )
+    payload = operation(
+        client, tokens, "payload.read", {"source": source, "path": ["problem"]}, role="viewer"
+    )
+    assert (
+        payload.status_code == 200
+        and base64.b64decode(payload.json()["data_base64"]) == b"Public input"
+    )
+    assert (
+        operation(
+            client,
+            tokens,
+            "payload.read",
+            {"source": source, "path": ["ground_truth"]},
+            role="viewer",
+        ).status_code
+        == 422
+    )
+    assert operation(client, tokens, "pricing.save", {}, role="editor").status_code == 403

@@ -49,7 +49,8 @@ def create_server(client: WorkspaceClient, *, operations=None):
                     not in {"export.prepare", "export.start", "export.cancel", "export.recover"},
                     destructiveHint=op["scope"] == "retain",
                     idempotentHint=True,
-                    openWorldHint=op["scope"] in {"notify", "trial", "experiment"},
+                    openWorldHint=op["scope"] in {"notify", "trial", "experiment"}
+                    or name in {"export.publish_step", "export.schedule_tick"},
                 ),
             )
             for name, op in (await admitted()).items()

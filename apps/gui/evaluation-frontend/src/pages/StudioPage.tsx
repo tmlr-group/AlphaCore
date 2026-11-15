@@ -956,6 +956,36 @@ export default function StudioPage() {
                                     {JSON.stringify(r.usage)}
                                   </Typography.Text>
                                 ))}
+                              <Button
+                                disabled={
+                                  busy ||
+                                  trial.status !== "completed" ||
+                                  !allowed("trial.select")
+                                }
+                                onClick={() =>
+                                  act(async () => {
+                                    const selected = await mutation<Revision>(
+                                      "trial.select",
+                                      {
+                                        trial_id: trial.id,
+                                        variant_name: v.name,
+                                        selection_id: trial.id + ":" + v.name,
+                                        expected_version: 0,
+                                      },
+                                    );
+                                    setParams((previous) => {
+                                      const next = new URLSearchParams(
+                                        previous,
+                                      );
+                                      next.set("tab", "experiments");
+                                      next.set("selection", selected.id);
+                                      return next;
+                                    });
+                                  })
+                                }
+                              >
+                                Save variant and open experiment
+                              </Button>
                             </Card>
                           </Col>
                         ))}

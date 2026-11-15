@@ -16,6 +16,7 @@ import { downloadJson, mutation, operation } from "./client";
 import type { Revision } from "./client";
 import { useWorkspace } from "./useWorkspace";
 import { listRuns } from "../api";
+import EvaluationLifecycle from "./EvaluationLifecycle";
 
 type Rubric = {
   id: string;
@@ -173,6 +174,16 @@ export default function StudioEvaluations() {
       {(error || accessError) && (
         <Alert type="error" title={error || accessError} />
       )}
+      <EvaluationLifecycle
+        ruleId={currentRule?.id ?? ""}
+        version={currentRule?.version ?? 0}
+        isModel={
+          definitions.find(
+            (row) => row.id === currentRule?.content.evaluator.id,
+          )?.content.kind === "llm"
+        }
+        onExecution={setExecution}
+      />
       <Card title="Versioned evaluator">
         <Space orientation="vertical" style={{ width: "100%" }}>
           <Select

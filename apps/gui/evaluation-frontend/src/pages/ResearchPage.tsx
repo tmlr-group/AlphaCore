@@ -34,6 +34,12 @@ import type {
   Value,
 } from "../research/model";
 import SequenceGraph from "../research/SequenceGraph";
+import SourceFlow from "../research/SourceFlow";
+import SourceIO from "../research/SourceIO";
+import SourcePrices from "../research/SourcePrices";
+import { operation } from "../workspace/client";
+import ObservationIndex from "../research/ObservationIndex";
+import RemoteIndex from "../research/RemoteIndex";
 import Discussions from "../research/Discussions";
 import { useWorkspace } from "../workspace/useWorkspace";
 
@@ -144,11 +150,39 @@ export default function ResearchPage() {
   }, [refresh]);
 
   const sourceText = params.get("source");
+  const linkedCase = params.get("case");
+  const linkedCaseVersion = params.get("case_version");
+  useEffect(() => {
+    if (!linkedCase) return;
+    const controller = new AbortController();
+    research<Case[]>(
+      `cases/${encodeURIComponent(linkedCase)}/history`,
+      undefined,
+      controller.signal,
+    )
+      .then((history) => {
+        if (controller.signal.aborted) return;
+        const selected = linkedCaseVersion
+          ? history.filter((item) => item.version === Number(linkedCaseVersion))
+          : history;
+        if (!selected.length)
+          throw new Error("The linked case version is unavailable");
+        setCaseHistory(selected);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setError(String(error));
+      });
+    return () => controller.abort();
+  }, [linkedCase, linkedCaseVersion]);
   useEffect(() => {
     const controller = new AbortController();
     if (sourceText && !queueId) {
       try {
-        research<Evidence>("inspect", JSON.parse(sourceText), controller.signal)
+        operation<Evidence>(
+          "inspect.summary",
+          { source: JSON.parse(sourceText) },
+          controller.signal,
+        )
           .then(setEvidence)
           .catch((e) => {
             if (!controller.signal.aborted) setError(String(e));
@@ -335,12 +369,41 @@ export default function ResearchPage() {
         />
       )}
       <Tabs
+        activeKey={params.get("workspace_tab") ?? "inspect"}
+        onChange={(workspace_tab) => navigate({ workspace_tab })}
         items={[
           {
             key: "inspect",
             label: "Inspect & review",
             children: (
               <Row gutter={[16, 16]}>
+                {run && allowed("mirror.streams") && (
+                  <Col xs={24}>
+                    <RemoteIndex
+                      key={run}
+                      run={run}
+                      canManage={allowed("mirror.prepare")}
+                    />
+                  </Col>
+                )}
+                {run && allowed("index.status") && (
+                  <Col xs={24}>
+                    <ObservationIndex
+                      key={run}
+                      run={run}
+                      canIndex={allowed("index.step")}
+                      onSelect={setSelected}
+                      onInspect={(source) =>
+                        navigate({
+                          source: sourceParam(source),
+                          queue: null,
+                          position: null,
+                          step: null,
+                        })
+                      }
+                    />
+                  </Col>
+                )}
                 <Col xs={24} lg={8}>
                   <Card title="Source evidence">
                     <Space orientation="vertical" style={{ width: "100%" }}>
@@ -505,15 +568,28 @@ export default function ResearchPage() {
                     >
                       {current ? (
                         <>
-                          <Space wrap>
+                          <Space
+                            wrap
+                            style={{ width: "100%" }}
+                            styles={{ item: { minWidth: 0, maxWidth: "100%" } }}
+                          >
                             <Tag>Source line {current.source.line}</Tag>
                             <Tag>Sample {current.sample_index}</Tag>
-                            <Tag>Attempt {current.attempt_id ?? "Unknown"}</Tag>
+                            <Tag
+                              style={{
+                                whiteSpace: "normal",
+                                overflowWrap: "anywhere",
+                              }}
+                            >
+                              Attempt {current.attempt_id ?? "Unknown"}
+                            </Tag>
                             <Tag>
                               Official score{" "}
                               {current.official_score.score ?? "Unknown"}
                             </Tag>
-                            <Text copyable>{current.source.sha256}</Text>
+                            <Text copyable style={{ overflowWrap: "anywhere" }}>
+                              {current.source.sha256}
+                            </Text>
                           </Space>
                           <Space wrap style={{ marginTop: 12 }}>
                             <Link
@@ -527,9 +603,46 @@ export default function ResearchPage() {
                               Ask about this evidence
                             </Link>
                           </Space>
+                          {current.payload_coverage?.startsWith("partial") && (
+                            <Alert
+                              type="info"
+                              title="This preview is partial. Open Full IO and media to read or download the complete public payload."
+                            />
+                          )}
                           <Tabs
-                            defaultActiveKey="task"
+                            activeKey={params.get("tab") ?? "task"}
+                            onChange={(tab) => navigate({ tab })}
                             items={[
+                              {
+                                key: "media",
+                                label: "Full IO and media",
+                                children: (
+                                  <SourceIO
+                                    key={JSON.stringify(current.source)}
+                                    source={current.source}
+                                    canEdit={allowed("media.upload")}
+                                  />
+                                ),
+                              },
+                              {
+                                key: "prices",
+                                label: "Prices and estimates",
+                                children: (
+                                  <SourcePrices
+                                    key={current.source.run_id}
+                                    run={current.source.run_id}
+                                    canManage={allowed("pricing.save")}
+                                    canEdit={allowed("pricing.freeze")}
+                                  />
+                                ),
+                              },
+                              {
+                                key: "workflow",
+                                label: "Workflow & information flow",
+                                children: (
+                                  <SourceFlow source={current.source} />
+                                ),
+                              },
                               {
                                 key: "assets",
                                 label: "Consumed prompts and skills",
@@ -1144,7 +1257,10 @@ export default function ResearchPage() {
       <Modal
         title="Case history"
         open={caseHistory !== null}
-        onCancel={() => setCaseHistory(null)}
+        onCancel={() => {
+          setCaseHistory(null);
+          navigate({ case: null, case_version: null });
+        }}
         footer={null}
       >
         <JsonView value={caseHistory} />

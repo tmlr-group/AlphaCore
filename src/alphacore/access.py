@@ -278,6 +278,27 @@ class AccessStore:
             row["subject"], row["username"], workspace_id, row["role"], scopes, row["id"]
         )
 
+    def refresh(self, actor):
+        """Recheck an admitted background principal without retaining its bearer token."""
+        if actor.profile != "authenticated":
+            raise AccessDenied("Only an authenticated credential can be refreshed")
+        with self._db() as db:
+            row = db.execute(
+                """SELECT c.*,u.username,m.role FROM credentials c
+                JOIN users u ON u.id=c.subject AND u.active=1
+                JOIN members m ON m.subject=c.subject AND m.workspace_id=?
+                WHERE c.id=? AND c.subject=? AND c.revoked IS NULL AND c.expires>?""",
+                (actor.workspace_id, actor.credential_id, actor.subject, time.time()),
+            ).fetchone()
+        if row is None or row["workspace_id"] not in {None, actor.workspace_id}:
+            raise AccessDenied("Credential is invalid, expired, revoked or outside this workspace")
+        scopes = ROLE_SCOPES[row["role"]] & actor.scopes
+        if row["scopes"] is not None:
+            scopes &= frozenset(json.loads(row["scopes"]))
+        return Principal(
+            row["subject"], row["username"], actor.workspace_id, row["role"], scopes, row["id"]
+        )
+
     def workspaces(self, token):
         with self._db() as db:
             credential = db.execute(

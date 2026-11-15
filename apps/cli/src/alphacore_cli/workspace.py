@@ -49,7 +49,14 @@ def main(argv=None):
             )
         print(json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False))
         if args.command == "gate":
-            return 0 if result["state"] == "pass" else 3
+            code = result.get("exit_code", 0 if result["state"] == "pass" else 3)
+            if (
+                type(code) is not int
+                or code not in {0, 1, 2, 3}
+                or (code == 0) != (result["state"] == "pass")
+            ):
+                raise ValueError("workspace returned an invalid machine gate outcome")
+            return code
         return 0
     except (ImportError, ValueError, RuntimeError, OSError) as error:
         print(f"alpha-workspace: {error}", file=sys.stderr)
