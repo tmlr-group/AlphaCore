@@ -54,7 +54,18 @@ def receiver():
             state["requests"].append({"path": self.path})
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(json.dumps({"data": [], "meta": {"cursor": "next-page"}}).encode())
+            value = (
+                state.get("project", {"data": [{"id": "fixture-project"}]})
+                if self.path.endswith("/projects")
+                else {"data": [], "meta": {"cursor": "next-page"}}
+            )
+            self.wfile.write(json.dumps(value).encode())
+
+        def do_DELETE(self):
+            state["requests"].append({"path": self.path, "method": "DELETE"})
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -132,3 +143,43 @@ def test_batch_size_and_reserved_keys_fail_before_dispatch(receiver):
             attributes={"langfuse.metadata.__proto__.secret": "untrusted"},
         )
     assert state["requests"] == []
+
+
+def test_project_guard_rejects_wrong_or_organization_scoped_keys(receiver):
+    target, state = receiver
+    assert target.project() == {"state": "verified", "project_id": "fixture-project"}
+    for value in [
+        {"data": [{"id": "another-project"}]},
+        {"data": [{"id": "fixture-project"}, {"id": "extra"}]},
+        {"data": []},
+    ]:
+        state["project"] = value
+        assert target.project() == {"state": "rejected", "reason": "project_binding_mismatch"}
+    assert all("/projects" in row["path"] for row in state["requests"])
+    assert target.delete_trace("a" * 32) == {
+        "state": "accepted",
+        "visibility": "reconciliation_required",
+    }
+    assert state["requests"][-1] == {"path": "/api/public/traces/" + "a" * 32, "method": "DELETE"}
+
+
+def test_target_bindings_remain_server_owned_and_mask_their_dedicated_keys():
+    from alphacore.observation_targets import ObservationTargets
+
+    credentials = {"PROJECT_PUBLIC": "public-key-sentinel", "PROJECT_SECRET": "secret-key-sentinel"}
+    spec = {
+        "base_url": "http://127.0.0.1:9",
+        "project_id": "project-one",
+        "public_key_ref": "PROJECT_PUBLIC",
+        "secret_key_ref": "PROJECT_SECRET",
+    }
+    targets = ObservationTargets({"local": spec}, resolve_credential=credentials.get)
+    fingerprint = targets.fingerprint("local")
+    credentials["PROJECT_SECRET"] = "rotated-key-sentinel"
+    assert targets.fingerprint("local") == fingerprint
+    assert targets.projection_policy()({"value": "rotated-key-sentinel"}) == {"value": "<redacted>"}
+    assert "key-sentinel" not in json.dumps(targets.available())
+    spec["project_id"] = "changed-after-construction"
+    assert targets.target("local").project_id == "project-one"
+    with pytest.raises(ValueError, match="granted"):
+        targets.target("ungranted")

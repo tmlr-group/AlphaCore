@@ -212,6 +212,30 @@ class ObservationTarget:
             "visibility": "reconciliation_required",
         }
 
+    def project(self):
+        """Confirm the current project-scoped credentials before outbound writes."""
+        result = self._request("GET", "/api/public/projects")
+        if result["state"] != "received":
+            return result
+        body = result["body"]
+        data = body.get("data") if isinstance(body, dict) else None
+        if (
+            not isinstance(data, list)
+            or len(data) != 1
+            or not isinstance(data[0], dict)
+            or data[0].get("id") != self.project_id
+        ):
+            return {"state": "rejected", "reason": "project_binding_mismatch"}
+        return {"state": "verified", "project_id": self.project_id}
+
+    def delete_trace(self, trace_id):
+        """Admit one deletion; its acknowledgement is not deletion visibility."""
+        _identity(trace_id, 32)
+        result = self._request("DELETE", "/api/public/traces/" + trace_id)
+        if result["state"] != "received":
+            return result
+        return {"state": "accepted", "visibility": "reconciliation_required"}
+
     def observations(
         self,
         *,

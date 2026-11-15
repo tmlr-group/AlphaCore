@@ -121,3 +121,29 @@ belong to their existing owners. They do not activate upstream EE roles, audit,
 retention, SSO/SCIM/management APIs, IAM export, Government/FIPS or customization.
 The configuration follows `langfuse/langfuse@be1ddf5/docker-compose.yml`; the
 packaged `LICENSE.langfuse` retains its MIT notice. No EE code is copied.
+
+## Native publication queue and inspection
+
+Diana 0.2.2 consumes Core 0.1.3 and GUI 0.2.4 for a durable remote index queue,
+source-bound public IO/media, immutable model-price catalogs and evaluator
+activation/backfill. [Diana's lifecycle guide](https://github.com/tmlr-group/AlphaDiana/blob/codex/native-workspace-completion/docs/native-observation-lifecycle.md)
+describes the shared GUI/HTTP/Python/CLI/MCP operations and bounds.
+
+`alpha-evaluation-dashboard --observation-targets TARGETS.json` accepts only
+server-owned destination/project/credential-reference bindings. Authenticated
+workspace policy grants those target names under `observations`; browser clients
+cannot submit hostnames or keys. `--observation-interval SECONDS` opts into default
+workspace indexing with a freshly revalidated `DIANA_OBSERVATION_TOKEN`.
+`--evaluation-interval SECONDS` similarly opts into durable evaluator admission
+with `DIANA_EVALUATION_TOKEN`. Both default to zero; the corresponding
+`--observation-token-ref` / `--evaluation-token-ref` options change the service
+credential reference. Model dispatch additionally requires an explicitly
+budgeted evaluator activation and its dispatch setting.
+
+Acceptance uses the real local 4.77.0 backend for lost acknowledgements, partial
+acceptance/missing-only retry, pending native receipts and older-engine index
+recovery. Installed Chromium covers the 205-event queue, image/audio/video
+decoding, safe Markdown, exact large-payload download, price freezing, evaluator
+lifecycle and 390px layout without Node at runtime. Python 3.10/3.13 each pass
+848 related installed checks with one optional tokenizers skip. No additional
+real model or scientific campaign is part of that acceptance.

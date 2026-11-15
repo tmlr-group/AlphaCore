@@ -35,7 +35,11 @@ import type {
 } from "../research/model";
 import SequenceGraph from "../research/SequenceGraph";
 import SourceFlow from "../research/SourceFlow";
+import SourceIO from "../research/SourceIO";
+import SourcePrices from "../research/SourcePrices";
+import { operation } from "../workspace/client";
 import ObservationIndex from "../research/ObservationIndex";
+import RemoteIndex from "../research/RemoteIndex";
 import Discussions from "../research/Discussions";
 import { useWorkspace } from "../workspace/useWorkspace";
 
@@ -174,7 +178,11 @@ export default function ResearchPage() {
     const controller = new AbortController();
     if (sourceText && !queueId) {
       try {
-        research<Evidence>("inspect", JSON.parse(sourceText), controller.signal)
+        operation<Evidence>(
+          "inspect.summary",
+          { source: JSON.parse(sourceText) },
+          controller.signal,
+        )
           .then(setEvidence)
           .catch((e) => {
             if (!controller.signal.aborted) setError(String(e));
@@ -369,6 +377,15 @@ export default function ResearchPage() {
             label: "Inspect & review",
             children: (
               <Row gutter={[16, 16]}>
+                {run && allowed("mirror.streams") && (
+                  <Col xs={24}>
+                    <RemoteIndex
+                      key={run}
+                      run={run}
+                      canManage={allowed("mirror.prepare")}
+                    />
+                  </Col>
+                )}
                 {run && allowed("index.status") && (
                   <Col xs={24}>
                     <ObservationIndex
@@ -586,10 +603,39 @@ export default function ResearchPage() {
                               Ask about this evidence
                             </Link>
                           </Space>
+                          {current.payload_coverage?.startsWith("partial") && (
+                            <Alert
+                              type="info"
+                              title="This preview is partial. Open Full IO and media to read or download the complete public payload."
+                            />
+                          )}
                           <Tabs
                             activeKey={params.get("tab") ?? "task"}
                             onChange={(tab) => navigate({ tab })}
                             items={[
+                              {
+                                key: "media",
+                                label: "Full IO and media",
+                                children: (
+                                  <SourceIO
+                                    key={JSON.stringify(current.source)}
+                                    source={current.source}
+                                    canEdit={allowed("media.upload")}
+                                  />
+                                ),
+                              },
+                              {
+                                key: "prices",
+                                label: "Prices and estimates",
+                                children: (
+                                  <SourcePrices
+                                    key={current.source.run_id}
+                                    run={current.source.run_id}
+                                    canManage={allowed("pricing.save")}
+                                    canEdit={allowed("pricing.freeze")}
+                                  />
+                                ),
+                              },
                               {
                                 key: "workflow",
                                 label: "Workflow & information flow",
