@@ -116,7 +116,7 @@ IO and parent IDs, and verified same-ID replay retained 105 unique observations.
 No model request was involved.
 
 Telemetry, Halo/in-app agent, Gateway, SMTP, batch export and enterprise features
-are disabled in this profile. Native auth, masking, operation history and export
+are disabled in the default profile. Native auth, masking, operation history and export
 belong to their existing owners. They do not activate upstream EE roles, audit,
 retention, SSO/SCIM/management APIs, IAM export, Government/FIPS or customization.
 The configuration follows `langfuse/langfuse@be1ddf5/docker-compose.yml`; the
@@ -126,7 +126,7 @@ packaged `LICENSE.langfuse` retains its MIT notice. No EE code is copied.
 
 Diana 0.2.2 consumes Core 0.1.3 and GUI 0.2.4 for a durable remote index queue,
 source-bound public IO/media, immutable model-price catalogs and evaluator
-activation/backfill. [Diana's lifecycle guide](https://github.com/tmlr-group/AlphaDiana/blob/codex/native-workspace-completion/docs/native-observation-lifecycle.md)
+activation/backfill. [Diana's lifecycle guide](https://github.com/tmlr-group/AlphaDiana/blob/main/docs/native-observation-lifecycle.md)
 describes the shared GUI/HTTP/Python/CLI/MCP operations and bounds.
 
 `alpha-evaluation-dashboard --observation-targets TARGETS.json` accepts only
@@ -147,3 +147,80 @@ decoding, safe Markdown, exact large-payload download, price freezing, evaluator
 lifecycle and 390px layout without Node at runtime. Python 3.10/3.13 each pass
 848 related installed checks with one optional tokenizers skip. No additional
 real model or scientific campaign is part of that acceptance.
+
+## Explicit Gateway and Halo beta profile
+
+Core 0.1.4 adds an opt-in Langfuse 4.80.0 profile, qualified on Linux amd64 with
+rootless Podman 3.4.4. The separate `langfuse-ai-images.json` pins the six base
+images; Gateway adds its own immutable seventh image. The default remains the
+six-service 4.77.0 profile. Changing a release string does not upgrade a profile.
+
+Supply an operator-owned JSON file to `init --ai-profile`:
+
+```json
+{
+  "schema": "alphacore.langfuse-ai.v1",
+  "allowed_hosts": ["models.example.invalid"],
+  "private_ips": [],
+  "halo": {
+    "model": "operator-selected-chat-model",
+    "base_url": "https://models.example.invalid/v1",
+    "credential_ref": "APP_HALO_KEY"
+  },
+  "gateway": {
+    "port": 19301,
+    "service_key_ref": "APP_GATEWAY_SERVICE_KEY",
+    "jwt_private_key_ref": "APP_GATEWAY_SIGNING_KEY"
+  }
+}
+```
+
+Replace the example endpoint/model before use. Either `halo` or `gateway` may be
+`null`; at least one must be configured. Exact allowed hosts and private IPs have
+bounded inventories. HTTP is permitted only for explicitly admitted local IPs;
+URLs cannot contain credentials, queries or fragments. Set the three referenced
+environment variables through the operator's secret manager before `start`.
+The service and signing secrets must differ. The signing key is a P-256 private
+PEM; upstream validates the key. Missing credentials fail before Podman mutation
+or image downloads. Preparation and status do not resolve model credentials.
+
+```bash
+python -m alphacore.services.langfuse --directory ./ai-engine init --ai-profile ./ai-profile.json
+python -m alphacore.services.langfuse --directory ./ai-engine start --pull
+python -m alphacore.services.langfuse --directory ./ai-engine doctor
+```
+
+Gateway is published only on loopback. Its control-plane and Halo's MCP URL use
+the owned pod hostname, matching the web listener. Readiness verifies Gateway's
+`/ready` and its actual route to the exact web release. It makes no paid model
+probe. Status reports `configured_beta`, `ai_model_readiness: not_probed` and
+`ai_sandbox: unavailable` separately from service readiness. Halo uses Chat
+Completions, one active run per user/organization and worker concurrency one.
+The profile supplies no host execution or code sandbox. Enabling the upstream
+organization's AI features remains an explicit operator action.
+
+Configure provider connections and personal/service keys in the optional
+engine's UI. Model restrictions, expiry and revocation are enforced there; native
+Diana connections keep only server credential references. The qualified native
+protocol is OpenAI Chat Completions. Responses and Anthropic protocols require
+separate qualification. Core retains bounded Gateway response identities on
+success, stream, error and cancellation; those headers alone do not prove remote
+ingestion. Known provider usage stays with the canonical generation result, and
+text responses gain no invented token IDs, logprobs or training provenance.
+
+Stop all seven writers before backup. A normal restore keeps the exact image
+lock and data but disables AI execution. To readmit it deliberately, pass
+`restore --snapshot ./snapshot --ai-profile ./ai-profile.json`, then provide the
+required environment references for an explicit start. Neither restore path
+dispatches models. The 4.76-to-4.77 upgrade remains separate; no automatic
+4.77-to-4.80 migration is admitted by this beta profile.
+
+Actual acceptance covers personal/service model restrictions, personal-key
+revocation, FULL versus USAGE readback, six stream/nonstream tool/error/cancel
+cases, seven-service backup/default-off restore/explicit readmission, and Halo
+read-only MCP lookup with canonical history. One separately admitted real
+Gateway request used 22 input and 2 output tokens without retry; its remote FULL
+IO/usage matched the saved native result. See Diana's
+[beta acceptance record](https://github.com/tmlr-group/AlphaDiana/blob/main/docs/validation/native-beta-acceptance.md)
+for the exact artifact and test inventory. EE, telemetry, SMTP and destructive
+retention remain disabled.

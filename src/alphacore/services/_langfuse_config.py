@@ -36,12 +36,16 @@ SECRET_FIELDS = frozenset(
 )
 
 
+def service_name(config, role):
+    return f"alphacore-lf-{config['id'][:16]}-{role}"
+
+
 def validate_lock(lock):
     if (
         not isinstance(lock, dict)
         or set(lock) != {"schema", "release", "images"}
         or lock["schema"] != "alphacore.langfuse-images.v1"
-        or lock["release"] not in {"4.76.0", "4.77.0"}
+        or lock["release"] not in {"4.76.0", "4.77.0", "4.80.0"}
         or not isinstance(lock["images"], dict)
         or set(lock["images"]) != set(ROLES)
     ):
@@ -62,10 +66,10 @@ def validate_ports(web_port, media_port):
         raise ValueError("Engine ports must be distinct unprivileged TCP ports")
 
 
-def new_config(lock, web_port, media_port):
+def new_config(lock, web_port, media_port, *, ai=None):
     validate_lock(lock)
     validate_ports(web_port, media_port)
-    return {
+    config = {
         "schema": "alphacore.langfuse-profile.v1",
         "id": uuid4().hex,
         "image_lock": lock,
@@ -78,6 +82,21 @@ def new_config(lock, web_port, media_port):
         "smtp": False,
         "enterprise": False,
     }
+    if ai is not None:
+        import copy
+
+        from alphacore.services._langfuse_ai import validate_ai
+
+        config.update(
+            schema="alphacore.langfuse-profile.v2",
+            ai=copy.deepcopy(
+                validate_ai(ai, release=lock["release"], ports=(web_port, media_port))
+            ),
+            models=ai["halo"] is not None or ai["gateway"] is not None,
+            halo=ai["halo"] is not None,
+            gateway=ai["gateway"] is not None,
+        )
+    return config
 
 
 def new_secrets():
@@ -155,7 +174,7 @@ def environment(config, values):
         "LANGFUSE_INIT_USER_NAME": "Local operator",
         "LANGFUSE_INIT_USER_PASSWORD": values["password"],
     }
-    return {
+    environments = {
         "worker": {**common, "PORT": "3030"},
         "web": web,
         "postgres": {"POSTGRES_PASSWORD": values["postgres"], "POSTGRES_DB": "postgres"},
@@ -167,6 +186,9 @@ def environment(config, values):
         },
         "minio": {"MINIO_ROOT_USER": "minio", "MINIO_ROOT_PASSWORD": values["minio"]},
     }
+    from alphacore.services._langfuse_ai import configure_environment
+
+    return configure_environment(config, environments)
 
 
 def process(role):

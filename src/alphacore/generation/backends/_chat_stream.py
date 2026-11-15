@@ -4,6 +4,7 @@ import time
 from types import SimpleNamespace
 
 from alphacore.generation.base import GenerationError
+from alphacore.generation.gateway import gateway_response_identity
 
 
 def receive_stream(client, kwargs, request, observer, timeout, control=None):
@@ -40,6 +41,11 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
         stream = client.chat.completions.create(
             **kwargs, stream=True, stream_options={"include_usage": True}
         )
+        gateway = gateway_response_identity(
+            getattr(getattr(stream, "response", None), "headers", None)
+        )
+        if gateway:
+            emit("gateway_response_received", gateway=gateway)
         for chunk in stream:
             if control is not None:
                 control.check()
@@ -143,6 +149,9 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
             id=response_id,
             model=model,
             usage=usage,
+            gateway_identity=gateway_response_identity(
+                getattr(getattr(stream, "response", None), "headers", None)
+            ),
             choices=[SimpleNamespace(message=message, finish_reason=finish)],
             stream_timing={
                 "first_text_s": first_text,
@@ -151,7 +160,13 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
                 "received_chunks": received,
             },
         )
-    except Exception:
+    except Exception as error:
+        if stream is None:
+            gateway = gateway_response_identity(
+                getattr(getattr(error, "response", None), "headers", None)
+            )
+            if gateway:
+                emit("gateway_response_received", gateway=gateway)
         emit("generation_failed")
         raise
     finally:
