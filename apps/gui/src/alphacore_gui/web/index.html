@@ -367,6 +367,45 @@
               <pre id="identity"></pre>
             </details>
           </section>
+          <section
+            id="verification-panel"
+            class="card"
+            hidden
+            aria-label="Artifact assertions"
+          >
+            <h3>Check artifact assertions</h3>
+            <p>
+              Declare exact text checks before running. These checks do not
+              establish general correctness or replace Diana reviews.
+            </p>
+            <label for="verification-artifact">Artifact to check</label>
+            <select id="verification-artifact"></select>
+            <label for="verification-claims">Declared assertions (JSON)</label>
+            <textarea id="verification-claims" rows="5">
+[{"id":"claim-1","operator":"contains","text":"text to check"}]</textarea>
+            <p>
+              Operators: equals, contains, excludes. Each claim describes only
+              the selected artifact's text.
+            </p>
+            <label for="verification-max-claims"
+              >Maximum checked assertions</label
+            ><input
+              id="verification-max-claims"
+              type="number"
+              min="1"
+              max="32"
+              value="8"
+            />
+            <p>
+              Maximum 65,536 checked bytes, 1 second of checking, zero model
+              calls. Remaining declared claims are reported as uncovered.
+            </p>
+            <button id="verification-run" type="button">
+              Check current artifact
+            </button>
+            <p id="verification-status" role="status"></p>
+            <div id="verification-results"></div>
+          </section>
           <section id="artifact-panel" class="card" hidden>
             <div class="card-title">
               <h3 id="artifact-title">Artifact</h3>
