@@ -20,6 +20,11 @@ def main(argv=None):
     )
     parser.add_argument("--workspace-id", default="local")
     parser.add_argument(
+        "--engine-profile",
+        type=Path,
+        help="Read the explicitly managed default-workspace engine status; never starts it",
+    )
+    parser.add_argument(
         "--register-workspace", nargs=2, action="append", default=[], metavar=("ID", "PATH")
     )
     parser.add_argument(
@@ -121,14 +126,22 @@ def main(argv=None):
                 print("Initial administrator created.")
         elif args.bootstrap_admin or args.register_workspace:
             parser.error("identity operations require --identity-dir")
+        engine_status = None
+        if args.engine_profile:
+            from alphacore.services.langfuse import LangfuseProfile
+
+            engine_status = LangfuseProfile(args.engine_profile).status
         if args.doctor:
             from alphadiana.research.governance import GovernanceWorkspace
 
             print(
                 json.dumps(
-                    GovernanceWorkspace(
-                        root, identity_path=access.path if access else None
-                    ).doctor(),
+                    {
+                        **GovernanceWorkspace(
+                            root, identity_path=access.path if access else None
+                        ).doctor(),
+                        **({"engine": engine_status()} if engine_status else {}),
+                    },
                     indent=2,
                 )
             )
@@ -156,6 +169,7 @@ def main(argv=None):
             else None,
             export_interval=args.export_interval,
             export_token_ref=args.export_token_ref,
+            engine_status=engine_status,
         )
     except (ImportError, RuntimeError, ValueError, OSError) as error:
         print(f"alpha-evaluation-dashboard: {error}", file=sys.stderr)

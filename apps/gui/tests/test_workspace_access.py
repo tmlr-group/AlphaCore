@@ -44,6 +44,7 @@ def authenticated(tmp_path):
         configs_dir=tmp_path / "configs",
         identity_dir=identity.directory,
         workspace_id="alpha",
+        engine_status=lambda: {"ready": True, "release": "fixture-alpha-only"},
         object_targets={
             "archive": {"url": "http://127.0.0.1:9/objects", "credential_ref": "EXPORT_KEY"}
         },
@@ -63,6 +64,17 @@ def operation(client, tokens, name, arguments=None, role="admin", workspace="alp
         json=arguments or {},
         headers=headers(tokens, role, workspace),
     )
+
+
+def test_engine_status_is_scoped_read_only_and_cannot_start_services(authenticated):
+    client, _, tokens = authenticated
+    alpha = operation(client, tokens, "engine.status", role="viewer")
+    assert alpha.status_code == 200 and alpha.json()["release"] == "fixture-alpha-only"
+    bravo = operation(client, tokens, "engine.status", workspace="bravo")
+    assert bravo.status_code == 200 and bravo.json() == {"configured": False, "autostart": False}
+    assert operation(client, tokens, "engine.start").status_code == 422
+    doctor = operation(client, tokens, "governance.doctor", role="viewer")
+    assert doctor.json()["engine"] == alpha.json()
 
 
 def test_unauthenticated_and_cross_workspace_reads_fail(authenticated):

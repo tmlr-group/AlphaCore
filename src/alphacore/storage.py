@@ -95,10 +95,17 @@ def atomic_json(path: Path, value: object) -> None:
     is not proof that the new record never became visible. This operation does
     not provide an application transaction or compare-and-swap semantics.
     """
+    encoded = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
+    atomic_bytes(path, encoded)
+
+
+def atomic_bytes(path: Path, content: bytes) -> None:
+    """Atomically replace private bytes while refusing substituted ancestor links."""
+    if not isinstance(content, bytes):
+        raise TypeError("atomic content must be bytes")
     path = Path(path)
     if not path.name or path.name in {".", ".."}:
         raise ValueError("target must be a file path")
-    encoded = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)
     directory = _open_directory(path.parent)
     temporary = f".{path.name}.{uuid.uuid4().hex}.tmp"
     created = False
@@ -110,8 +117,8 @@ def atomic_json(path: Path, value: object) -> None:
             dir_fd=directory,
         )
         created = True
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(encoded)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path.name, src_dir_fd=directory, dst_dir_fd=directory)

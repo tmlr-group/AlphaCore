@@ -35,6 +35,7 @@ def create_app(
     object_targets=None,
     export_interval=0,
     export_token_ref="DIANA_EXPORT_TOKEN",
+    engine_status=None,
 ):
     provider = load_diana()
     if identity_dir is not None and getattr(provider, "RESEARCH_API_VERSION", None) != 1:
@@ -87,6 +88,7 @@ def create_app(
             object_targets,
             export_interval,
             export_token_ref,
+            engine_status,
         )
     except BaseException:
         resources.close()
@@ -114,6 +116,7 @@ def _create_application(
     object_targets,
     export_interval,
     export_token_ref,
+    engine_status,
 ):
 
     @asynccontextmanager
@@ -208,6 +211,11 @@ def _create_application(
                         workspace_id=actor.workspace_id,
                         dashboard=dashboard,
                         resolve_credential=resolve_provider,
+                        **(
+                            {"engine_status": engine_status}
+                            if engine_status is not None and actor.workspace_id == workspace_id
+                            else {}
+                        ),
                         targets=targets,
                         object_targets=objects,
                         export_interval=export_interval

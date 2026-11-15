@@ -1,0 +1,123 @@
+# Optional Langfuse storage services
+
+Core owns an explicit rootless Podman profile for Langfuse 4.77.0. Diana's native
+workspace owns observations, reviews, datasets, experiments and official results.
+The six services provide an optional storage/index backend. Opening the GUI or
+importing Core/Diana starts no containers. Native offline inspection works without
+the services, Node, the Langfuse SDK or an external model connection.
+
+## Install and start
+
+Install the compatible Core, GUI and Diana wheels. The tested engine host is
+Linux with rootless Podman 3.4.4. The packaged `langfuse-images.json` fixes six
+registry digests for web, worker, Postgres, Redis, ClickHouse and MinIO. Changing
+a release label alone does not qualify a different set of images.
+
+```bash
+python -m alphacore.services.langfuse --directory ./engine init
+python -m alphacore.services.langfuse --directory ./engine start --pull
+python -m alphacore.services.langfuse --directory ./engine doctor
+```
+
+`init` creates a new private directory and random backend credentials. It does
+not call Podman. `start --pull` explicitly admits missing image downloads;
+`start` without that option requires the immutable images to exist already.
+Retained containers must match both the expected image ID and service settings.
+An unsuccessful start retains the owned resources for inspection and recovery.
+
+Only `127.0.0.1:19300` (web/API) and `127.0.0.1:19090` (media) are published.
+Choose alternate unprivileged ports at initialization with `--web-port` and
+`--media-port`. Shared pod addresses keep Postgres, Redis, ClickHouse and worker
+ports private. Health checks require database/blob readiness, the exact web
+release and worker readiness. `doctor` reports running state separately from
+readiness. Service memory limits are web 4 GiB, worker/ClickHouse 2 GiB each,
+and the other services 512 MiB each; these are admission limits, not measured
+steady-state usage.
+
+Configuration and credential files use mode 0600 under a 0700 profile directory.
+Container environment files contain the backend keys; keep the profile and its
+snapshots private. Browser clients receive no backend keys. Native GUI identity
+and backend project identity remain separate authorities with an explicit
+server-side binding. This profile does not configure multi-workspace mirroring.
+
+The packaged GUI can expose read-only health for its explicitly selected default
+workspace:
+
+```bash
+alpha-evaluation-dashboard --results-dir ./results --engine-profile ./engine --doctor
+alpha-evaluation-dashboard --results-dir ./results --engine-profile ./engine
+```
+
+Use the actual dashboard `--help` for its existing authentication and workspace
+registration options. `--engine-profile` adds `engine.status` and doctor data;
+it does not start, stop or publish anything. Other registered workspaces receive
+`configured: false`. Service lifecycle commands are operator CLI operations.
+
+## Snapshot, restore and upgrade
+
+```bash
+python -m alphacore.services.langfuse --directory ./engine stop
+python -m alphacore.services.langfuse --directory ./engine backup --output ./snapshot
+python -m alphacore.services.langfuse --directory ./recovered restore --snapshot ./snapshot
+python -m alphacore.services.langfuse --directory ./recovered start
+```
+
+Stop releases published ports and retains owned volumes. Backup requires all
+six service writers stopped. It exports the four volumes plus private profile
+configuration, with byte sizes and SHA256 digests. The aggregate admission is
+4 GiB; each volume archive permits at most 100,000 entries and 4 GiB expanded
+content. Unsafe archive paths/links and unsupported file types are rejected.
+Archives are imported through Podman into newly created volumes, never extracted
+into the host checkout.
+
+To include native state, first use Diana's existing private governance backup
+owner with canonical job quiescence. Hold native writers stopped through the
+engine snapshot. Supply its bounded JSON bundle using `backup --native-bundle
+./native-backup.json --native-quiesced`. That flag records the operator's declared
+native cut; Core cannot stop Diana jobs itself. Native and engine cuts are
+recorded separately. Restore copies the exact native bundle; Diana remains its
+restore owner. Restore identity mappings require an explicit trusted rebind.
+
+Restore verifies every inventory digest and archive before creating its new
+destination. It preserves backend project/key identity but gives the recovered
+profile and volumes new ownership IDs. An operation lease excludes concurrent
+start/stop/backup throughout imports. An interrupted restore remains blocked
+after reopening; recover into another empty destination. Restore dispatches
+no model, benchmark, evaluator, export or notification job.
+
+The supported upgrade is a staged 4.76.0 to 4.77.0 recovery:
+
+```bash
+python -m alphacore.services.langfuse --directory ./upgraded upgrade --snapshot ./old-snapshot
+python -m alphacore.services.langfuse --directory ./upgraded start --pull
+```
+
+The original profile must stay stopped because restored profiles retain its
+ports. The target images come from the packaged immutable lock. New volumes
+receive the old snapshot; the new service performs its ordinary migrations.
+Keep the original snapshot for rollback by restoring it into a separate empty
+4.76.0 profile. In-place downgrades and unqualified release transitions are
+rejected. No global container or volume cleanup runs.
+
+## Observation transport and capability
+
+`alphacore.observability` provides bounded OTLP/HTTP JSON publication and cursor
+reads through `/api/public/v2/observations`. A request contains at most 100 spans
+and 2 MiB. It uses fresh server credential references, no ambient proxy,
+redirect or automatic retry. A 2xx receipt still requires visibility
+reconciliation; partial acceptance and transport uncertainty remain explicit.
+Callers own the public projection, source IDs, durable queue and reconciliation.
+This transport does not by itself connect native live capture or create a queue.
+
+The tested pairs are server 4.77.0 with official Python SDK 5.2.0 / OTel SDK
+1.45.2, and the dependency-free Core JSON transport. The JSON conformance probe
+published 105 constructed observations, read three cursor pages, verified exact
+IO and parent IDs, and verified same-ID replay retained 105 unique observations.
+No model request was involved.
+
+Telemetry, Halo/in-app agent, Gateway, SMTP, batch export and enterprise features
+are disabled in this profile. Native auth, masking, operation history and export
+belong to their existing owners. They do not activate upstream EE roles, audit,
+retention, SSO/SCIM/management APIs, IAM export, Government/FIPS or customization.
+The configuration follows `langfuse/langfuse@be1ddf5/docker-compose.yml`; the
+packaged `LICENSE.langfuse` retains its MIT notice. No EE code is copied.
