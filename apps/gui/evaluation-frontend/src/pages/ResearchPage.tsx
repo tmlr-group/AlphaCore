@@ -551,15 +551,28 @@ export default function ResearchPage() {
                     >
                       {current ? (
                         <>
-                          <Space wrap>
+                          <Space
+                            wrap
+                            style={{ width: "100%" }}
+                            styles={{ item: { minWidth: 0, maxWidth: "100%" } }}
+                          >
                             <Tag>Source line {current.source.line}</Tag>
                             <Tag>Sample {current.sample_index}</Tag>
-                            <Tag>Attempt {current.attempt_id ?? "Unknown"}</Tag>
+                            <Tag
+                              style={{
+                                whiteSpace: "normal",
+                                overflowWrap: "anywhere",
+                              }}
+                            >
+                              Attempt {current.attempt_id ?? "Unknown"}
+                            </Tag>
                             <Tag>
                               Official score{" "}
                               {current.official_score.score ?? "Unknown"}
                             </Tag>
-                            <Text copyable>{current.source.sha256}</Text>
+                            <Text copyable style={{ overflowWrap: "anywhere" }}>
+                              {current.source.sha256}
+                            </Text>
                           </Space>
                           <Space wrap style={{ marginTop: 12 }}>
                             <Link
