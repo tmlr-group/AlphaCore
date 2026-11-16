@@ -50,15 +50,16 @@ def create_app(
 
     Credentials map opaque bearer keys to deployment-owned tenant IDs. The mapping is
     read on every request, so the caller may rotate keys by updating it in place
-    (adding any new tenant to the pool first). Only configured logical model IDs are
-    accepted; requests never supply replica URLs. Use one ASGI worker for this
+    (adding any new tenant to the pool first). `app.state.models` and
+    `app.state.limits` are also read per request and may be replaced; requests in
+    progress keep the values they started with. Only configured logical model IDs
+    are accepted; requests never supply replica URLs. Use one ASGI worker for this
     in-memory controller. TLS belongs at deployment.
     """
     if not models or not credentials or not all(credentials):
         raise ValueError("models and nonempty bearer credentials are required")
     if set(credentials.values()) - pool.tenants.keys():
         raise ValueError("credentials reference an unknown tenant")
-    models = dict(models)
 
     def authenticate(request):
         supplied = request.headers.get("authorization", "")
@@ -68,6 +69,7 @@ def create_app(
         return None
 
     async def list_models(request):
+        models = request.app.state.models
         if authenticate(request) is None:
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         return JSONResponse(
@@ -115,6 +117,8 @@ def create_app(
         return response
 
     async def _generate(request: Request, record: dict):
+        models = request.app.state.models
+        limits = request.app.state.limits
         if request.path_params["operation"] not in {"chat/completions", "completions"}:
             return JSONResponse({"error": "unknown operation"}, status_code=404)
         tenant = authenticate(request)
@@ -272,10 +276,13 @@ def create_app(
                     if replica is not None:
                         pool.release(tenant, replica)
 
-    return Starlette(
+    app = Starlette(
         routes=[
             Route("/v1/models", list_models),
             Route("/status", status),
             Route("/v1/{operation:path}", generate, methods=["POST"]),
         ]
     )
+    app.state.models = dict(models)
+    app.state.limits = limits
+    return app

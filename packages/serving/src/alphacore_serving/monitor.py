@@ -85,6 +85,7 @@ class EndpointMonitor:
     Engines are `ExternalEndpoint`s: the monitor never starts or stops them. A replica
     that misses `failure_threshold` consecutive probes is drained at once and removed
     after its leases finish; it rejoins through the full readiness check on recovery.
+    `update` changes the endpoint set and settings while `run` is active.
     """
 
     def __init__(
@@ -94,15 +95,87 @@ class EndpointMonitor:
         endpoints: list[EndpointSpec],
         settings: MonitorSettings = MonitorSettings(),
     ):
-        if len({endpoint.name for endpoint in endpoints}) != len(endpoints):
-            raise ValueError("endpoint names must be unique")
         self.controller = controller
         self.client = client
-        self.endpoints = list(endpoints)
+        self.endpoints = _by_name(endpoints)
         self.settings = settings
+        self._watchers: dict[str, asyncio.Task] = {}
+        self._owned: set[asyncio.Task] = set()
+        self._retiring: dict[str, asyncio.Task] = {}
+        self._probed: set[str] = set()
 
     async def run(self):
-        await asyncio.gather(*(self._watch(endpoint) for endpoint in self.endpoints))
+        try:
+            for name in self.endpoints:
+                self._start(name)
+            await asyncio.Event().wait()  # Watchers run until cancellation.
+        finally:
+            self._watchers.clear()
+            await _cancel_all(self._tasks())
+
+    def update(self, endpoints: list[EndpointSpec], settings: MonitorSettings):
+        """Apply a new endpoint set; removals drain and keep live streams until they end.
+
+        A capacity change applies in place. A changed URL or model identity retires the
+        replica and rejoins it through the readiness check under the same name.
+        """
+        wanted = _by_name(endpoints)
+        self.settings = settings
+        for name, old in list(self.endpoints.items()):
+            new = wanted.get(name)
+            if new == old:
+                continue
+            if new is not None and (new.url, new.identity) == (old.url, old.identity):
+                self.endpoints[name] = new
+                replica = self.controller.pool.replicas.get(name)
+                if replica is not None:
+                    replica.capacity = new.capacity
+                continue
+            del self.endpoints[name]
+            self._watchers.pop(name).cancel()
+            self._retiring[name] = asyncio.create_task(self._retire(name))
+        for name, endpoint in wanted.items():
+            if name not in self.endpoints:
+                self.endpoints[name] = endpoint
+                self._start(name)
+
+    async def wait_probed(self, timeout: float):
+        """Wait until every endpoint has joined or failed a probe, at most `timeout`."""
+        deadline = asyncio.get_running_loop().time() + timeout
+        while not set(self.endpoints) <= self._probed:
+            if asyncio.get_running_loop().time() >= deadline:
+                return
+            await asyncio.sleep(min(self.settings.interval_seconds, 0.1))
+
+    def _start(self, name: str):
+        task = asyncio.create_task(self._watch(name))
+        self._watchers[name] = task
+        self._owned.add(task)
+        task.add_done_callback(self._owned.discard)
+
+    def _tasks(self):
+        return [*self._owned, *self._retiring.values()]
+
+    async def _retire(self, name: str):
+        pool = self.controller.pool
+        try:
+            while name in pool.replicas:
+                if pool.replicas[name].state == "ready":
+                    pool.drain(name)
+                try:
+                    await self._remove_drained(name)
+                    log.info("replica %s removed from the configuration", name)
+                except Exception as error:  # Retry until the last lease ends.
+                    log.debug("replica %s not yet removed: %r", name, error)
+                    await asyncio.sleep(self.settings.interval_seconds)
+        finally:
+            self._retiring.pop(name, None)
+
+    async def _remove_drained(self, name: str):
+        # Wait outside the controller lock: a stream that runs for hours must not hold
+        # up other replicas joining or leaving.
+        await self.controller.pool.wait_drained(name, self.settings.drain_seconds)
+        await self.controller.remove(name, timeout=self.settings.drain_seconds)
 
     async def _probe(self, endpoint: EndpointSpec) -> int:
         source = self.settings.load_source
@@ -117,11 +190,17 @@ class EndpointMonitor:
             raise ValueError("engine /load lacks a nonnegative server_load")
         return load
 
-    async def _watch(self, endpoint: EndpointSpec):
+    async def _watch(self, name: str):
+        if name in self._retiring:
+            # A rebound replica rejoins only after its previous binding is removed.
+            await asyncio.shield(self._retiring[name])
         pool = self.controller.pool
         failures = 0
-        while True:
-            replica = pool.replicas.get(endpoint.name)
+        # Python 3.10 wait_for can swallow a cancellation, so a replaced or stopped
+        # watcher also exits once it is no longer the registered watcher for its name.
+        while self._watchers.get(name) is asyncio.current_task():
+            endpoint = self.endpoints[name]
+            replica = pool.replicas.get(name)
             delay = self.settings.interval_seconds
             try:
                 if replica is None:
@@ -129,15 +208,15 @@ class EndpointMonitor:
                     # lock for a whole readiness timeout.
                     await self._probe(endpoint)
                     await self.controller.join(
-                        Replica(endpoint.name, endpoint.url, endpoint.identity, endpoint.capacity),
+                        Replica(name, endpoint.url, endpoint.identity, endpoint.capacity),
                         ExternalEndpoint(),
                         timeout=self.settings.join_seconds,
                     )
                     failures = 0
-                    log.info("replica %s joined", endpoint.name)
+                    log.info("replica %s joined", name)
                 elif replica.state == "draining":
-                    await self.controller.remove(endpoint.name, timeout=self.settings.drain_seconds)
-                    log.info("replica %s removed after failed probes", endpoint.name)
+                    await self._remove_drained(name)
+                    log.info("replica %s removed after failed probes", name)
                 else:
                     load = await self._probe(endpoint)
                     replica.external_load = max(0, load - replica.active)
@@ -148,9 +227,26 @@ class EndpointMonitor:
                 if replica is not None and replica.state == "ready":
                     failures += 1
                     if failures >= self.settings.failure_threshold:
-                        pool.drain(endpoint.name)
-                        log.warning("replica %s drained: %r", endpoint.name, error)
+                        pool.drain(name)
+                        log.warning("replica %s drained: %r", name, error)
                 else:
                     delay = self.settings.absent_seconds
-                    log.debug("replica %s unavailable: %r", endpoint.name, error)
+                    log.debug("replica %s unavailable: %r", name, error)
+            self._probed.add(name)
             await asyncio.sleep(delay)
+
+
+async def _cancel_all(tasks: list[asyncio.Task]):
+    pending = set(tasks)
+    while pending:
+        for task in pending:
+            task.cancel()
+        # Repeat: Python 3.10 wait_for can swallow one cancellation.
+        _, pending = await asyncio.wait(pending, timeout=0.1)
+
+
+def _by_name(endpoints: list[EndpointSpec]) -> dict[str, EndpointSpec]:
+    named = {endpoint.name: endpoint for endpoint in endpoints}
+    if len(named) != len(endpoints):
+        raise ValueError("endpoint names must be unique")
+    return named

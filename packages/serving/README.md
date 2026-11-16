@@ -143,6 +143,27 @@ engines; each gateway keeps its own registry and needs no coordination.
   memory protection rather than per-user quotas. The upstream key is sent to every
   engine; start vLLM with the same value in `VLLM_API_KEY` so other local users
   cannot bypass the gateway.
+- `serve` checks the configuration file every five seconds and applies an edit in
+  place. Model identities, limits, tenant and pool settings, monitor and scaler
+  settings, credentials and the upstream key take effect for new requests and the
+  next monitor or scaler round. A new replica entry joins after its readiness
+  check; a removed one stops receiving requests at once and leaves after its live
+  streams finish; a capacity change applies in place; a changed URL or model
+  identity rejoins the replica through readiness. `"draining": true` on a replica
+  entry stops new requests to it (conversations move to other replicas) and keeps
+  its open requests running; stop the engine once its load reaches zero, then drop
+  the flag. The scaler still treats the slot as occupied. The listen address and the
+  credentials path apply to the next gateway process. An invalid file is reported
+  and the running configuration stays in force.
+- A gateway is replaced, for example after an upgrade, by starting a second `serve`
+  with the same configuration file while the first runs. The new process takes the
+  listening socket over a private Unix socket next to the configuration
+  (`.gateway-PORT.handoff`), probes every replica, logs `accepting on`, and then the
+  old process stops accepting, finishes its open requests for up to
+  `shutdown_seconds` (default 30), and exits with status 0. Both processes accept
+  from one socket, so no connection is refused or lost during the handover. Run each
+  generation as its own service instance (for example a templated systemd unit with
+  `Restart=on-failure`) so the old one is not restarted after it exits.
 - The monitor reads each engine's load every interval: running plus waiting
   requests from `/metrics` (`load_source: "metrics"`, about 50 KiB per probe), or
   vLLM's `/load` (`"server_load"`, a few bytes) when every engine runs with

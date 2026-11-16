@@ -3,6 +3,8 @@ import json
 import os
 import socket
 import stat
+import subprocess
+import sys
 
 import httpx
 import pytest
@@ -493,5 +495,405 @@ def test_refused_replica_is_drained_when_enabled():
                     )
             assert response.status_code == 200
             assert pool.replicas["r1"].state == ("draining" if drain else "ready")
+
+    run(check())
+
+
+def test_monitor_update_adds_resizes_rebinds_and_drains_removed_replicas():
+    async def check():
+        def engine(request):
+            if request.url.path == "/load":
+                return httpx.Response(200, json={"server_load": 0})
+            return httpx.Response(200, json={"data": [{"id": "model"}], "model": "model"})
+
+        pool = Pool({"a": Tenant(max_active=10)})
+        settings = MonitorSettings(
+            interval_seconds=0.01,
+            absent_seconds=0.01,
+            drain_seconds=0.05,
+            load_source="server_load",
+        )
+        r1 = EndpointSpec("r1", "http://one/v1", MODEL, capacity=4)
+        r2 = EndpointSpec("r2", "http://two/v1", MODEL, capacity=4)
+
+        async def until(condition):
+            for _ in range(500):
+                if condition():
+                    return
+                await asyncio.sleep(0.01)
+            raise AssertionError("monitor did not reach the expected state")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(engine)) as client:
+            monitor = EndpointMonitor(Controller(pool, client), client, [r1], settings)
+            task = asyncio.create_task(monitor.run())
+            try:
+                await until(lambda: state(pool, "r1") == "ready")
+                monitor.update([r1, r2], settings)
+                await until(lambda: state(pool, "r2") == "ready")
+
+                original = pool.replicas["r1"]
+                monitor.update(
+                    [EndpointSpec("r1", "http://one/v1", MODEL, capacity=9), r2], settings
+                )
+                assert pool.replicas["r1"] is original and original.capacity == 9
+
+                lease = await pool.acquire("a", MODEL, deadline())
+                held = pool.replicas[lease.name]
+                kept = r2 if held.name == "r1" else r1
+                monitor.update([kept], settings)
+                await until(lambda: state(pool, held.name) == "draining")
+                await asyncio.sleep(0.1)
+                assert held.name in pool.replicas  # the live lease keeps it until release
+                pool.release("a", lease)
+                await until(lambda: held.name not in pool.replicas)
+
+                moved = EndpointSpec(kept.name, "http://moved/v1", MODEL, capacity=4)
+                monitor.update([moved], settings)
+                await until(
+                    lambda: (
+                        pool.replicas.get(kept.name, None) is not None
+                        and pool.replicas[kept.name].url == "http://moved/v1"
+                        and state(pool, kept.name) == "ready"
+                    )
+                )
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            assert not [t for t in monitor._tasks() if not t.done()]
+
+    run(check())
+
+
+def test_served_gateway_applies_configuration_edits_while_running(tmp_path):
+    async def check():
+        async def chat(request):
+            return JSONResponse({"model": "engine-model", "choices": []})
+
+        engine = Starlette(
+            routes=[
+                Route("/v1/models", lambda r: JSONResponse({"data": [{"id": "engine-model"}]})),
+                Route("/v1/chat/completions", chat, methods=["POST"]),
+                Route("/load", lambda r: JSONResponse({"server_load": 0})),
+            ]
+        )
+        engine_port, port = free_port(), free_port()
+        engine_server = uvicorn.Server(
+            uvicorn.Config(engine, port=engine_port, log_level="warning", lifespan="off")
+        )
+        engine_task = asyncio.create_task(engine_server.serve())
+        key = add_key(tmp_path / "keys.json", "alice")
+        path = tmp_path / "gateway.json"
+
+        def write(**changes):
+            raw = {
+                "port": port,
+                "credentials": "keys.json",
+                "models": {"logical": {"name": "engine-model", "revision": "r", "runtime": "v"}},
+                "replicas": [
+                    {"name": "e1", "url": f"http://127.0.0.1:{engine_port}/v1", "model": "logical"}
+                ],
+                "monitor": {
+                    "interval_seconds": 0.05,
+                    "absent_seconds": 0.05,
+                    "load_source": "server_load",
+                },
+                **changes,
+            }
+            path.write_text(json.dumps(raw))
+            stamp = path.stat().st_mtime_ns + 1_000_000
+            os.utime(path, ns=(stamp, stamp))
+
+        write()
+        gateway = asyncio.create_task(serve(load_config(path), path, reload_seconds=0.05))
+        headers = {"authorization": f"Bearer {key}"}
+        try:
+            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
+
+                async def status():
+                    try:
+                        return (await client.get("/status", headers=headers)).json()
+                    except httpx.ConnectError:
+                        return {"replicas": {}}
+
+                async def until(condition):
+                    for _ in range(200):
+                        if condition(await status()):
+                            return
+                        await asyncio.sleep(0.05)
+                    raise AssertionError("configuration edit was not applied")
+
+                await until(lambda s: s["replicas"].get("e1", {}).get("state") == "ready")
+                body = {"model": "logical", "messages": [{"role": "user", "content": "x" * 2000}]}
+                assert (
+                    await client.post("/v1/chat/completions", headers=headers, json=body)
+                ).status_code == 200
+
+                # Add a second name for the same engine and shrink the body limit.
+                write(
+                    replicas=[
+                        {"name": n, "url": f"http://127.0.0.1:{engine_port}/v1", "model": "logical"}
+                        for n in ("e1", "e2")
+                    ],
+                    limits={"max_body_bytes": 1000},
+                )
+                await until(lambda s: s["replicas"].get("e2", {}).get("state") == "ready")
+                response = await client.post("/v1/chat/completions", headers=headers, json=body)
+                assert response.status_code == 400
+
+                # An invalid edit is ignored; the running configuration stays in force.
+                path.write_text("{not json")
+                stamp = path.stat().st_mtime_ns + 1_000_000
+                os.utime(path, ns=(stamp, stamp))
+                await asyncio.sleep(0.3)
+                assert set((await status())["replicas"]) == {"e1", "e2"}
+
+                # Removing a replica drains it out of every route.
+                write()
+                await until(lambda s: set(s["replicas"]) == {"e1"})
+                assert (
+                    await client.post("/v1/chat/completions", headers=headers, json=body)
+                ).status_code == 200
+        finally:
+            gateway.cancel()
+            await asyncio.gather(gateway, return_exceptions=True)
+            engine_server.should_exit = True
+            await engine_task
+
+    run(check())
+
+
+def test_new_gateway_process_takes_over_the_port_while_the_old_one_drains(tmp_path):
+    async def check():
+        release = asyncio.Event()
+
+        async def chat(request):
+            async def chunks():
+                yield 'data: {"model":"engine-model","choices":[]}\n\n'
+                await release.wait()
+                yield "data: [DONE]\n\n"
+
+            if (await request.json()).get("stream"):
+                return StreamingResponse(chunks(), media_type="text/event-stream")
+            return JSONResponse({"model": "engine-model", "choices": []})
+
+        engine = Starlette(
+            routes=[
+                Route("/v1/models", lambda r: JSONResponse({"data": [{"id": "engine-model"}]})),
+                Route("/v1/chat/completions", chat, methods=["POST"]),
+                Route("/metrics", lambda r: PlainTextResponse(METRICS)),
+            ]
+        )
+        engine_port = free_port()
+        engine_server = uvicorn.Server(
+            uvicorn.Config(engine, port=engine_port, log_level="warning", lifespan="off")
+        )
+        engine_task = asyncio.create_task(engine_server.serve())
+        port = free_port()
+        key = add_key(tmp_path / "keys.json", "alice")
+        config = tmp_path / "gateway.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "port": port,
+                    "credentials": "keys.json",
+                    "shutdown_seconds": 30,
+                    "tenant": {"max_active": 100, "max_queued": 100},
+                    "models": {
+                        "logical": {"name": "engine-model", "revision": "r", "runtime": "v"}
+                    },
+                    "replicas": [
+                        {
+                            "name": "e1",
+                            "url": f"http://127.0.0.1:{engine_port}/v1",
+                            "model": "logical",
+                            "capacity": 8,
+                        }
+                    ],
+                    "monitor": {"interval_seconds": 0.05},
+                }
+            )
+        )
+
+        def start(name):
+            log = open(tmp_path / f"{name}.log", "w")
+            command = [sys.executable, "-m", "alphacore_serving", "serve", "--config", str(config)]
+            return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+
+        async def accepting(name, process):
+            for _ in range(400):
+                if "accepting on" in (tmp_path / f"{name}.log").read_text():
+                    return
+                assert process.poll() is None, (tmp_path / f"{name}.log").read_text()
+                await asyncio.sleep(0.05)
+            raise AssertionError(f"gateway {name} never accepted")
+
+        headers = {"authorization": f"Bearer {key}"}
+        body = {"model": "logical", "messages": []}
+
+        async def ask(stream=False):
+            # A fresh connection each time, so the kernel picks a listening process.
+            url = f"http://127.0.0.1:{port}"
+            async with httpx.AsyncClient(base_url=url, timeout=None) as client:
+                response = await client.post(
+                    "/v1/chat/completions", headers=headers, json={**body, "stream": stream}
+                )
+                return response.status_code, response.text
+
+        old = start("old")
+        new = None
+        try:
+            await accepting("old", old)
+            assert (await ask())[0] == 200
+            open_stream = asyncio.create_task(ask(stream=True))
+            await asyncio.sleep(0.3)
+            new = start("new")
+            await accepting("new", new)
+            for _ in range(20):
+                assert (await ask())[0] == 200
+                await asyncio.sleep(0.05)
+            assert "took over" in (tmp_path / "old.log").read_text()
+            assert not open_stream.done() and old.poll() is None
+            release.set()
+            status, text = await open_stream
+            assert status == 200 and "[DONE]" in text
+            for _ in range(100):
+                if old.poll() is not None:
+                    break
+                await asyncio.sleep(0.05)
+            assert old.returncode == 0, (tmp_path / "old.log").read_text()
+            assert "Cancel" not in (tmp_path / "old.log").read_text()
+            assert (await ask())[0] == 200
+        finally:
+            for process in (old, new):
+                if process is not None and process.poll() is None:
+                    process.kill()
+                    process.wait()
+            engine_server.should_exit = True
+            await engine_task
+
+    run(check())
+
+
+def test_draining_replica_finishes_open_stream_while_new_requests_move(tmp_path):
+    async def check():
+        release = asyncio.Event()
+        served = []
+
+        def engine_app(name):
+            async def chat(request):
+                served.append(name)
+
+                async def chunks():
+                    yield 'data: {"model":"engine-model","choices":[]}\n\n'
+                    await release.wait()
+                    yield "data: [DONE]\n\n"
+
+                if (await request.json()).get("stream"):
+                    return StreamingResponse(chunks(), media_type="text/event-stream")
+                return JSONResponse({"model": "engine-model", "choices": []})
+
+            return Starlette(
+                routes=[
+                    Route("/v1/models", lambda r: JSONResponse({"data": [{"id": "engine-model"}]})),
+                    Route("/v1/chat/completions", chat, methods=["POST"]),
+                    Route("/metrics", lambda r: PlainTextResponse(METRICS)),
+                ]
+            )
+
+        engines, ports = [], {}
+        for name in ("e1", "e2"):
+            ports[name] = free_port()
+            server = uvicorn.Server(
+                uvicorn.Config(
+                    engine_app(name), port=ports[name], log_level="warning", lifespan="off"
+                )
+            )
+            engines.append((server, asyncio.create_task(server.serve())))
+        port = free_port()
+        key = add_key(tmp_path / "keys.json", "alice")
+        config = tmp_path / "gateway.json"
+
+        def write(draining):
+            replicas = [
+                {
+                    "name": name,
+                    "url": f"http://127.0.0.1:{ports[name]}/v1",
+                    "model": "logical",
+                    "capacity": 8,
+                    **({"draining": True} if name in draining else {}),
+                }
+                for name in ("e1", "e2")
+            ]
+            config.write_text(
+                json.dumps(
+                    {
+                        "port": port,
+                        "credentials": "keys.json",
+                        "tenant": {"max_active": 100, "max_queued": 100},
+                        "models": {
+                            "logical": {"name": "engine-model", "revision": "r", "runtime": "v"}
+                        },
+                        "replicas": replicas,
+                        "monitor": {"interval_seconds": 0.05},
+                    }
+                )
+            )
+
+        write(draining=["e2"])
+        gateway = asyncio.create_task(serve(load_config(config), config, reload_seconds=0.05))
+        headers = {"authorization": f"Bearer {key}", "x-conversation-id": "c"}
+        body = {"model": "logical", "messages": []}
+        try:
+            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=None) as c:
+                for _ in range(200):
+                    try:
+                        status = (await c.get("/status", headers=headers)).json()
+                    except httpx.ConnectError:
+                        status = {"replicas": {}}
+                    if status["replicas"].get("e1", {}).get("state") == "ready":
+                        break
+                    await asyncio.sleep(0.05)
+                assert "e2" not in status["replicas"]
+
+                async def stream():
+                    response = await c.post(
+                        "/v1/chat/completions", headers=headers, json={**body, "stream": True}
+                    )
+                    return response.text
+
+                open_stream = asyncio.create_task(stream())
+                while served != ["e1"]:
+                    await asyncio.sleep(0.01)
+                write(draining=["e1"])
+                for _ in range(200):
+                    status = (await c.get("/status", headers=headers)).json()
+                    if status["replicas"].get("e1", {}).get("state") == "draining":
+                        break
+                    await asyncio.sleep(0.05)
+                else:
+                    raise AssertionError("e1 never drained")
+                for _ in range(200):
+                    status = (await c.get("/status", headers=headers)).json()
+                    if status["replicas"].get("e2", {}).get("state") == "ready":
+                        break
+                    await asyncio.sleep(0.05)
+                # The same conversation now goes to e2; e1 keeps its open stream.
+                await c.post("/v1/chat/completions", headers=headers, json=body)
+                assert served[-1] == "e2" and not open_stream.done()
+                release.set()
+                assert "[DONE]" in await open_stream
+                for _ in range(200):
+                    status = (await c.get("/status", headers=headers)).json()
+                    if "e1" not in status["replicas"]:
+                        break
+                    await asyncio.sleep(0.05)
+                else:
+                    raise AssertionError("e1 stayed after its stream ended")
+        finally:
+            gateway.cancel()
+            await asyncio.gather(gateway, return_exceptions=True)
+            for server, task in engines:
+                server.should_exit = True
+                await task
 
     run(check())
