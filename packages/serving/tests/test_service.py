@@ -3,6 +3,8 @@ import json
 import os
 import socket
 import stat
+import subprocess
+import sys
 
 import httpx
 import pytest
@@ -654,6 +656,118 @@ def test_served_gateway_applies_configuration_edits_while_running(tmp_path):
         finally:
             gateway.cancel()
             await asyncio.gather(gateway, return_exceptions=True)
+            engine_server.should_exit = True
+            await engine_task
+
+    run(check())
+
+
+def test_new_gateway_process_takes_over_the_port_while_the_old_one_drains(tmp_path):
+    async def check():
+        release = asyncio.Event()
+
+        async def chat(request):
+            async def chunks():
+                yield 'data: {"model":"engine-model","choices":[]}\n\n'
+                await release.wait()
+                yield "data: [DONE]\n\n"
+
+            if (await request.json()).get("stream"):
+                return StreamingResponse(chunks(), media_type="text/event-stream")
+            return JSONResponse({"model": "engine-model", "choices": []})
+
+        engine = Starlette(
+            routes=[
+                Route("/v1/models", lambda r: JSONResponse({"data": [{"id": "engine-model"}]})),
+                Route("/v1/chat/completions", chat, methods=["POST"]),
+                Route("/metrics", lambda r: PlainTextResponse(METRICS)),
+            ]
+        )
+        engine_port = free_port()
+        engine_server = uvicorn.Server(
+            uvicorn.Config(engine, port=engine_port, log_level="warning", lifespan="off")
+        )
+        engine_task = asyncio.create_task(engine_server.serve())
+        port = free_port()
+        key = add_key(tmp_path / "keys.json", "alice")
+        config = tmp_path / "gateway.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "port": port,
+                    "credentials": "keys.json",
+                    "shutdown_seconds": 30,
+                    "tenant": {"max_active": 100, "max_queued": 100},
+                    "models": {
+                        "logical": {"name": "engine-model", "revision": "r", "runtime": "v"}
+                    },
+                    "replicas": [
+                        {
+                            "name": "e1",
+                            "url": f"http://127.0.0.1:{engine_port}/v1",
+                            "model": "logical",
+                            "capacity": 8,
+                        }
+                    ],
+                    "monitor": {"interval_seconds": 0.05},
+                }
+            )
+        )
+
+        def start(name):
+            log = open(tmp_path / f"{name}.log", "w")
+            command = [sys.executable, "-m", "alphacore_serving", "serve", "--config", str(config)]
+            return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+
+        async def accepting(name, process):
+            for _ in range(400):
+                if "accepting on" in (tmp_path / f"{name}.log").read_text():
+                    return
+                assert process.poll() is None, (tmp_path / f"{name}.log").read_text()
+                await asyncio.sleep(0.05)
+            raise AssertionError(f"gateway {name} never accepted")
+
+        headers = {"authorization": f"Bearer {key}"}
+        body = {"model": "logical", "messages": []}
+
+        async def ask(stream=False):
+            # A fresh connection each time, so the kernel picks a listening process.
+            url = f"http://127.0.0.1:{port}"
+            async with httpx.AsyncClient(base_url=url, timeout=None) as client:
+                response = await client.post(
+                    "/v1/chat/completions", headers=headers, json={**body, "stream": stream}
+                )
+                return response.status_code, response.text
+
+        old = start("old")
+        new = None
+        try:
+            await accepting("old", old)
+            assert (await ask())[0] == 200
+            open_stream = asyncio.create_task(ask(stream=True))
+            await asyncio.sleep(0.3)
+            new = start("new")
+            await accepting("new", new)
+            for _ in range(20):
+                assert (await ask())[0] == 200
+                await asyncio.sleep(0.05)
+            assert "took over" in (tmp_path / "old.log").read_text()
+            assert not open_stream.done() and old.poll() is None
+            release.set()
+            status, text = await open_stream
+            assert status == 200 and "[DONE]" in text
+            for _ in range(100):
+                if old.poll() is not None:
+                    break
+                await asyncio.sleep(0.05)
+            assert old.returncode == 0, (tmp_path / "old.log").read_text()
+            assert "Cancel" not in (tmp_path / "old.log").read_text()
+            assert (await ask())[0] == 200
+        finally:
+            for process in (old, new):
+                if process is not None and process.poll() is None:
+                    process.kill()
+                    process.wait()
             engine_server.should_exit = True
             await engine_task
 

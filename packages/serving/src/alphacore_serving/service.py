@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import secrets
+import socket
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +20,10 @@ from .control import Controller
 from .gateway import GatewayLimits, create_app
 from .monitor import EndpointMonitor, EndpointSpec, MonitorSettings
 from .pool import ModelIdentity, Pool, Tenant
+
+# A new gateway process waits this long at most for its first probe of every replica.
+WARMUP_SECONDS = 30.0
+ACCEPT_GRACE_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -36,6 +41,8 @@ class ServiceConfig:
     limits: GatewayLimits
     monitor: MonitorSettings
     autoscale: ScalerSettings | None = None
+    # How long a stopping gateway keeps serving its open requests.
+    shutdown_seconds: float = 30.0
 
 
 def _read_private(path: Path) -> str:
@@ -83,6 +90,8 @@ def load_config(path: Path) -> ServiceConfig:
         slot_ports(autoscale, {endpoint.name: endpoint.url for endpoint in endpoints})
     if pool.get("max_queued", 64) < 1 or pool.get("affinity_slack", 8) < 0:
         raise ValueError("pool max_queued must be positive and affinity_slack nonnegative")
+    if raw.get("shutdown_seconds", 30) < 0:
+        raise ValueError("shutdown_seconds must be nonnegative")
     return ServiceConfig(
         host=raw.get("host", "127.0.0.1"),
         port=raw["port"],
@@ -98,6 +107,7 @@ def load_config(path: Path) -> ServiceConfig:
         limits=GatewayLimits(**{"drain_on_connect_error": True, **raw.get("limits", {})}),
         monitor=MonitorSettings(**raw.get("monitor", {})),
         autoscale=autoscale,
+        shutdown_seconds=raw.get("shutdown_seconds", 30.0),
     )
 
 
@@ -150,8 +160,114 @@ async def watch_config(path: Path, apply, interval: float = 5):
         apply(config)
 
 
+def _address(host: str, port: int):
+    return socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0]
+
+
+def _bind(host: str, port: int) -> socket.socket:
+    family, kind, protocol, _, address = _address(host, port)
+    listener = socket.socket(family, kind, protocol)
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        listener.bind(address)
+    except OSError:
+        listener.close()
+        raise
+    return listener
+
+
+def _take_listener(path: Path | None, host: str, port: int):
+    """Return the listening socket and the connection to the gateway it came from.
+
+    A gateway already running from the same configuration hands over its listening
+    socket through the Unix socket at `path`. Both processes then accept from one
+    socket, so no connection waiting to be accepted is lost when the old one stops.
+    """
+    predecessor = None
+    if path is not None:
+        predecessor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        predecessor.settimeout(5)
+        try:
+            predecessor.connect(str(path))
+            _, descriptors, _, _ = socket.recv_fds(predecessor, 16, 1)
+        except OSError:
+            descriptors = []
+        if not descriptors:
+            predecessor.close()
+            predecessor = None
+        else:
+            listener = socket.socket(fileno=descriptors[0])
+            if listener.getsockname()[:2] == _address(host, port)[4][:2]:
+                return listener, predecessor
+            listener.close()  # The address changed: the old gateway still retires.
+    return _bind(host, port), predecessor
+
+
+def _handoff_socket(path: Path) -> socket.socket:
+    """Listen at `path` for the next gateway process; only this user may connect."""
+    path.unlink(missing_ok=True)
+    handoff = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    umask = os.umask(0o177)
+    try:
+        handoff.bind(str(path))
+    finally:
+        os.umask(umask)
+    handoff.listen()
+    handoff.setblocking(False)
+    return handoff
+
+
+async def _offer_listener(handoff: socket.socket, listener: socket.socket, retire):
+    """Give `listener` to each successor that connects; `retire` once one is serving."""
+    loop = asyncio.get_running_loop()
+    with handoff:
+        while True:
+            successor, _ = await loop.sock_accept(handoff)
+            with successor:
+                socket.send_fds(successor, [b"listener"], [listener.fileno()])
+                if await loop.sock_recv(successor, 16) == b"serving":
+                    retire()
+                    return
+
+
+class _Server(uvicorn.Server):
+    """Runs `on_started` once accepting and `on_shutdown` before open requests drain."""
+
+    def __init__(self, config: uvicorn.Config, on_started, on_shutdown):
+        super().__init__(config)
+        self._on_started = on_started
+        self._on_shutdown = on_shutdown
+
+    async def startup(self, sockets=None):
+        await super().startup(sockets)
+        if self.started:
+            self._on_started()
+
+    async def shutdown(self, sockets=None):
+        self._on_shutdown()
+        # Stop accepting first; a connection accepted just before has a moment to
+        # send its request before uvicorn closes idle connections.
+        for server in self.servers:
+            server.close()
+        await asyncio.sleep(ACCEPT_GRACE_SECONDS)
+        await super().shutdown(sockets)
+
+
 async def serve(config: ServiceConfig, config_path: Path | None = None, reload_seconds: float = 5):
-    """Run the gateway; with `config_path`, apply edits to that file while running."""
+    """Run the gateway; with `config_path`, apply edits to that file while running.
+
+    Starting a second process from the same configuration file replaces this one
+    without refusing a request: the new process takes over the listening socket,
+    warms up, starts accepting, and this one then finishes its open requests (up to
+    `shutdown_seconds`) and exits.
+    """
+    handoff_path = None
+    if config_path is not None:
+        handoff_path = Path(config_path).parent / f".gateway-{config.port}.handoff"
+    # Take or bind the port first so a port held by another program fails at once.
+    listener, predecessor = await asyncio.to_thread(
+        _take_listener, handoff_path, config.host, config.port
+    )
     headers = {"authorization": f"Bearer {config.upstream_key}"} if config.upstream_key else {}
     # No client read timeout: the gateway's request deadline bounds each request and
     # the monitor sets its own probe timeout. Never route engine traffic via proxies.
@@ -167,7 +283,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
         controller = Controller(pool, client)
         app = create_app(pool, config.models, config.credentials, client, limits=config.limits)
         monitor = EndpointMonitor(controller, client, config.endpoints, config.monitor)
-        live = {"config": config, "scaler": None, "scaler_task": None}
+        live = {"config": config, "scaler": None, "scaler_task": None, "server": None}
         credentials = config.credentials
         background = [
             asyncio.create_task(monitor.run()),
@@ -198,7 +314,9 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 old.port,
                 old.credentials_path,
             ):
-                log.warning("listen address and credentials path changes need a restart")
+                log.warning(
+                    "listen address and credentials path changes apply to a new gateway process"
+                )
             app.state.models = dict(new.models)
             app.state.limits = new.limits
             for name in pool.tenants:
@@ -212,6 +330,8 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             _apply_credentials(credentials, new.credentials, pool, new.tenant)
             monitor.update(new.endpoints, new.monitor)
             set_scaler(new.autoscale, new.endpoints)
+            if live["server"] is not None:
+                live["server"].config.timeout_graceful_shutdown = new.shutdown_seconds
             live["config"] = new
             log.info(
                 "configuration reloaded: %d replicas, %d keys",
@@ -220,11 +340,44 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             )
 
         set_scaler(config.autoscale, config.endpoints)
+        reload_task = None
         if config_path is not None:
-            background.append(
-                asyncio.create_task(watch_config(Path(config_path), apply, reload_seconds))
+            reload_task = asyncio.create_task(
+                watch_config(Path(config_path), apply, reload_seconds)
             )
-        server = uvicorn.Server(
+            background.append(reload_task)
+
+        log = logging.getLogger(__name__)
+        offer = None
+
+        def retire():
+            log.info("a new gateway process took over; finishing open requests")
+            server.should_exit = True
+
+        def started():
+            nonlocal offer, predecessor
+            if handoff_path is not None:
+                try:
+                    handoff = _handoff_socket(handoff_path)
+                except OSError as error:
+                    log.warning("no handover to a later gateway process: %r", error)
+                else:
+                    offer = asyncio.create_task(_offer_listener(handoff, listener, retire))
+                    background.append(offer)
+            if predecessor is not None:
+                with predecessor:
+                    predecessor.sendall(b"serving")
+                predecessor = None
+            log.info("accepting on %s:%d", config.host, config.port)
+
+        def stop_changes():
+            # A stopping gateway only finishes open requests: a successor may already
+            # be launching replicas and applying configuration edits.
+            for task in (reload_task, live["scaler_task"], offer):
+                if task is not None:
+                    task.cancel()
+
+        server = _Server(
             uvicorn.Config(
                 app,
                 host=config.host,
@@ -232,12 +385,19 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 lifespan="off",
                 # The gateway logs its own per-request line with tenant and replica.
                 access_log=False,
-                timeout_graceful_shutdown=config.monitor.drain_seconds,
-            )
+                timeout_graceful_shutdown=config.shutdown_seconds,
+            ),
+            on_started=started,
+            on_shutdown=stop_changes,
         )
+        live["server"] = server
         try:
-            await server.serve()
+            await monitor.wait_probed(WARMUP_SECONDS)
+            await server.serve(sockets=[listener])
         finally:
+            listener.close()
+            if predecessor is not None:
+                predecessor.close()  # Startup failed: the old gateway keeps serving.
             tasks = [*background, *filter(None, [live["scaler_task"]])]
             for task in tasks:
                 task.cancel()
@@ -290,7 +450,9 @@ def main(argv=None):
     if args.command == "add-key":
         print(add_key(args.credentials, args.tenant))
         return
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(process)d %(levelname)s %(name)s %(message)s"
+    )
     # httpx logs every request at INFO, including each monitor probe.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     _return_large_buffers_to_os()

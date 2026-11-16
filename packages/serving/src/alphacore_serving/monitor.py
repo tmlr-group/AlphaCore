@@ -102,6 +102,7 @@ class EndpointMonitor:
         self._watchers: dict[str, asyncio.Task] = {}
         self._owned: set[asyncio.Task] = set()
         self._retiring: dict[str, asyncio.Task] = {}
+        self._probed: set[str] = set()
 
     async def run(self):
         try:
@@ -137,6 +138,14 @@ class EndpointMonitor:
             if name not in self.endpoints:
                 self.endpoints[name] = endpoint
                 self._start(name)
+
+    async def wait_probed(self, timeout: float):
+        """Wait until every endpoint has joined or failed a probe, at most `timeout`."""
+        deadline = asyncio.get_running_loop().time() + timeout
+        while not set(self.endpoints) <= self._probed:
+            if asyncio.get_running_loop().time() >= deadline:
+                return
+            await asyncio.sleep(min(self.settings.interval_seconds, 0.1))
 
     def _start(self, name: str):
         task = asyncio.create_task(self._watch(name))
@@ -217,6 +226,7 @@ class EndpointMonitor:
                 else:
                     delay = self.settings.absent_seconds
                     log.debug("replica %s unavailable: %r", name, error)
+            self._probed.add(name)
             await asyncio.sleep(delay)
 
 
