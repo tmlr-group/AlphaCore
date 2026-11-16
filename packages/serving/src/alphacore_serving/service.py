@@ -45,6 +45,8 @@ class ServiceConfig:
     shutdown_seconds: float = 30.0
     # Replicas that take no new requests and leave once their open requests end.
     draining: frozenset[str] = frozenset()
+    # Tenants whose /status also lists every tenant's running and queued requests.
+    admin_tenants: frozenset[str] = frozenset()
 
     def routable(self) -> list[EndpointSpec]:
         return [endpoint for endpoint in self.endpoints if endpoint.name not in self.draining]
@@ -114,6 +116,7 @@ def load_config(path: Path) -> ServiceConfig:
         autoscale=autoscale,
         shutdown_seconds=raw.get("shutdown_seconds", 30.0),
         draining=frozenset(item["name"] for item in raw["replicas"] if item.get("draining")),
+        admin_tenants=frozenset(raw.get("admin_tenants", ())),
     )
 
 
@@ -287,7 +290,14 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
         tenants = {tenant: config.tenant for tenant in set(config.credentials.values())}
         pool = Pool(tenants, max_queued=config.max_queued, affinity_slack=config.affinity_slack)
         controller = Controller(pool, client)
-        app = create_app(pool, config.models, config.credentials, client, limits=config.limits)
+        app = create_app(
+            pool,
+            config.models,
+            config.credentials,
+            client,
+            limits=config.limits,
+            admin_tenants=config.admin_tenants,
+        )
         monitor = EndpointMonitor(controller, client, config.routable(), config.monitor)
         live = {"config": config, "scaler": None, "scaler_task": None, "server": None}
         credentials = config.credentials
@@ -325,6 +335,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 )
             app.state.models = dict(new.models)
             app.state.limits = new.limits
+            app.state.admin_tenants = new.admin_tenants
             for name in pool.tenants:
                 pool.tenants[name] = new.tenant
             pool.max_queued = new.max_queued

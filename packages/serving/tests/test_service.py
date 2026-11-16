@@ -897,3 +897,32 @@ def test_draining_replica_finishes_open_stream_while_new_requests_move(tmp_path)
                 await task
 
     run(check())
+
+
+def test_status_lists_every_tenant_only_for_administrators():
+    async def check():
+        pool = Pool({"alice": Tenant(), "bob": Tenant()})
+        credentials = {"key-a": "alice", "key-b": "bob"}
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: None)) as upstream:
+            app = create_app(
+                pool, {"logical": MODEL}, credentials, upstream, admin_tenants={"alice"}
+            )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app), base_url="http://gateway"
+            ) as client:
+
+                async def status(key):
+                    response = await client.get(
+                        "/status", headers={"authorization": f"Bearer {key}"}
+                    )
+                    return response.json()
+
+                admin = await status("key-a")
+                assert set(admin["tenants"]) == {"alice", "bob"}
+                assert admin["tenants"]["bob"] == {"active": 0, "queued": 0}
+                assert "tenants" not in await status("key-b")
+                app.state.admin_tenants = frozenset({"bob"})  # As a configuration reload does.
+                assert "tenants" not in await status("key-a")
+                assert set((await status("key-b"))["tenants"]) == {"alice", "bob"}
+
+    run(check())

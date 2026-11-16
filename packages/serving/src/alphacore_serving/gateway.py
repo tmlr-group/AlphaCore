@@ -45,6 +45,7 @@ def create_app(
     client: httpx.AsyncClient,
     *,
     limits: GatewayLimits = GatewayLimits(),
+    admin_tenants: frozenset[str] = frozenset(),
 ):
     """The caller owns and closes the HTTP client and controller.
 
@@ -52,7 +53,8 @@ def create_app(
     read on every request, so the caller may rotate keys by updating it in place
     (adding any new tenant to the pool first). `app.state.models` and
     `app.state.limits` are also read per request and may be replaced; requests in
-    progress keep the values they started with. Only configured logical model IDs
+    progress keep the values they started with. `/status` additionally reports every
+    tenant's counters to tenants in `app.state.admin_tenants`. Only configured logical model IDs
     are accepted; requests never supply replica URLs. Use one ASGI worker for this
     in-memory controller. TLS belongs at deployment.
     """
@@ -86,10 +88,12 @@ def create_app(
         if tenant is None:
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         snapshot = pool.snapshot()
-        # Report shared replica load and only the caller's own tenant counters.
-        return JSONResponse(
-            {"replicas": snapshot["replicas"], "tenant": snapshot["tenants"][tenant]}
-        )
+        # Report shared replica load and only the caller's own tenant counters, except
+        # to administrators, who also see every tenant's running and queued requests.
+        body = {"replicas": snapshot["replicas"], "tenant": snapshot["tenants"][tenant]}
+        if tenant in request.app.state.admin_tenants:
+            body["tenants"] = snapshot["tenants"]
+        return JSONResponse(body)
 
     async def generate(request: Request):
         # One metadata line per request (never payloads); streams log when they end.
@@ -285,4 +289,5 @@ def create_app(
     )
     app.state.models = dict(models)
     app.state.limits = limits
+    app.state.admin_tenants = frozenset(admin_tenants)
     return app
