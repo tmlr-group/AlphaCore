@@ -163,13 +163,19 @@ class EndpointMonitor:
                 if pool.replicas[name].state == "ready":
                     pool.drain(name)
                 try:
-                    await self.controller.remove(name, timeout=self.settings.drain_seconds)
+                    await self._remove_drained(name)
                     log.info("replica %s removed from the configuration", name)
                 except Exception as error:  # Retry until the last lease ends.
                     log.debug("replica %s not yet removed: %r", name, error)
                     await asyncio.sleep(self.settings.interval_seconds)
         finally:
             self._retiring.pop(name, None)
+
+    async def _remove_drained(self, name: str):
+        # Wait outside the controller lock: a stream that runs for hours must not hold
+        # up other replicas joining or leaving.
+        await self.controller.pool.wait_drained(name, self.settings.drain_seconds)
+        await self.controller.remove(name, timeout=self.settings.drain_seconds)
 
     async def _probe(self, endpoint: EndpointSpec) -> int:
         source = self.settings.load_source
@@ -209,7 +215,7 @@ class EndpointMonitor:
                     failures = 0
                     log.info("replica %s joined", name)
                 elif replica.state == "draining":
-                    await self.controller.remove(name, timeout=self.settings.drain_seconds)
+                    await self._remove_drained(name)
                     log.info("replica %s removed after failed probes", name)
                 else:
                     load = await self._probe(endpoint)

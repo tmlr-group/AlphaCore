@@ -149,7 +149,10 @@ engines; each gateway keeps its own registry and needs no coordination.
   next monitor or scaler round. A new replica entry joins after its readiness
   check; a removed one stops receiving requests at once and leaves after its live
   streams finish; a capacity change applies in place; a changed URL or model
-  identity rejoins the replica through readiness. The listen address and the
+  identity rejoins the replica through readiness. `"draining": true` on a replica
+  entry stops new requests to it (conversations move to other replicas) and keeps
+  its open requests running; stop the engine once its load reaches zero, then drop
+  the flag. The scaler still treats the slot as occupied. The listen address and the
   credentials path apply to the next gateway process. An invalid file is reported
   and the running configuration stays in force.
 - A gateway is replaced, for example after an upgrade, by starting a second `serve`

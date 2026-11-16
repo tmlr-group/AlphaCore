@@ -43,6 +43,11 @@ class ServiceConfig:
     autoscale: ScalerSettings | None = None
     # How long a stopping gateway keeps serving its open requests.
     shutdown_seconds: float = 30.0
+    # Replicas that take no new requests and leave once their open requests end.
+    draining: frozenset[str] = frozenset()
+
+    def routable(self) -> list[EndpointSpec]:
+        return [endpoint for endpoint in self.endpoints if endpoint.name not in self.draining]
 
 
 def _read_private(path: Path) -> str:
@@ -108,6 +113,7 @@ def load_config(path: Path) -> ServiceConfig:
         monitor=MonitorSettings(**raw.get("monitor", {})),
         autoscale=autoscale,
         shutdown_seconds=raw.get("shutdown_seconds", 30.0),
+        draining=frozenset(item["name"] for item in raw["replicas"] if item.get("draining")),
     )
 
 
@@ -282,7 +288,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
         pool = Pool(tenants, max_queued=config.max_queued, affinity_slack=config.affinity_slack)
         controller = Controller(pool, client)
         app = create_app(pool, config.models, config.credentials, client, limits=config.limits)
-        monitor = EndpointMonitor(controller, client, config.endpoints, config.monitor)
+        monitor = EndpointMonitor(controller, client, config.routable(), config.monitor)
         live = {"config": config, "scaler": None, "scaler_task": None, "server": None}
         credentials = config.credentials
         background = [
@@ -328,7 +334,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 if new.upstream_key:
                     client.headers["authorization"] = f"Bearer {new.upstream_key}"
             _apply_credentials(credentials, new.credentials, pool, new.tenant)
-            monitor.update(new.endpoints, new.monitor)
+            monitor.update(new.routable(), new.monitor)
             set_scaler(new.autoscale, new.endpoints)
             if live["server"] is not None:
                 live["server"].config.timeout_graceful_shutdown = new.shutdown_seconds
