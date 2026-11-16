@@ -32,6 +32,7 @@ from alphacore.generation.base import (
     BackendCapabilities,
     CapabilityError,
     GenerationBackend,
+    GenerationDispatchCapabilities,
     GenerationError,
     GenerationRequest,
     GenerationResponse,
@@ -44,6 +45,12 @@ from alphacore.generation.base import (
     verify_batch_identity,
     with_backend_metadata,
 )
+from alphacore.generation.dispatch import (
+    BoundGenerationBackend,
+    GenerationCleanupError,
+    GenerationDispatcher,
+    GenerationSettlementUnknown,
+)
 
 __all__ = [
     "BATCH_EXECUTION_CLIENT_CONCURRENT",
@@ -52,14 +59,19 @@ __all__ = [
     "POLICY_SOURCE_LOCAL_ENGINE",
     "POLICY_SOURCE_REMOTE_ENGINE",
     "BackendCapabilities",
+    "BoundGenerationBackend",
     "CapabilityError",
     "CodexSubscriptionGenerationBackend",
     "OpenAICompatibleGenerationBackend",
     "Provenance",
     "GenerationBackend",
+    "GenerationCleanupError",
+    "GenerationDispatchCapabilities",
+    "GenerationDispatcher",
     "GenerationError",
     "GenerationRequest",
     "GenerationResponse",
+    "GenerationSettlementUnknown",
     "SamplingOptions",
     "ToolCall",
     "VerlLLMServerGenerationBackend",

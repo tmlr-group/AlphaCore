@@ -403,6 +403,27 @@ def _opt_float_tuple(value: Any, label: str) -> tuple[float, ...] | None:
     return tuple(out)
 
 
+@dataclass(frozen=True)
+class GenerationDispatchCapabilities:
+    """Opt-in execution contract for the managed generation facade.
+
+    Remote adapters must mark provider dispatch/response boundaries. Completion
+    of an unacknowledged transport failure is never a physical settlement.
+    """
+
+    mode: str
+    max_concurrency: int = 1
+    remote: bool = True
+
+    def __post_init__(self) -> None:
+        if self.mode not in {"thread", "async"}:
+            raise ValueError("dispatch mode must be thread or async")
+        if type(self.max_concurrency) is not int or self.max_concurrency < 1:
+            raise ValueError("dispatch max_concurrency must be a positive integer")
+        if type(self.remote) is not bool:
+            raise TypeError("dispatch remote must be boolean")
+
+
 class GenerationBackend(ABC):
     """A pluggable single-generation backend. One request -> one response.
 
@@ -417,6 +438,11 @@ class GenerationBackend(ABC):
     @abstractmethod
     def capabilities(self) -> BackendCapabilities:
         """What this backend can truthfully provide (drives the trainable gate)."""
+
+    @property
+    def dispatch_capabilities(self) -> GenerationDispatchCapabilities | None:
+        """None preserves legacy-only backends; managed execution is explicit."""
+        return None
 
     @abstractmethod
     def _generate_batch(self, requests: Sequence[GenerationRequest]) -> list[GenerationResponse]:
@@ -544,6 +570,7 @@ __all__ = [
     "CapabilityError",
     "Provenance",
     "GenerationBackend",
+    "GenerationDispatchCapabilities",
     "GenerationError",
     "GenerationRequest",
     "GenerationResponse",

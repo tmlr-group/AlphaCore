@@ -50,6 +50,7 @@ from alphacore.generation.base import (
     POLICY_SOURCE_REMOTE_ENGINE,
     BackendCapabilities,
     GenerationBackend,
+    GenerationDispatchCapabilities,
     GenerationError,
     GenerationRequest,
     GenerationResponse,
@@ -58,6 +59,12 @@ from alphacore.generation.base import (
     reject_standard_key_overrides,
     verify_batch_identity,
     with_backend_metadata,
+)
+from alphacore.generation.dispatch import (
+    _generation_control,
+    _provider_finished,
+    _provider_not_started,
+    _provider_started,
 )
 
 # The sampling keys this backend derives from ``request.sampling`` on every call.
@@ -239,6 +246,10 @@ class VerlLLMServerGenerationBackend(GenerationBackend):
         )
 
     @property
+    def dispatch_capabilities(self):
+        return GenerationDispatchCapabilities("async", self._max_concurrency, remote=True)
+
+    @property
     def current_provenance(self) -> Provenance:
         """Return the policy identity that new responses will carry."""
 
@@ -298,6 +309,7 @@ class VerlLLMServerGenerationBackend(GenerationBackend):
         self, requests: Sequence[GenerationRequest]
     ) -> list[GenerationResponse]:
         """Async: one concurrent verl generate per request, preserving order."""
+        _provider_not_started()
         requests = list(requests)
         # Pre-flight: reject duplicate identities BEFORE spending any generation,
         # matching the sync path so an awaited batch cannot burn inference on an
@@ -411,11 +423,18 @@ class VerlLLMServerGenerationBackend(GenerationBackend):
         # of a prompt share a replica -- which is the point, since they share a prefix.
         # It is therefore NOT a unique per-generation id and must not be used as one.
         transport_id = request.routing_key or request.request_id
+        control = _generation_control()
+        if control is not None:
+            control.check()
+        _provider_started()
         output = await self._client.generate(
             request_id=transport_id,
             prompt_ids=list(prompt_ids),
             sampling_params=sampling_params,
         )
+        _provider_finished()
+        if control is not None:
+            control.check()
         log_probs = getattr(output, "log_probs", None)
         if log_probs is None:
             raise GenerationError(

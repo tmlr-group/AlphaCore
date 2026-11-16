@@ -11,6 +11,15 @@ The independent [optional shared-serving package](packages/serving) provides an
 experimental authenticated gateway and explicit replica admission/drain lifecycle.
 It is not required for foundation imports or local Mac generation.
 
+The [shared execution owner](docs/execution-concurrency.md) provides explicit
+process-local resource admission, cancellation and physical settlement. It is
+available without extras; generation and application consumers opt into its
+resource bindings separately.
+
+The opt-in [GenerationDispatcher](docs/generation-dispatch.md) connects shared
+admission to OpenAI-compatible and verl transports through one sync/async/batch
+facade, retaining unresolved remote work until physical settlement is confirmed.
+
 The first extraction provides `alphacore.hashing.file_sha256(Path)`, preserving
 the streaming checksum used by Apollo model verification and Diana artifacts.
 `alphacore.identity.component_identity()` records the effective Core source and

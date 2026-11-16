@@ -1,0 +1,656 @@
+import asyncio
+import concurrent.futures
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from alphacore.execution.cancellation import OperationCancelled, OperationControl
+from alphacore.execution.concurrency import (
+    AdmissionQueueFull,
+    OwnerProcessMismatch,
+    ResourceLimits,
+    ResourceOwner,
+    Settlement,
+)
+from alphacore.generation import (
+    BackendCapabilities,
+    CapabilityError,
+    GenerationBackend,
+    GenerationCleanupError,
+    GenerationDispatchCapabilities,
+    GenerationDispatcher,
+    GenerationError,
+    GenerationRequest,
+    GenerationResponse,
+    OpenAICompatibleGenerationBackend,
+    SamplingOptions,
+    VerlLLMServerGenerationBackend,
+)
+
+
+def request(name):
+    return GenerationRequest(
+        name, "model", [{"role": "user", "content": name}], SamplingOptions(0, 8)
+    )
+
+
+def until(predicate):
+    end = time.monotonic() + 3
+    while not predicate():
+        assert time.monotonic() < end
+        time.sleep(0.001)
+
+
+class Client:
+    def __init__(self):
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+        self.started = {}
+        self.releases = {}
+        self.calls = []
+        self.active = self.peak = self.closed = 0
+        self.lock = threading.Lock()
+        self.error = None
+        self.bad_response = False
+
+    def with_options(self, **options):
+        return self
+
+    def create(self, **kwargs):
+        name = kwargs["messages"][0]["content"]
+        with self.lock:
+            self.calls.append(name)
+            self.active += 1
+            self.peak = max(self.peak, self.active)
+            event = self.started.setdefault(name, threading.Event())
+            event.set()
+        try:
+            gate = self.releases.get(name)
+            if gate is not None:
+                assert gate.wait(4)
+            if self.error is not None:
+                raise self.error
+            choice = SimpleNamespace(message=SimpleNamespace(content=name), finish_reason="stop")
+            return SimpleNamespace(choices=[choice, choice] if self.bad_response else [choice])
+        finally:
+            with self.lock:
+                self.active -= 1
+
+    def close(self):
+        assert self.active == 0
+        self.closed += 1
+
+
+def backend(client, *, retries=0, max_concurrency=4):
+    return OpenAICompatibleGenerationBackend(
+        base_url="http://example.invalid/v1",
+        client_factory=lambda **kw: client,
+        max_retries=retries,
+        max_concurrency=max_concurrency,
+    )
+
+
+@pytest.fixture
+def pool():
+    owner = ResourceOwner({"gpu": ResourceLimits(2, 8)})
+    dispatchers, clients = [], []
+
+    def bind(client=None):
+        client = client or Client()
+        clients.append(client)
+        d = GenerationDispatcher(backend(client), owner=owner, resource="gpu", owns_backend=True)
+        dispatchers.append(d)
+        return d, client
+
+    yield owner, bind
+    for c in clients:
+        for gate in c.releases.values():
+            gate.set()
+    for d in dispatchers:
+        report = d.close(3)
+        # Unknown transport failures are reconciled explicitly in their tests.
+        assert report.closed and not report.cleanup_errors
+    assert owner.close(3).closed
+
+
+def test_sync_async_single_and_batch_share_one_owner(pool):
+    owner, bind = pool
+    first, a = bind()
+    second, b = bind()
+    a.releases = {name: threading.Event() for name in ("a", "b")}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as callers:
+        f = callers.submit(first.backend.generate_batch, [request("a"), request("b")])
+        until(lambda: len(a.calls) == 2)
+        other = callers.submit(lambda: asyncio.run(second.backend.agenerate(request("c"))))
+        until(lambda: bool(owner.snapshot()[0].pending_operation_ids))
+        assert not b.calls
+        a.releases["b"].set()
+        assert other.result(timeout=3).content == "c"
+        assert not f.done()
+        a.releases["a"].set()
+        assert [r.content for r in f.result(timeout=3)] == ["a", "b"]
+    assert a.peak == 2
+    assert first.backend.run_identity["generation_dispatch"]["max_running"] == 2
+
+
+def test_pending_cancel_never_reaches_provider(pool):
+    owner, bind = pool
+    d, c = bind()
+    c.releases = {name: threading.Event() for name in ("a", "b")}
+    a, b = d.submit(request("a")), d.submit(request("b"))
+    until(lambda: len(c.calls) == 2)
+    queued = d.submit(request("queued"))
+    queued.request_cancel("stop queued")
+    assert queued.settlement_blocking(3).evidence == "never started"
+    with pytest.raises(OperationCancelled):
+        queued.result_blocking(3)
+    assert c.calls == ["a", "b"] or c.calls == ["b", "a"]
+    for gate in c.releases.values():
+        gate.set()
+    a.settlement_blocking(3)
+    b.settlement_blocking(3)
+
+
+def test_cancel_running_retains_client_and_capacity_until_complete_response(pool):
+    owner, bind = pool
+    d, c = bind()
+    c.releases["running"] = threading.Event()
+    handle = d.submit(request("running"))
+    until(lambda: c.active == 1)
+    report = d.close(0)
+    assert not report.closed and report.unresolved_operation_ids
+    assert c.closed == 0 and owner.snapshot()[0].running_operation_ids
+    with pytest.raises(OperationCancelled):
+        handle.result_blocking(3)
+    c.releases["running"].set()
+    handle.settlement_blocking(3)
+    assert d.close(3).closed
+    assert c.closed == 1
+    assert owner.snapshot()[0].running_operation_ids == ()
+
+
+def test_transport_timeout_is_unknown_until_explicit_acknowledgement(pool):
+    owner, bind = pool
+    d, c = bind()
+    primary = TimeoutError("provider timeout")
+    c.error = primary
+    h = d.submit(request("timeout"))
+    with pytest.raises(TimeoutError) as caught:
+        h.result_blocking(3)
+    assert caught.value is primary
+    until(lambda: bool(owner.snapshot()[0].unknown_operation_ids))
+    assert not d.close(0).closed
+    assert c.closed == 0 and owner.snapshot()[0].running_operation_ids
+    owner.reconcile(Settlement(h.operation_id, "failed", "operator confirmed remote request ended"))
+    h.settlement_blocking(3)
+    assert d.close(3).closed and c.closed == 1
+
+
+def test_parse_error_after_complete_response_is_physically_settled(pool):
+    owner, bind = pool
+    d, c = bind()
+    c.bad_response = True
+    h = d.submit(request("bad"))
+    with pytest.raises(GenerationError, match="expected 1 choice"):
+        h.result_blocking(3)
+    assert h.settlement_blocking(3).outcome == "failed"
+    assert not owner.snapshot()[0].unknown_operation_ids
+
+
+def test_duplicate_batch_preflight_precedes_any_provider_work(pool):
+    _, bind = pool
+    d, c = bind()
+    with pytest.raises(GenerationError, match="duplicate request_id"):
+        d.backend.generate_batch([request("same"), request("same")])
+    with pytest.raises(GenerationError, match="duplicate request_id"):
+        asyncio.run(d.backend.agenerate_batch([request("same"), request("same")]))
+    assert not c.calls
+
+
+def test_new_dispatch_does_not_enable_retrying_transport(pool):
+    owner, _ = pool
+    raw = backend(Client(), retries=1)
+    with pytest.raises(CapabilityError):
+        GenerationDispatcher(raw, owner=owner, resource="gpu")
+    raw.close()
+
+
+def test_mutation_after_submit_cannot_change_queued_request(pool):
+    _, bind = pool
+    d, c = bind()
+    c.releases = {name: threading.Event() for name in ("a", "b")}
+    for name in ("a", "b"):
+        d.submit(request(name))
+    until(lambda: len(c.calls) == 2)
+    req = request("frozen")
+    h = d.submit(req)
+    req.messages[0]["content"] = "mutated"
+    for gate in c.releases.values():
+        gate.set()
+    assert h.result_blocking(3).content == "frozen"
+    h.settlement_blocking(3)
+
+
+def test_verl_uses_one_persistent_loop_and_keeps_native_tokens():
+    owner = ResourceOwner({"gpu": ResourceLimits(2, 8)})
+
+    class AsyncClient:
+        def __init__(self):
+            self.loops = []
+
+        async def generate(self, request_id, *, prompt_ids, sampling_params):
+            self.loops.append(asyncio.get_running_loop())
+            return SimpleNamespace(token_ids=[7], log_probs=[-0.2], stop_reason="completed")
+
+    class Tokenizer:
+        def apply_chat_template(self, conversation, *, add_generation_prompt, tokenize):
+            return [1, 2]
+
+        def decode(self, ids):
+            return "decoded"
+
+    client = AsyncClient()
+    raw = VerlLLMServerGenerationBackend(
+        client,
+        Tokenizer(),
+        model_name="model",
+        tokenizer_id="tok",
+        weights_version="v1",
+    )
+    d = GenerationDispatcher(raw, owner=owner, resource="gpu")
+    try:
+        first = d.backend.generate(request("sync"))
+        second = asyncio.run(d.backend.agenerate(request("async")))
+        assert client.loops[0] is client.loops[1]
+        assert first.prompt_token_ids == second.prompt_token_ids == (1, 2)
+        assert first.response_token_ids == second.response_token_ids == (7,)
+        assert first.response_logprobs == (-0.2,)
+        assert second.provenance.weights_version == "v1"
+        d.backend.update_weights_version("v2")
+        assert d.backend.current_provenance.weights_version == "v2"
+    finally:
+        assert d.close(3).closed
+        assert owner.close(3).closed
+
+
+def test_borrowed_backend_is_not_closed(pool):
+    owner, _ = pool
+    c = Client()
+    raw = backend(c)
+    d = GenerationDispatcher(raw, owner=owner, resource="gpu")
+    assert d.backend.generate(request("borrowed")).content == "borrowed"
+    assert d.close(3).closed
+    assert c.closed == 0
+    raw.close()
+
+
+def test_no_double_binding_a_facade(pool):
+    owner, bind = pool
+    d, _ = bind()
+    with pytest.raises(TypeError, match="unbound"):
+        GenerationDispatcher(d.backend, owner=owner, resource="gpu")
+
+
+def test_async_wait_cancellation_keeps_physical_ownership_and_other_submissions(pool):
+    owner, bind = pool
+    d, c = bind()
+    c.releases["cancel"] = threading.Event()
+
+    async def scenario():
+        waiting = asyncio.create_task(d.backend.agenerate(request("cancel")))
+        while not c.calls:
+            await asyncio.sleep(0.001)
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+        assert owner.snapshot()[0].running_operation_ids
+        # A stopped caller does not cancel the shared dispatcher scope.
+        assert (await d.backend.agenerate(request("other"))).content == "other"
+        c.releases["cancel"].set()
+
+    asyncio.run(scenario())
+
+
+def test_owned_client_close_failure_is_reported_once():
+    owner = ResourceOwner({"gpu": ResourceLimits(1, 1)})
+    c = Client()
+    failure = OSError("client cleanup failed")
+
+    def close():
+        c.closed += 1
+        raise failure
+
+    c.close = close
+    d = GenerationDispatcher(backend(c), owner=owner, resource="gpu", owns_backend=True)
+    assert d.backend.generate(request("answer")).content == "answer"
+    with pytest.raises(GenerationCleanupError) as caught:
+        d.backend.close()
+    assert caught.value.report.cleanup_errors[0].error is failure
+    assert not d.close(0).closed and c.closed == 1
+    assert owner.close(3).closed
+
+
+def test_batch_admission_failure_cancels_accepted_prefix_without_unbounded_queue():
+    owner = ResourceOwner({"gpu": ResourceLimits(1, 1)})
+    c = Client()
+    c.releases = {name: threading.Event() for name in ("a", "b", "c")}
+    d = GenerationDispatcher(backend(c), owner=owner, resource="gpu", owns_backend=True)
+    try:
+        with pytest.raises(AdmissionQueueFull):
+            d.backend.generate_batch([request(n) for n in ("a", "b", "c")])
+        assert "c" not in c.calls
+        for gate in c.releases.values():
+            gate.set()
+    finally:
+        for gate in c.releases.values():
+            gate.set()
+        assert d.close(3).closed
+        assert owner.close(3).closed
+
+
+def test_deadline_control_is_applied_to_this_request_only(pool):
+    _, bind = pool
+    d, c = bind()
+    control = OperationControl("expired", deadline=time.monotonic() - 1)
+    h = d.submit(request("expired"), control=control)
+    with pytest.raises(TimeoutError):
+        h.result_blocking(3)
+    assert h.settlement_blocking(3).evidence == "never started"
+    assert d.backend.generate(request("fresh")).content == "fresh"
+    assert c.calls == ["fresh"]
+
+
+def test_async_backend_limit_and_cancel_wakeup_before_transport_admission():
+    release = threading.Event()
+    calls = []
+
+    class LocalAsync(GenerationBackend):
+        @property
+        def capabilities(self):
+            return BackendCapabilities(False, False, False, "local_engine")
+
+        @property
+        def dispatch_capabilities(self):
+            return GenerationDispatchCapabilities("async", 1, remote=True)
+
+        def _generate_batch(self, requests):
+            raise AssertionError("must use public async entry point")
+
+        async def agenerate_batch(self, requests):
+            calls.append(requests[0].request_id)
+            while not release.is_set():
+                await asyncio.sleep(0.001)
+            return [
+                GenerationResponse(r.request_id, r.request_id, r.group_id, r.sample_id)
+                for r in requests
+            ]
+
+        def update_weights_version(self, value):
+            self.version = value
+
+    owner = ResourceOwner({"gpu": ResourceLimits(2, 8)})
+    raw = LocalAsync()
+    d = GenerationDispatcher(raw, owner=owner, resource="gpu")
+    try:
+        first = d.submit(request("first"))
+        until(lambda: bool(calls))
+        waiting = d.submit(request("waiting"))
+        assert len(owner.snapshot()[0].running_operation_ids) == 2
+        with pytest.raises(GenerationError, match="Weights"):
+            d.backend.update_weights_version("too-early")
+        waiting.request_cancel("not needed")
+        waiting.settlement_blocking(3)
+        with pytest.raises(OperationCancelled):
+            waiting.result_blocking(3)
+        assert calls == ["first"] and not release.is_set()
+        release.set()
+        first.settlement_blocking(3)
+        d.backend.update_weights_version("next")
+        assert raw.version == "next"
+    finally:
+        release.set()
+        assert d.close(3).closed
+        assert owner.close(3).closed
+
+
+def test_stream_observer_stop_before_http_call_is_known_not_started():
+    root = OperationControl("stream")
+    c = Client()
+
+    def observer(event):
+        if event["kind"] == "generation_started":
+            root.cancel("stopped before stream dispatch")
+
+    owner = ResourceOwner({"gpu": ResourceLimits(1, 1)})
+    raw = OpenAICompatibleGenerationBackend(
+        base_url="http://example.invalid/v1",
+        client_factory=lambda **k: c,
+        max_retries=0,
+        stream=True,
+        event_observer=observer,
+    )
+    d = GenerationDispatcher(raw, owner=owner, resource="gpu", control=root, owns_backend=True)
+    try:
+        handle = d.submit(request("never-started"))
+        with pytest.raises(OperationCancelled):
+            handle.result_blocking(3)
+        assert handle.settlement_blocking(3).evidence == "Provider dispatch did not start"
+        assert not c.calls
+        assert not owner.snapshot()[0].unknown_operation_ids
+    finally:
+        assert d.close(3).closed
+        assert owner.close(3).closed
+
+
+def test_dispatcher_rejects_inherited_owner_before_scope_locks(pool, monkeypatch):
+    import alphacore.execution.concurrency as concurrency
+
+    _, bind = pool
+    d, _ = bind()
+    pid = concurrency.os.getpid()
+    with monkeypatch.context() as patch:
+        patch.setattr(concurrency.os, "getpid", lambda: pid + 1)
+        for call in (lambda: d.submit(request("foreign")), d.close, d.request_stop):
+            with pytest.raises(OwnerProcessMismatch):
+                call()
+
+
+def test_legacy_profile_cannot_be_reinterpreted_as_singleton_dispatch(pool):
+    owner, _ = pool
+    c = Client()
+    policy = SimpleNamespace(
+        validate_transport=lambda *a: None,
+        stable_profile=lambda p: dict(p),
+        local_identity=lambda *a, **k: {"declared": {}},
+        validate_batch=lambda *a: None,
+        check_deadline=lambda *a: None,
+        validate_response=lambda p, r, i: r,
+        request_options=lambda *a: {},
+    )
+    raw = OpenAICompatibleGenerationBackend(
+        base_url="http://example.invalid/v1",
+        client_factory=lambda **k: c,
+        max_retries=0,
+        local_profile={"mode": "bounded"},
+        profile_policy=policy,
+    )
+    try:
+        with pytest.raises(CapabilityError):
+            GenerationDispatcher(raw, owner=owner, resource="gpu")
+        assert not c.calls
+    finally:
+        raw.close()
+
+
+def test_thread_transport_queue_cancel_is_known_without_provider_completion():
+    owner = ResourceOwner({"gpu": ResourceLimits(2, 8)})
+    c = Client()
+    c.releases["first"] = threading.Event()
+    d = GenerationDispatcher(
+        backend(c, max_concurrency=1),
+        owner=owner,
+        resource="gpu",
+        owns_backend=True,
+    )
+    try:
+        first = d.submit(request("first"))
+        until(lambda: c.active == 1)
+        queued = d.submit(request("queued"))
+        # The owner-loop round trip includes the queued work's factory before
+        # cancelling its executor wait, rather than its earlier owner admission.
+        owner.snapshot()
+        queued.request_cancel()
+        assert queued.settlement_blocking(3).evidence == "Provider dispatch did not start"
+        assert c.calls == ["first"] and not c.releases["first"].is_set()
+        c.releases["first"].set()
+        first.settlement_blocking(3)
+    finally:
+        c.releases["first"].set()
+        assert d.close(3).closed
+        assert owner.close(3).closed
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_uninstrumented_remote_failures_do_not_become_false_settlement(fails):
+    error = TimeoutError("opaque remote transport failed")
+
+    class Remote(GenerationBackend):
+        @property
+        def capabilities(self):
+            return BackendCapabilities(False, False, False, "remote_engine")
+
+        @property
+        def dispatch_capabilities(self):
+            return GenerationDispatchCapabilities("thread", remote=True)
+
+        def _generate_batch(self, requests):
+            if fails:
+                raise error
+            return [
+                GenerationResponse(r.request_id, "complete", r.group_id, r.sample_id)
+                for r in requests
+            ]
+
+    owner = ResourceOwner({"gpu": ResourceLimits(1, 1)})
+    d = GenerationDispatcher(Remote(), owner=owner, resource="gpu")
+    h = d.submit(request("opaque"))
+    try:
+        if fails:
+            with pytest.raises(TimeoutError) as caught:
+                h.result_blocking(3)
+            assert caught.value is error
+            until(lambda: bool(owner.snapshot()[0].unknown_operation_ids))
+            assert not d.close(0).closed
+            owner.reconcile(Settlement(h.operation_id, "failed", "operator confirmed completion"))
+        else:
+            assert h.result_blocking(3).content == "complete"
+        h.settlement_blocking(3)
+    finally:
+        assert d.close(3).closed
+        assert owner.close(3).closed
+
+
+def test_later_response_does_not_erase_an_unconfirmed_earlier_attempt():
+    class Once(Client):
+        def create(self, **kwargs):
+            self.error = TimeoutError("first attempt unknown") if not self.calls else None
+            return super().create(**kwargs)
+
+    c = Once()
+    raw = backend(c)
+
+    class RetryingWrapper(GenerationBackend):
+        @property
+        def capabilities(self):
+            return raw.capabilities
+
+        @property
+        def dispatch_capabilities(self):
+            return raw.dispatch_capabilities
+
+        def _generate_batch(self, requests):
+            try:
+                raw.generate_batch(requests)
+            except TimeoutError:
+                pass
+            return raw.generate_batch(requests)
+
+    owner = ResourceOwner({"gpu": ResourceLimits(1, 1)})
+    d = GenerationDispatcher(RetryingWrapper(), owner=owner, resource="gpu")
+    h = d.submit(request("attempts"))
+    try:
+        with pytest.raises(GenerationError, match="previous provider attempt"):
+            h.result_blocking(3)
+        until(lambda: bool(owner.snapshot()[0].unknown_operation_ids))
+        assert len(c.calls) == 2
+        owner.reconcile(
+            Settlement(h.operation_id, "failed", "operator confirmed both attempts ended")
+        )
+        h.settlement_blocking(3)
+    finally:
+        assert d.close(3).closed
+        raw.close()
+        assert owner.close(3).closed
+
+
+@pytest.mark.parametrize("kind", ["complete", "malformed", "http_error"])
+def test_real_sdk_dispatch_response_and_error_boundaries(kind):
+    """Constructed HTTP transport; verifies the SDK boundary, not a live engine."""
+    openai = pytest.importorskip("openai")
+    httpx = pytest.importorskip("httpx")
+    received = []
+
+    def respond(http_request):
+        received.append(http_request)
+        if kind == "http_error":
+            return httpx.Response(503, json={"error": {"message": "fixture failure"}})
+        return httpx.Response(
+            200,
+            json={
+                "id": "fixture",
+                "created": 0,
+                "model": "model",
+                "object": "chat.completion",
+                "choices": []
+                if kind == "malformed"
+                else [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "complete"},
+                        "finish_reason": "stop",
+                    }
+                ],
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    raw = OpenAICompatibleGenerationBackend(
+        base_url="http://example.invalid/v1",
+        client_factory=lambda **options: openai.OpenAI(**options, http_client=client),
+        max_retries=0,
+    )
+    owner = ResourceOwner({"policy": ResourceLimits(1, 2)})
+    d = GenerationDispatcher(raw, owner=owner, resource="policy", owns_backend=True)
+    h = d.submit(request("sdk"))
+    try:
+        if kind == "complete":
+            assert h.result_blocking(3).content == "complete"
+        elif kind == "malformed":
+            with pytest.raises(GenerationError, match="no choices"):
+                h.result_blocking(3)
+        else:
+            with pytest.raises(openai.APIStatusError) as caught:
+                h.result_blocking(3)
+            assert caught.value.status_code == 503
+            until(lambda: bool(owner.snapshot()[0].unknown_operation_ids))
+            assert not d.close(0).closed and not client.is_closed
+            owner.reconcile(
+                Settlement(h.operation_id, "failed", "fixture confirmed provider stopped")
+            )
+        assert len(received) == 1  # No implicit SDK retry behind the owner permit.
+        h.settlement_blocking(3)
+    finally:
+        assert d.close(3).closed
+        assert client.is_closed
+        assert owner.close(3).closed

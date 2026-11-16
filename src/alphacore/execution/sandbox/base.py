@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import logging
 import math
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
+from alphacore.execution.cancellation import CancellationToken
 from alphacore.execution.tools.schemas import ToolCallRecord
 
 if TYPE_CHECKING:
@@ -263,23 +263,6 @@ class OutputChunk:
 @runtime_checkable
 class OutputSink(Protocol):
     def __call__(self, chunk: OutputChunk) -> None: ...
-
-
-class CancellationToken:
-    """Thread-safe cooperative cancellation signal for one tool attempt."""
-
-    def __init__(self) -> None:
-        self._event = threading.Event()
-
-    def cancel(self) -> None:
-        self._event.set()
-
-    @property
-    def cancelled(self) -> bool:
-        return self._event.is_set()
-
-    def wait(self, timeout: float | None = None) -> bool:
-        return self._event.wait(timeout)
 
 
 @runtime_checkable
