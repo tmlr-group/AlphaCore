@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import math
 import secrets
 from dataclasses import dataclass
@@ -14,12 +15,21 @@ from starlette.routing import Route
 
 from .pool import AdmissionError, ModelIdentity, Pool
 
+# Requests that share this header value prefer the same replica, so a conversation
+# keeps reusing the engine's prefix cache. Values are scoped to the caller's tenant.
+AFFINITY_HEADER = "x-conversation-id"
+_MAX_ERROR_BYTES = 64 * 1024
+log = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class GatewayLimits:
     request_seconds: float = 120
     max_body_bytes: int = 1024 * 1024
     connect_retries: int = 1
+    # Stop routing to a replica whose connection was refused. Only enable this with an
+    # EndpointMonitor, which removes the drained replica and rejoins it on recovery.
+    drain_on_connect_error: bool = False
 
     def __post_init__(self):
         if not math.isfinite(self.request_seconds) or self.request_seconds <= 0:
@@ -38,16 +48,17 @@ def create_app(
 ):
     """The caller owns and closes the HTTP client and controller.
 
-    Credentials map opaque bearer keys to deployment-owned tenant IDs. Only
-    configured logical model IDs are accepted; requests never supply replica URLs.
-    Use one ASGI worker for this in-memory controller. TLS belongs at deployment.
+    Credentials map opaque bearer keys to deployment-owned tenant IDs. The mapping is
+    read on every request, so the caller may rotate keys by updating it in place
+    (adding any new tenant to the pool first). Only configured logical model IDs are
+    accepted; requests never supply replica URLs. Use one ASGI worker for this
+    in-memory controller. TLS belongs at deployment.
     """
     if not models or not credentials or not all(credentials):
         raise ValueError("models and nonempty bearer credentials are required")
     if set(credentials.values()) - pool.tenants.keys():
         raise ValueError("credentials reference an unknown tenant")
     models = dict(models)
-    credentials = dict(credentials)
 
     def authenticate(request):
         supplied = request.headers.get("authorization", "")
@@ -68,12 +79,48 @@ def create_app(
             }
         )
 
+    async def status(request):
+        tenant = authenticate(request)
+        if tenant is None:
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        snapshot = pool.snapshot()
+        # Report shared replica load and only the caller's own tenant counters.
+        return JSONResponse(
+            {"replicas": snapshot["replicas"], "tenant": snapshot["tenants"][tenant]}
+        )
+
     async def generate(request: Request):
+        # One metadata line per request (never payloads); streams log when they end.
+        record = {"tenant": None, "replica": None, "streamed": False}
+        started = asyncio.get_running_loop().time()
+
+        def access(status):
+            log.info(
+                "request %s tenant=%s replica=%s status=%s seconds=%.2f",
+                request.path_params["operation"],
+                record["tenant"],
+                record["replica"],
+                status,
+                asyncio.get_running_loop().time() - started,
+            )
+
+        record["access"] = access
+        try:
+            response = await _generate(request, record)
+        except asyncio.CancelledError:
+            access("client-disconnected")
+            raise
+        if not record["streamed"]:
+            access(response.status_code)
+        return response
+
+    async def _generate(request: Request, record: dict):
         if request.path_params["operation"] not in {"chat/completions", "completions"}:
             return JSONResponse({"error": "unknown operation"}, status_code=404)
         tenant = authenticate(request)
         if tenant is None:
             return JSONResponse({"error": "unauthorized"}, status_code=401)
+        record["tenant"] = tenant
         loop = asyncio.get_running_loop()
         deadline = loop.time() + limits.request_seconds
         body = bytearray()
@@ -95,6 +142,8 @@ def create_app(
             return JSONResponse({"error": "invalid or expired request"}, status_code=400)
         logical_model = payload["model"]
         identity = models[logical_model]
+        session = request.headers.get(AFFINITY_HEADER)
+        affinity = f"{tenant}\0{session}" if session else None
         payload["model"] = identity.name
         excluded = set()
         replica = None
@@ -112,7 +161,10 @@ def create_app(
         disconnect = asyncio.create_task(watch_disconnect())
         try:
             for attempt in range(limits.connect_retries + 1):
-                replica = await pool.acquire(tenant, identity, deadline, frozenset(excluded))
+                replica = await pool.acquire(
+                    tenant, identity, deadline, frozenset(excluded), affinity
+                )
+                record["replica"] = replica.name
                 upstream_request = client.build_request(
                     "POST",
                     f"{replica.url.rstrip('/')}/{request.path_params['operation']}",
@@ -126,13 +178,22 @@ def create_app(
                     break
                 except (httpx.ConnectError, httpx.ConnectTimeout):
                     excluded.add(replica.name)
+                    if limits.drain_on_connect_error and replica.state == "ready":
+                        pool.drain(replica.name)
                     pool.release(tenant, replica)
                     replica = None
                     if attempt == limits.connect_retries:
                         raise
             if upstream.status_code != 200:
-                status = upstream.status_code
-                return JSONResponse({"error": "upstream rejected request"}, status_code=status)
+                # Relay the engine's JSON error (e.g. context length) so callers can act.
+                raw = await asyncio.wait_for(upstream.aread(), deadline - loop.time())
+                try:
+                    detail = json.loads(raw) if len(raw) <= _MAX_ERROR_BYTES else None
+                except ValueError:
+                    detail = None
+                if not isinstance(detail, dict):
+                    detail = {"error": "upstream rejected request"}
+                return JSONResponse(detail, status_code=upstream.status_code)
             if not payload.get("stream", False):
                 raw = await asyncio.wait_for(upstream.aread(), deadline - loop.time())
                 result = json.loads(raw)
@@ -144,34 +205,47 @@ def create_app(
 
             async def stream():
                 iterator = upstream.aiter_lines().__aiter__()
-                while True:
-                    try:
-                        line = await asyncio.wait_for(iterator.__anext__(), deadline - loop.time())
-                    except StopAsyncIteration:
-                        break
-                    if line.startswith("data:") and line[5:].strip() != "[DONE]":
-                        event = json.loads(line[5:])
-                        if "model" in event:
-                            if event["model"] != identity.name:
-                                raise ValueError("upstream stream model mismatch")
-                            event["model"] = logical_model
-                        line = "data: " + json.dumps(event)
-                    yield (line + "\n").encode()
+                try:
+                    while True:
+                        try:
+                            line = await asyncio.wait_for(
+                                iterator.__anext__(), deadline - loop.time()
+                            )
+                        except StopAsyncIteration:
+                            break
+                        if line.startswith("data:") and line[5:].strip() != "[DONE]":
+                            event = json.loads(line[5:])
+                            if "model" in event:
+                                if event["model"] != identity.name:
+                                    raise ValueError("upstream stream model mismatch")
+                                event["model"] = logical_model
+                            line = "data: " + json.dumps(event)
+                        yield (line + "\n").encode()
+                except (httpx.HTTPError, ValueError, asyncio.TimeoutError) as error:
+                    # End with an in-band error event: OpenAI-compatible clients raise on
+                    # it instead of mistaking a cut stream for a complete response.
+                    record["interrupted"] = True
+                    message = f"stream interrupted: {type(error).__name__}"
+                    detail = {"message": message, "type": "upstream_error", "code": 502}
+                    yield ("data: " + json.dumps({"error": detail}) + "\n\n").encode()
 
             class LeasedStream(StreamingResponse):
                 async def __call__(self, scope, receive, send):
                     async def send_with_deadline(message):
                         await asyncio.wait_for(send(message), deadline - loop.time())
 
+                    outcome = "stream-interrupted"
                     try:
                         # A client that stops reading can block ASGI writes even
                         # when waiting for the next upstream frame is bounded.
                         await super().__call__(scope, receive, send_with_deadline)
+                        outcome = "stream-interrupted" if record.get("interrupted") else "200"
                     finally:
                         try:
                             await upstream.aclose()
                         finally:
                             pool.release(tenant, replica)
+                            record["access"](outcome)
 
             response = LeasedStream(stream(), media_type="text/event-stream")
             response.headers["x-alphacore-model-revision"] = identity.revision
@@ -179,6 +253,7 @@ def create_app(
             disconnect.cancel()
             await asyncio.gather(disconnect, return_exceptions=True)
             transferred = True
+            record["streamed"] = True
             return response
         except (AdmissionError, asyncio.TimeoutError):
             return JSONResponse(
@@ -200,6 +275,7 @@ def create_app(
     return Starlette(
         routes=[
             Route("/v1/models", list_models),
+            Route("/status", status),
             Route("/v1/{operation:path}", generate, methods=["POST"]),
         ]
     )

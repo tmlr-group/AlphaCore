@@ -1,7 +1,9 @@
 """Single-controller admission, fair tenant queues and explicit replica draining."""
 
 import asyncio
+import hashlib
 import math
+import random
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -29,6 +31,9 @@ class Replica:
     capacity: int = 1
     state: str = "loading"
     active: int = 0
+    # Engine-reported requests that this pool did not dispatch, such as those from
+    # peer gateways sharing the engine. Routing adds it to the local lease count.
+    external_load: int = 0
 
     def __post_init__(self):
         if self.capacity < 1 or not self.name:
@@ -53,12 +58,16 @@ class _Waiter:
     future: asyncio.Future
     deadline: float
     excluded: frozenset[str]
+    affinity: str | None
 
 
 @dataclass
 class Pool:
     tenants: dict[str, Tenant]
     max_queued: int = 64
+    # An affine request stays on its preferred replica while that replica carries at
+    # most this many more requests than the least-loaded candidate.
+    affinity_slack: int = 8
     replicas: dict[str, Replica] = field(default_factory=dict, init=False)
     _queues: dict[str, deque] = field(default_factory=dict, init=False)
     _active: dict[str, int] = field(default_factory=dict, init=False)
@@ -68,9 +77,18 @@ class Pool:
     def __post_init__(self):
         if self.max_queued < 1 or not self.tenants:
             raise ValueError("pool requires tenants and a positive queue limit")
+        if self.affinity_slack < 0:
+            raise ValueError("affinity slack must be nonnegative")
         self.tenants = dict(self.tenants)
         self._active = dict.fromkeys(self.tenants, 0)
         self._queues = {tenant: deque() for tenant in self.tenants}
+
+    def add_tenant(self, name: str, tenant: Tenant):
+        """Register a tenant for new credentials; existing tenants keep their state."""
+        if name not in self.tenants:
+            self.tenants[name] = tenant
+            self._active[name] = 0
+            self._queues[name] = deque()
 
     def add(self, replica: Replica):
         if replica.name in self.replicas:
@@ -111,7 +129,7 @@ class Pool:
                     and r.name not in waiter.excluded
                 ]
                 if self._active[tenant] < self.tenants[tenant].max_active and candidates:
-                    replica = min(candidates, key=lambda r: (r.active / r.capacity, r.name))
+                    replica = self._choose(candidates, waiter.affinity)
                     queue.popleft()
                     replica.active += 1
                     self._active[tenant] += 1
@@ -125,12 +143,29 @@ class Pool:
                 break
         self._changed.set()
 
+    def _choose(self, candidates: list[Replica], affinity: str | None) -> Replica:
+        def load(replica):
+            return (replica.active + replica.external_load) / replica.capacity
+
+        # Random tie-breaking keeps gateways with equal (or equally stale) views from
+        # sending simultaneous bursts to the same replica.
+        least = min(candidates, key=lambda r: (load(r), random.random()))
+        if affinity is None:
+            return least
+        # Rendezvous hashing gives every gateway the same preference order for a key
+        # without shared state, and removing a replica moves only the keys it held.
+        for replica in sorted(candidates, key=lambda r: _rendezvous(affinity, r.name)):
+            if load(replica) <= load(least) + self.affinity_slack / replica.capacity:
+                return replica
+        return least
+
     async def acquire(
         self,
         tenant: str,
         identity: ModelIdentity,
         deadline: float,
         excluded: frozenset[str] = frozenset(),
+        affinity: str | None = None,
     ) -> Replica:
         if tenant not in self.tenants:
             raise AdmissionError("unknown tenant")
@@ -141,7 +176,7 @@ class Pool:
         if len(self._queues[tenant]) >= self.tenants[tenant].max_queued:
             raise AdmissionError("tenant queue full")
         future = asyncio.get_running_loop().create_future()
-        waiter = _Waiter(identity, future, deadline, excluded)
+        waiter = _Waiter(identity, future, deadline, excluded, affinity)
         queue = self._queues[tenant]
         if tenant not in self._rotation:
             self._rotation.append(tenant)
@@ -204,6 +239,7 @@ class Pool:
                 name: {
                     "state": r.state,
                     "active": r.active,
+                    "external_load": r.external_load,
                     "model": r.identity.name,
                     "revision": r.identity.revision,
                 }
@@ -214,3 +250,8 @@ class Pool:
                 for name, queue in self._queues.items()
             },
         }
+
+
+def _rendezvous(key: str, replica: str) -> bytes:
+    """Sort key: the smallest digest is the most preferred replica for this key."""
+    return hashlib.blake2b(f"{key}\0{replica}".encode(), digest_size=8).digest()
