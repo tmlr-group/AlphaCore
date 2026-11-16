@@ -1,0 +1,180 @@
+# AlphaCore installation and quick start
+
+The foundation, CLI, browser, terminal and optional serving gateway are independent
+distributions. Choose a row by the operation you plan to run. The two smoke paths
+below were exercised in fresh Python 3.13 environments on macOS arm64.
+
+## Choose an installation
+
+| Goal | Packages and extras | Additional inputs | First check |
+| --- | --- | --- | --- |
+| Work on a foundation mechanism | `alphacore` from the Core checkout. Add `[dev]` when running the foundation test and lint tools. | Python 3.10+ with venv support and uv. Package builds resolve their ordinary build dependencies. | [Hash a known input](#run-the-foundation-smoke). |
+| Inspect or develop the CLI | `alphacore-cli`. Base command help loads no backend. | For the wheel route, the reviewed Core CLI artifact in a verified wheel set. | [Read the installed command help](#run-the-cli-smoke). |
+| Run Apollo tasks or workflows | `alphacore,alphacore-cli,alphaapollo` with `alphaapollo[cli,api]` for a live OpenAI-compatible endpoint. | Use Apollo's workflow and model profile. | [Apollo installation and Quickstart](https://github.com/tmlr-group/AlphaApollo#quickstart). |
+| Score or optimize through Core CLI | Diana evaluation uses `alphacore,alphacore-cli,alphadiana` and `alphadiana[cli]`. Hebe workflows use `alphacore,alphacore-cli,alphahebe` and `alphahebe[cli]`. | A real workload adds its model, data, method and execution prerequisites. | [Diana](https://github.com/tmlr-group/AlphaDiana#quick-start) or [Hebe](https://github.com/tmlr-group/AlphaHebe#quick-start) Quickstart. |
+| Open a browser workspace | Apollo Run uses `alphacore,alphacore-gui,alphaapollo` and `alphaapollo[web]`. Diana Evaluate uses `alphacore,alphacore-gui,alphadiana` and `alphadiana[dashboard,analysis]`. | Apollo needs a project/profile registry and state path. Diana needs config and result paths. Add a compatible Hebe provider explicitly for Improve. | [Browser launchers and service URLs](../apps/gui/README.md). |
+| Open the terminal workbench | Standalone `alphacore-tui` wheel. | A local Apollo or Diana service URL for live operations, or an exported Hebe history file for readback. | [TUI keys, launch arguments and history](../apps/tui/README.md). |
+| Serve shared inference | Standalone `alphacore-serving` wheel and its declared HTTP/process dependencies. | Authenticated gateway configuration, an admitted model engine and an owned controller. | [Admission, draining and restart checks](../packages/serving/README.md). |
+
+Core, CLI, GUI and the three backend wheels are covered by the six-distribution
+manifest format. TUI and serving have their own installation instructions. The
+[compatibility register](development/compatibility.md) records the measured
+platforms, revisions and workload limits of specific wheel combinations.
+
+## Run the foundation smoke
+
+From the Core checkout with `python3` and `uv` on `PATH`, create a fresh
+environment. uv resolves the package and build requirements from an available
+index or a populated cache.
+
+<!-- quickstart-check: core-foundation -->
+```sh
+quick_root="$(mktemp -d)"
+python3 -m venv "$quick_root/env"
+. "$quick_root/env/bin/activate"
+uv pip install --python "$VIRTUAL_ENV/bin/python" -e .
+python -m pip check
+mkdir "$quick_root/run"
+
+python -I - "$quick_root/run" <<'PY'
+from pathlib import Path
+import sys
+
+from alphacore.hashing import file_sha256
+
+output = Path(sys.argv[1])
+fixture = output / "input.bin"
+fixture.write_bytes(b"abc")
+digest = file_sha256(fixture)
+assert digest == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+(output / "sha256.txt").write_text(digest + "\n")
+print(digest)
+PY
+```
+
+| Output | What to check |
+| --- | --- |
+| `$quick_root/env/` | `python -m pip check` reports `No broken requirements found.` |
+| `run/input.bin` | The fixed three-byte input `abc`. |
+| `run/sha256.txt` | One line containing the same SHA-256 value printed by the command. The assertion checks it before writing the file. |
+
+This checks an import from the fresh editable installation and a deterministic
+foundation operation. For the developer suite, install `.[dev]` and follow
+[development and validation](../README.md#development-and-validation).
+
+## Install an approved wheel profile
+
+Use Python 3.10+ with venv support, Bash and uv. Obtain a reviewed Core
+checkout and the approved wheelhouse for the selected combination. The
+`wheels/` directory in a pre-provisioned bundle is its wheelhouse.
+
+Set `ALPHA_CORE_CHECKOUT` to the absolute path of that Core checkout and
+`ALPHA_WHEELHOUSE` to the approved wheel directory. The default is the reviewed
+[mac-metal-20261115-cef5e2ef1d22 manifest](../combinations/mac-metal-20261115-cef5e2ef1d22.json). Set
+`ALPHA_MANIFEST` to an absolute path when your workload specifies a different
+reviewed manifest. Use the selected workload's table to set `alpha_packages`
+and the Bash array `alpha_requirements`. This example selects Core CLI help.
+
+<!-- quickstart-check: core-cli-profile -->
+```bash
+alpha_packages=alphacore-cli
+alpha_requirements=(alphacore-cli)
+```
+
+### Install the selected profile
+
+Run the following block in the same shell and from the checkout whose examples
+you will use. The validator is called through `ALPHA_CORE_CHECKOUT`. The
+commands leave the new environment active in that shell.
+
+<!-- quickstart-check: install-wheel-profile -->
+```bash
+alpha_manifest="${ALPHA_MANIFEST:-$ALPHA_CORE_CHECKOUT/combinations/mac-metal-20261115-cef5e2ef1d22.json}"
+quick_root="$(mktemp -d "${TMPDIR:-/tmp}/alpha-quickstart.XXXXXXXX")" &&
+python3 -m venv "$quick_root/env" &&
+. "$quick_root/env/bin/activate" &&
+python "$ALPHA_CORE_CHECKOUT/scripts/package_combination.py" export \
+  "$alpha_manifest" --wheelhouse "$ALPHA_WHEELHOUSE" \
+  --packages "$alpha_packages" \
+  --output "$quick_root/constraints.txt" --report "$quick_root/wheel-verification.json" &&
+uv pip install --python "$VIRTUAL_ENV/bin/python" \
+  --constraint "$quick_root/constraints.txt" "${alpha_requirements[@]}" &&
+python -m pip check || {
+  printf '%s\n' 'Wheel profile setup failed. Check the error above before running the workload.' >&2
+  false
+}
+```
+
+The export checks archive hashes, package metadata and RECORD before writing
+`constraints.txt` and `wheel-verification.json`. Check `status: validated` and
+`selected_packages` in the JSON report. The constraints carry absolute paths
+and bind all six names covered by the manifest format. An omitted provider
+points to an unavailable path. Retain the report and regenerate the constraints
+if you move the wheelhouse.
+
+## Run the CLI smoke
+
+In the CLI environment created above, save the help from the installed program.
+
+<!-- quickstart-check: core-cli-help -->
+```sh
+alpha --help > "$quick_root/alpha-help.txt"
+cat "$quick_root/alpha-help.txt"
+```
+
+Success means exit status zero and a usage page listing `run`. The help file
+demonstrates the provider-free command entry point. For a task execution, select
+the Apollo profile and follow its Quickstart.
+
+## Troubleshoot
+
+| Symptom | Check |
+| --- | --- |
+| `ModuleNotFoundError: alphacore` or `alpha: command not found` | Check `command -v python` and `python -m pip show alphacore alphacore-cli` in the intended environment. The foundation and CLI are separate installs. |
+| Validator reports a missing wheel, digest mismatch or invalid RECORD | Match the exact manifest and wheel set. Re-export into a new directory after replacing the wheel with the reviewed artifact. |
+| Dependency resolution mentions `.not-selected` | Select the provider named by the extra, and export again with that provider included in `--packages`. |
+| A wheel cannot be installed from a previous constraints file | Check wheelhouse paths and permissions. Regenerate the export if any referenced file moved. |
+| A launcher prints help, but a live operation fails | Consult the owning application's guide for the required backend, API version and service configuration. |
+
+## Repeat the default Quickstarts
+
+From the AlphaCore checkout, use Python 3.10+, Bash, Git and uv. Pass the Git
+checkouts for AlphaDiana, AlphaApollo and AlphaHebe, and the manifest and
+wheelhouse from the same approved bundle. The checker executes shell blocks
+from these checkouts, so use reviewed copies of the documentation.
+
+```sh
+python3 scripts/check_quickstarts.py \
+  --diana ../AlphaDiana-dev \
+  --apollo ../AlphaApollo-v3-dev \
+  --hebe ../AlphaHebe-dev \
+  --manifest combinations/mac-metal-20261115-cef5e2ef1d22.json \
+  --wheelhouse /absolute/path/to/approved/wheels \
+  --output /absolute/path/to/new-quickstart-evidence \
+  --offline
+```
+
+Omitting `--manifest` selects the November 15 manifest shown above. Pass the
+earlier `mac-metal-20261113.json` explicitly to reproduce its check with the
+matching wheelhouse. `--offline` uses uv's populated cache for ordinary
+dependencies. Omit that flag
+to use the configured package index. Each of the five paths creates its own
+temporary virtual environment. Foundation and Hebe use their editable
+checkouts. The CLI, Diana and Apollo use the profile's approved wheels.
+
+Read `report.json` in the output directory for the five pass/fail results,
+the checkout revisions and document hashes, Python and package versions,
+and the selected manifest hashes. Each case directory retains the extracted
+commands, execution log, environment metadata and the key artifacts used to
+check the result. The four wheel-based paths also retain the manifest and
+wheel verification receipt. Temporary environments are cleaned up after the
+check. The command exits nonzero if any path fails.
+
+When editing a default Quickstart, keep its `quickstart-check` comment directly
+above the corresponding shell block. The checker executes those marked blocks
+in order, including Core's shared wheel installation block, and checks the
+resulting files and fields. Update the expected observations alongside
+intentional changes to the example outputs. Live,
+browser, container and GPU workloads have their own validation guides.
+
+[Package combination reference](package-combinations.md) · [Artifact acquisition](artifact-distribution.md) · [Documentation index](README.md)
