@@ -69,13 +69,17 @@ endpoint's model binding unchanged. Different identities never share a route.
 - Each tenant has a FIFO queue and active-request cap; a global queue cap bounds
   waiting work. Backlogged tenants receive turns in round-robin order. This is
   request fairness, not a token-weighted or latency fairness guarantee.
-- Routing selects a ready, identity-compatible replica with the smallest active
-  fraction. One lease covers the complete response/stream; live streams never
-  move. `capacity` is an admission cap, not the engine's sequence count or TP size.
+- Routing selects a ready, identity-compatible replica with the smallest
+  `(active + external_load) / capacity`; `external_load` stays zero unless a
+  monitor publishes engine-reported load. An `affinity` key passed to
+  `Pool.acquire` prefers a stable replica (see the service section). One lease
+  covers the complete response/stream; live streams never move. `capacity` is an
+  admission cap and load weight, not the engine's sequence count or TP size.
 - The fixed request deadline includes body reading, queueing, connection retries
   and stream consumption. The body limit is checked as bytes arrive. Queue/full
   or deadline failures return 503; upstream failures return 502. An interrupted
-  stream terminates rather than inventing a successful completion.
+  stream ends with an in-band `data: {"error": ...}` event (OpenAI-compatible SDKs raise
+  on it) rather than inventing a successful completion.
 - Only connection failures before dispatch may retry, bounded by
   `connect_retries` and the original deadline. An already-dispatched read/write
   failure, upstream status or partial stream never retries. Another replica must
@@ -100,11 +104,103 @@ and model files are independently installed by the operator. No remote/resource
 manager provisioner is implied.
 
 Use one authoritative controller in one ASGI worker. There is no distributed
-coordinator, token quota/priority policy,
-automatic health eviction, prefix-cache routing, autoscaler, multi-host
-allocator, live TP resizing or MoE elastic-EP support. Do not deploy multiple
-workers against the same registry. Automatic scaling is evaluated separately
-from fixed-pool serving.
+coordinator, token quota/priority policy, cache-location-aware routing,
+load-driven autoscaling or scale-down, multi-host allocator, live TP resizing or
+MoE elastic-EP support. Do not deploy multiple workers against the same registry.
+Health eviction, session affinity and idle-GPU replica launch are available
+through the service below.
+
+## Run a shared pool as a service
+
+`python -m alphacore_serving serve --config gateway.json` runs the gateway with an
+`EndpointMonitor` over operator-managed vLLM engines. Several gateways (for
+example, one per host, each serving its local clients) may share the same
+engines; each gateway keeps its own registry and needs no coordination.
+
+```json
+{
+  "host": "127.0.0.1",
+  "port": 19400,
+  "credentials": "keys.json",
+  "upstream_key": "upstream.key",
+  "models": {"qwen3.8-27b-fp8": {"name": "qwen3.8-27b-fp8", "revision": "<weights revision>", "runtime": "vllm-0.23.0"}},
+  "replicas": [
+    {"name": "node-a-gpu0", "url": "http://127.0.0.1:19401/v1", "model": "qwen3.8-27b-fp8", "capacity": 256},
+    {"name": "node-b-gpu01", "url": "http://127.0.0.1:19411/v1", "model": "qwen3.8-27b-fp8", "capacity": 256}
+  ],
+  "tenant": {"max_active": 1024, "max_queued": 1024},
+  "pool": {"max_queued": 4096, "affinity_slack": 8},
+  "limits": {"request_seconds": 7200, "max_body_bytes": 67108864, "connect_retries": 4},
+  "monitor": {"interval_seconds": 0.25, "failure_threshold": 8, "load_source": "server_load"}
+}
+```
+
+- `credentials` and `upstream_key` are paths relative to the configuration and
+  must be mode 0600. `python -m alphacore_serving add-key --credentials keys.json
+  --tenant NAME` appends a random key ending in `-NAME` and prints it once. The gateway checks the
+  file every five seconds and applies additions and removals in place, including
+  new tenants; an invalid file is reported and the previous keys stay active. Every key holder receives the same `tenant` limits, so the limits are
+  memory protection rather than per-user quotas. The upstream key is sent to every
+  engine; start vLLM with the same value in `VLLM_API_KEY` so other local users
+  cannot bypass the gateway.
+- The monitor reads each engine's load every interval: running plus waiting
+  requests from `/metrics` (`load_source: "metrics"`, about 50 KiB per probe), or
+  vLLM's `/load` (`"server_load"`, a few bytes) when every engine runs with
+  `--enable-server-load-tracking`; without that flag `/load` always reports zero.
+  Also pass `--disable-uvicorn-access-log`: several gateways probing every 0.25 s
+  otherwise add about a dozen access-log lines per second to each engine log.
+  That load minus this gateway's own leases becomes the replica's `external_load`;
+  routing minimizes `(active + external_load) / capacity`, breaking ties at random,
+  so gateways that share engines see each other's load within one interval and
+  simultaneous bursts from several gateways do not converge on one replica.
+- After `failure_threshold` consecutive failed probes a replica is drained at
+  once and removed when its leases end. When the engine answers again it rejoins
+  through the full model-list and warm-up readiness check. Engines are
+  `ExternalEndpoint`s: the service never starts or stops them.
+- Requests carrying `X-Conversation-ID` prefer one replica chosen by rendezvous
+  hashing of tenant and header value. Every gateway computes the same order, so a
+  conversation reaches the same engine prefix cache from any host; removing a
+  replica moves only the conversations it held. The preferred replica is skipped
+  while it carries more than `affinity_slack` requests above the least-loaded
+  candidate. This is routing affinity; it does not query or guarantee cache
+  residency.
+- An optional `autoscale` section starts replicas on local GPUs that stay idle:
+  `{"slots": [...], "launch": ["/path/launch-replica.sh", "{name}", "{port}", "{gpus}"],
+  "gpus_per_replica": 2, "idle_seconds": 1800, "idle_memory_mib": 1024,
+  "exclude_gpus": [7]}`. Excluded GPUs are never claimed. A GPU is
+  idle when `nvidia-smi` shows no compute process on it and less memory in use than
+  the threshold; once an aligned group (0-1, 2-3, ...) stays idle for the whole window,
+  the command runs for the first slot whose port is closed. Slots are ordinary
+  `replicas` entries, so every gateway that lists them joins the new engine through
+  the monitor. The command must start a detached service (for example `systemd-run
+  --user --collect`) and return; `{gpu_uuids}` is also available. A launch resets the
+  group's idle window, and a slot is not reused within `startup_grace_seconds`. The
+  scaler never stops an engine: releasing GPUs is an operator action.
+- The service sets glibc's mmap threshold to 1 MiB at startup. Without it, glibc
+  raises the threshold after the first large free and keeps freed multi-megabyte
+  body buffers resident. In a 15-minute run with 12 long streams plus four clients
+  posting 3,567 base64 bodies of 4–64 MiB, RSS stayed between 156 and 721 MiB with
+  no upward trend and was 279 MiB after the load stopped. Bodies are parsed on the
+  event-loop thread, so there are no per-thread malloc arenas to multiply this.
+- A refused connection is never dispatched, so it is retried on another replica up to
+  `connect_retries` times. The service also drains the refused replica immediately
+  (`drain_on_connect_error`, default off for library use without a monitor); the
+  monitor removes it and rejoins it once it answers again.
+- Each request logs one line with operation, tenant, replica, status and duration;
+  streams log when they finish or are interrupted. Payloads are never logged.
+- `GET /status` (authenticated) reports replica state, local leases and external
+  load plus the caller's own tenant counters; it omits engine URLs. Non-200 engine
+  responses relay the engine's JSON error body, such as a context-length error.
+
+Reaching engines on other hosts is a deployment concern. A tested layout gives
+every replica a port number unique across hosts and has each host open one
+`ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT` tunnel per peer, so all replicas appear
+on every host's loopback and all gateways share one configuration. Use a
+dedicated tunnel key restricted in the peer's `authorized_keys` with
+`restrict,port-forwarding,command="/bin/false",permitopen="127.0.0.1:PORT"`, and
+run engines, tunnels and the gateway as `systemd --user` units with restart
+policies. A tunnel whose peer engine is down still accepts connections, so such
+requests fail with 502 until the monitor evicts the replica.
 
 ## Durable controller recovery on a local POSIX host
 

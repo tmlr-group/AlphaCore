@@ -266,6 +266,7 @@ def test_connection_retry_changes_replica_and_stays_bounded():
         pool = Pool({"a": Tenant()})
         ready(pool, "a").url = "http://bad/v1"
         ready(pool, "b").url = "http://good/v1"
+        pool.replicas["b"].external_load = 1  # make the failing replica the first choice
         async with httpx.AsyncClient(transport=httpx.MockTransport(engine)) as upstream:
             app = create_app(pool, {"logical": MODEL}, {"secret": "a"}, upstream)
             async with httpx.AsyncClient(
