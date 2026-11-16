@@ -82,6 +82,17 @@ class ScalerSettings:
             raise ValueError("scaler requires slots and a launch command")
 
 
+def slot_ports(settings: ScalerSettings, slot_urls: dict[str, str]) -> dict[str, int]:
+    """Validate that every slot is a configured replica with an explicit port."""
+    missing = set(settings.slots) - slot_urls.keys()
+    if missing:
+        raise ValueError(f"scaler slots are not configured replicas: {sorted(missing)}")
+    ports = {name: urlsplit(slot_urls[name]).port for name in settings.slots}
+    if None in ports.values():
+        raise ValueError("scaler slot URLs must name an explicit port")
+    return ports
+
+
 class IdleGpuScaler:
     def __init__(
         self,
@@ -92,18 +103,18 @@ class IdleGpuScaler:
         port_open=_port_open,
         clock=time.monotonic,
     ):
-        missing = set(settings.slots) - slot_urls.keys()
-        if missing:
-            raise ValueError(f"scaler slots are not configured replicas: {sorted(missing)}")
+        self.ports = slot_ports(settings, slot_urls)
         self.settings = settings
-        self.ports = {name: urlsplit(slot_urls[name]).port for name in settings.slots}
-        if None in self.ports.values():
-            raise ValueError("scaler slot URLs must name an explicit port")
         self._read = read
         self._port_open = port_open
         self._clock = clock
         self._idle_since: dict[str, float] = {}
         self._launched_at: dict[str, float] = {}
+
+    def update(self, settings: ScalerSettings, slot_urls: dict[str, str]):
+        """Apply new settings; idle timers and launch history carry over."""
+        self.ports = slot_ports(settings, slot_urls)
+        self.settings = settings
 
     def plan(self) -> list[tuple[str, list[Gpu]]]:
         """Update idle timers and return (slot, GPU group) pairs ready to launch."""

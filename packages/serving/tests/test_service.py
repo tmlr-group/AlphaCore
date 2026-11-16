@@ -495,3 +495,166 @@ def test_refused_replica_is_drained_when_enabled():
             assert pool.replicas["r1"].state == ("draining" if drain else "ready")
 
     run(check())
+
+
+def test_monitor_update_adds_resizes_rebinds_and_drains_removed_replicas():
+    async def check():
+        def engine(request):
+            if request.url.path == "/load":
+                return httpx.Response(200, json={"server_load": 0})
+            return httpx.Response(200, json={"data": [{"id": "model"}], "model": "model"})
+
+        pool = Pool({"a": Tenant(max_active=10)})
+        settings = MonitorSettings(
+            interval_seconds=0.01,
+            absent_seconds=0.01,
+            drain_seconds=0.05,
+            load_source="server_load",
+        )
+        r1 = EndpointSpec("r1", "http://one/v1", MODEL, capacity=4)
+        r2 = EndpointSpec("r2", "http://two/v1", MODEL, capacity=4)
+
+        async def until(condition):
+            for _ in range(500):
+                if condition():
+                    return
+                await asyncio.sleep(0.01)
+            raise AssertionError("monitor did not reach the expected state")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(engine)) as client:
+            monitor = EndpointMonitor(Controller(pool, client), client, [r1], settings)
+            task = asyncio.create_task(monitor.run())
+            try:
+                await until(lambda: state(pool, "r1") == "ready")
+                monitor.update([r1, r2], settings)
+                await until(lambda: state(pool, "r2") == "ready")
+
+                original = pool.replicas["r1"]
+                monitor.update(
+                    [EndpointSpec("r1", "http://one/v1", MODEL, capacity=9), r2], settings
+                )
+                assert pool.replicas["r1"] is original and original.capacity == 9
+
+                lease = await pool.acquire("a", MODEL, deadline())
+                held = pool.replicas[lease.name]
+                kept = r2 if held.name == "r1" else r1
+                monitor.update([kept], settings)
+                await until(lambda: state(pool, held.name) == "draining")
+                await asyncio.sleep(0.1)
+                assert held.name in pool.replicas  # the live lease keeps it until release
+                pool.release("a", lease)
+                await until(lambda: held.name not in pool.replicas)
+
+                moved = EndpointSpec(kept.name, "http://moved/v1", MODEL, capacity=4)
+                monitor.update([moved], settings)
+                await until(
+                    lambda: (
+                        pool.replicas.get(kept.name, None) is not None
+                        and pool.replicas[kept.name].url == "http://moved/v1"
+                        and state(pool, kept.name) == "ready"
+                    )
+                )
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            assert not [t for t in monitor._tasks() if not t.done()]
+
+    run(check())
+
+
+def test_served_gateway_applies_configuration_edits_while_running(tmp_path):
+    async def check():
+        async def chat(request):
+            return JSONResponse({"model": "engine-model", "choices": []})
+
+        engine = Starlette(
+            routes=[
+                Route("/v1/models", lambda r: JSONResponse({"data": [{"id": "engine-model"}]})),
+                Route("/v1/chat/completions", chat, methods=["POST"]),
+                Route("/load", lambda r: JSONResponse({"server_load": 0})),
+            ]
+        )
+        engine_port, port = free_port(), free_port()
+        engine_server = uvicorn.Server(
+            uvicorn.Config(engine, port=engine_port, log_level="warning", lifespan="off")
+        )
+        engine_task = asyncio.create_task(engine_server.serve())
+        key = add_key(tmp_path / "keys.json", "alice")
+        path = tmp_path / "gateway.json"
+
+        def write(**changes):
+            raw = {
+                "port": port,
+                "credentials": "keys.json",
+                "models": {"logical": {"name": "engine-model", "revision": "r", "runtime": "v"}},
+                "replicas": [
+                    {"name": "e1", "url": f"http://127.0.0.1:{engine_port}/v1", "model": "logical"}
+                ],
+                "monitor": {
+                    "interval_seconds": 0.05,
+                    "absent_seconds": 0.05,
+                    "load_source": "server_load",
+                },
+                **changes,
+            }
+            path.write_text(json.dumps(raw))
+            stamp = path.stat().st_mtime_ns + 1_000_000
+            os.utime(path, ns=(stamp, stamp))
+
+        write()
+        gateway = asyncio.create_task(serve(load_config(path), path, reload_seconds=0.05))
+        headers = {"authorization": f"Bearer {key}"}
+        try:
+            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
+
+                async def status():
+                    try:
+                        return (await client.get("/status", headers=headers)).json()
+                    except httpx.ConnectError:
+                        return {"replicas": {}}
+
+                async def until(condition):
+                    for _ in range(200):
+                        if condition(await status()):
+                            return
+                        await asyncio.sleep(0.05)
+                    raise AssertionError("configuration edit was not applied")
+
+                await until(lambda s: s["replicas"].get("e1", {}).get("state") == "ready")
+                body = {"model": "logical", "messages": [{"role": "user", "content": "x" * 2000}]}
+                assert (
+                    await client.post("/v1/chat/completions", headers=headers, json=body)
+                ).status_code == 200
+
+                # Add a second name for the same engine and shrink the body limit.
+                write(
+                    replicas=[
+                        {"name": n, "url": f"http://127.0.0.1:{engine_port}/v1", "model": "logical"}
+                        for n in ("e1", "e2")
+                    ],
+                    limits={"max_body_bytes": 1000},
+                )
+                await until(lambda s: s["replicas"].get("e2", {}).get("state") == "ready")
+                response = await client.post("/v1/chat/completions", headers=headers, json=body)
+                assert response.status_code == 400
+
+                # An invalid edit is ignored; the running configuration stays in force.
+                path.write_text("{not json")
+                stamp = path.stat().st_mtime_ns + 1_000_000
+                os.utime(path, ns=(stamp, stamp))
+                await asyncio.sleep(0.3)
+                assert set((await status())["replicas"]) == {"e1", "e2"}
+
+                # Removing a replica drains it out of every route.
+                write()
+                await until(lambda s: set(s["replicas"]) == {"e1"})
+                assert (
+                    await client.post("/v1/chat/completions", headers=headers, json=body)
+                ).status_code == 200
+        finally:
+            gateway.cancel()
+            await asyncio.gather(gateway, return_exceptions=True)
+            engine_server.should_exit = True
+            await engine_task
+
+    run(check())

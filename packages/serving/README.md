@@ -143,6 +143,15 @@ engines; each gateway keeps its own registry and needs no coordination.
   memory protection rather than per-user quotas. The upstream key is sent to every
   engine; start vLLM with the same value in `VLLM_API_KEY` so other local users
   cannot bypass the gateway.
+- `serve` checks the configuration file every five seconds and applies an edit in
+  place. Model identities, limits, tenant and pool settings, monitor and scaler
+  settings, credentials and the upstream key take effect for new requests and the
+  next monitor or scaler round. A new replica entry joins after its readiness
+  check; a removed one stops receiving requests at once and leaves after its live
+  streams finish; a capacity change applies in place; a changed URL or model
+  identity rejoins the replica through readiness. The listen address and the
+  credentials path need a restart. An invalid file is reported and the running
+  configuration stays in force.
 - The monitor reads each engine's load every interval: running plus waiting
   requests from `/metrics` (`load_source: "metrics"`, about 50 KiB per probe), or
   vLLM's `/load` (`"server_load"`, a few bytes) when every engine runs with

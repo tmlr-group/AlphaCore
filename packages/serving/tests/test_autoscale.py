@@ -120,3 +120,24 @@ def test_settings_and_slots_are_validated():
         ScalerSettings(slots=(), launch=("x",))
     with pytest.raises(ValueError, match="not configured"):
         IdleGpuScaler(ScalerSettings(slots=("missing",), launch=("x",)), URLS)
+
+
+def test_update_keeps_idle_timers_and_applies_new_exclusions():
+    host = Host(2)
+    scaler = host.scaler()
+    scaler.plan()
+    host.now = 100
+    assert [group[0].index for _, group in scaler.plan()] == [0, 1]
+    scaler.update(
+        ScalerSettings(
+            slots=("auto-a", "auto-b"),
+            launch=("start",),
+            idle_seconds=100,
+            startup_grace_seconds=50,
+            exclude_gpus=(0,),
+        ),
+        URLS,
+    )
+    assert [group[0].index for _, group in scaler.plan()] == [1]  # GPU 1 kept its idle time
+    with pytest.raises(ValueError, match="not configured"):
+        scaler.update(ScalerSettings(slots=("missing",), launch=("x",)), URLS)

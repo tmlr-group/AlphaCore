@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 import uvicorn
 
-from .autoscale import IdleGpuScaler, ScalerSettings
+from .autoscale import IdleGpuScaler, ScalerSettings, slot_ports
 from .control import Controller
 from .gateway import GatewayLimits, create_app
 from .monitor import EndpointMonitor, EndpointSpec, MonitorSettings
@@ -80,6 +80,9 @@ def load_config(path: Path) -> ServiceConfig:
         options["launch"] = tuple(options["launch"])
         options["exclude_gpus"] = tuple(options.get("exclude_gpus", ()))
         autoscale = ScalerSettings(**options)
+        slot_ports(autoscale, {endpoint.name: endpoint.url for endpoint in endpoints})
+    if pool.get("max_queued", 64) < 1 or pool.get("affinity_slack", 8) < 0:
+        raise ValueError("pool max_queued must be positive and affinity_slack nonnegative")
     return ServiceConfig(
         host=raw.get("host", "127.0.0.1"),
         port=raw["port"],
@@ -98,10 +101,20 @@ def load_config(path: Path) -> ServiceConfig:
     )
 
 
+def _apply_credentials(credentials: dict[str, str], loaded: dict[str, str], pool: Pool, tenant):
+    for name in set(loaded.values()):
+        pool.add_tenant(name, tenant)
+    credentials.clear()
+    credentials.update(loaded)
+
+
 async def watch_credentials(
-    path: Path, credentials: dict[str, str], pool: Pool, tenant: Tenant, interval: float = 5
+    path: Path, credentials: dict[str, str], pool: Pool, tenant, interval: float = 5
 ):
-    """Apply edits to the credentials file in place; keep the old keys if it is invalid."""
+    """Apply edits to the credentials file in place; keep the old keys if it is invalid.
+
+    `tenant` is the limits for new tenants, or a callable returning the current ones.
+    """
     seen = path.stat().st_mtime_ns
     while True:
         await asyncio.sleep(interval)
@@ -114,16 +127,31 @@ async def watch_credentials(
         except (OSError, ValueError) as error:
             logging.getLogger(__name__).warning("credentials not reloaded: %r", error)
             continue
-        for name in set(loaded.values()):
-            pool.add_tenant(name, tenant)
-        credentials.clear()
-        credentials.update(loaded)
+        _apply_credentials(credentials, loaded, pool, tenant() if callable(tenant) else tenant)
         logging.getLogger(__name__).info(
             "credentials reloaded: %d keys, %d tenants", len(loaded), len(set(loaded.values()))
         )
 
 
-async def serve(config: ServiceConfig):
+async def watch_config(path: Path, apply, interval: float = 5):
+    """Reload the configuration when its file changes; keep the running one if invalid."""
+    seen = path.stat().st_mtime_ns
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            changed = path.stat().st_mtime_ns
+            if changed == seen:
+                continue
+            seen = changed
+            config = load_config(path)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            logging.getLogger(__name__).warning("configuration not reloaded: %r", error)
+            continue
+        apply(config)
+
+
+async def serve(config: ServiceConfig, config_path: Path | None = None, reload_seconds: float = 5):
+    """Run the gateway; with `config_path`, apply edits to that file while running."""
     headers = {"authorization": f"Bearer {config.upstream_key}"} if config.upstream_key else {}
     # No client read timeout: the gateway's request deadline bounds each request and
     # the monitor sets its own probe timeout. Never route engine traffic via proxies.
@@ -138,14 +166,64 @@ async def serve(config: ServiceConfig):
         pool = Pool(tenants, max_queued=config.max_queued, affinity_slack=config.affinity_slack)
         controller = Controller(pool, client)
         app = create_app(pool, config.models, config.credentials, client, limits=config.limits)
-        tasks = [
-            EndpointMonitor(controller, client, config.endpoints, config.monitor).run(),
-            watch_credentials(config.credentials_path, config.credentials, pool, config.tenant),
+        monitor = EndpointMonitor(controller, client, config.endpoints, config.monitor)
+        live = {"config": config, "scaler": None, "scaler_task": None}
+        credentials = config.credentials
+        background = [
+            asyncio.create_task(monitor.run()),
+            asyncio.create_task(
+                watch_credentials(
+                    config.credentials_path, credentials, pool, lambda: live["config"].tenant
+                )
+            ),
         ]
-        if config.autoscale is not None:
-            urls = {endpoint.name: endpoint.url for endpoint in config.endpoints}
-            tasks.append(IdleGpuScaler(config.autoscale, urls).run())
-        background = asyncio.gather(*tasks)
+
+        def set_scaler(settings, endpoints):
+            urls = {endpoint.name: endpoint.url for endpoint in endpoints}
+            if settings is None:
+                if live["scaler_task"] is not None:
+                    live["scaler_task"].cancel()
+                live["scaler"] = live["scaler_task"] = None
+            elif live["scaler"] is None:
+                live["scaler"] = IdleGpuScaler(settings, urls)
+                live["scaler_task"] = asyncio.create_task(live["scaler"].run())
+            else:
+                live["scaler"].update(settings, urls)
+
+        def apply(new: ServiceConfig):
+            old = live["config"]
+            log = logging.getLogger(__name__)
+            if (new.host, new.port, new.credentials_path) != (
+                old.host,
+                old.port,
+                old.credentials_path,
+            ):
+                log.warning("listen address and credentials path changes need a restart")
+            app.state.models = dict(new.models)
+            app.state.limits = new.limits
+            for name in pool.tenants:
+                pool.tenants[name] = new.tenant
+            pool.max_queued = new.max_queued
+            pool.affinity_slack = new.affinity_slack
+            if new.upstream_key != old.upstream_key:
+                client.headers.pop("authorization", None)
+                if new.upstream_key:
+                    client.headers["authorization"] = f"Bearer {new.upstream_key}"
+            _apply_credentials(credentials, new.credentials, pool, new.tenant)
+            monitor.update(new.endpoints, new.monitor)
+            set_scaler(new.autoscale, new.endpoints)
+            live["config"] = new
+            log.info(
+                "configuration reloaded: %d replicas, %d keys",
+                len(new.endpoints),
+                len(new.credentials),
+            )
+
+        set_scaler(config.autoscale, config.endpoints)
+        if config_path is not None:
+            background.append(
+                asyncio.create_task(watch_config(Path(config_path), apply, reload_seconds))
+            )
         server = uvicorn.Server(
             uvicorn.Config(
                 app,
@@ -160,8 +238,10 @@ async def serve(config: ServiceConfig):
         try:
             await server.serve()
         finally:
-            background.cancel()
-            await asyncio.gather(background, return_exceptions=True)
+            tasks = [*background, *filter(None, [live["scaler_task"]])]
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await controller.reconcile(desired=set(), timeout=config.monitor.drain_seconds)
 
 
@@ -214,4 +294,4 @@ def main(argv=None):
     # httpx logs every request at INFO, including each monitor probe.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     _return_large_buffers_to_os()
-    asyncio.run(serve(load_config(args.config)))
+    asyncio.run(serve(load_config(args.config), args.config))
