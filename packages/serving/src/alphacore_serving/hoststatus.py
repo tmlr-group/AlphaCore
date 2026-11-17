@@ -214,6 +214,7 @@ class HostStatus:
         urls = {endpoint.name: endpoint.url for endpoint in config.endpoints}
         autoscale = config.autoscale
         gpus = self.sampler.gpus()
+        ends, wall = config.hold_ends(), time.time()
         placed: dict[str, set[int]] = {}
         for gpu in gpus:
             for process in gpu["processes"]:
@@ -223,10 +224,15 @@ class HostStatus:
                     placed.setdefault(replica, set()).add(gpu["index"])
             if autoscale is not None and gpu["index"] in autoscale.exclude_gpus:
                 gpu["reserved"] = config.reservations.get(gpu["index"], {})
+            end = ends.get(gpu["index"], 0.0)
+            if gpu["index"] in ends and (end is None or end > wall):
+                gpu["hold"] = config.holds[gpu["index"]] | {
+                    "remaining_seconds": None if end is None else end - wall
+                }
             idle = not gpu["processes"] and (
                 autoscale is None or gpu["memory_used_mib"] < autoscale.idle_memory_mib
             )
-            if idle and scaler is not None and "reserved" not in gpu:
+            if idle and scaler is not None and "reserved" not in gpu and "hold" not in gpu:
                 idle_for = scaler.idle_for(gpu["uuid"])
                 if idle_for is not None:
                     gpu["claim_in_seconds"] = max(0.0, autoscale.idle_seconds - idle_for)
@@ -256,13 +262,20 @@ class HostStatus:
             for name, counters in pool.snapshot()["tenants"].items()
             if counters["active"] or counters["queued"]
         }
-        return {
+        report = {
             "host": self.settings.name,
             "time": time.strftime("%Y-%m-%d %H:%M:%S"),
             "replicas": sorted(replicas, key=lambda replica: replica["name"]),
             "gpus": gpus,
             "tenants": tenants,
         }
+        if config.actions is not None:
+            report["actions"] = {
+                "socket": config.actions.socket,
+                "default_minutes": config.actions.default_minutes,
+                "max_minutes": config.actions.max_minutes,
+            }
+        return report
 
     async def _peer(self, name: str, url: str) -> dict:
         try:

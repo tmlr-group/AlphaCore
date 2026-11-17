@@ -1,12 +1,18 @@
-"""qpool: show a shared pool's replicas, requests and GPUs from the local gateway.
+#!/usr/bin/env python3
+"""qpool: see the shared pool, and ask it for GPUs on this host.
 
 Standard library only, so the file also runs on its own with any Python 3.10+:
 
-  qpool                  pool summary, users, replicas and GPUs
-  qpool pool             replicas, requests per user and queues
-  qpool gpu [HOST]       GPUs of every host, or of one host
-  qpool --watch [SEC]    refresh every SEC seconds (default 2)
-  qpool --json           the raw report
+  qpool                       pool summary, users, replicas and GPUs
+  qpool pool                  replicas, requests per user and queues
+  qpool gpu [HOST]            GPUs of every host, or of one host
+  qpool request N --reason R [--min M]
+                              free N GPUs of this host for you; each is held for you
+                              for M minutes once free (start your job on it by then)
+  qpool mine                  your request on this host
+  qpool release [GPU ...]     give held GPUs back early (default: all of yours)
+  --watch [SEC]               with pool/gpu: refresh every SEC seconds (default 2)
+  --json                      print the raw report or answer
 
 The gateway serves the same text at /pool/status?format=text[&section=gpu&host=NAME].
 """
@@ -14,6 +20,7 @@ The gateway serves the same text at /pool/status?format=text[&section=gpu&host=N
 import argparse
 import json
 import os
+import socket
 import sys
 import time
 import urllib.request
@@ -159,6 +166,11 @@ def _gpu_use(gpu, replicas) -> list[str]:
     uses = []
     if "reserved" in gpu:
         uses.append(f"reserved: {note_text(gpu['reserved'])}")
+    if "hold" in gpu:
+        hold = gpu["hold"]
+        left = hold.get("remaining_seconds")
+        when = "starts when freed" if left is None else f"{max(1, round(left / 60))} min left"
+        uses.append(f"held for {hold.get('user', '?')} ({when}): {hold.get('reason', '')}")
     if pooled:
         name = pooled[0]["replica"]
         replica = replicas.get(name, {})
@@ -225,18 +237,79 @@ def fetch(url: str) -> dict:
         return json.load(response)
 
 
+def ask(url: str, message: dict) -> dict:
+    """Send one action to this host's gateway; the kernel tells it who is asking."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(url.rstrip("/") + "/pool/status?scope=local", timeout=15) as response:
+        actions = json.load(response).get("actions")
+    if not actions:
+        raise OSError("this gateway does not take GPU requests")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(180)
+        connection.connect(actions["socket"])
+        connection.sendall((json.dumps(message) + "\n").encode())
+        reply = b""
+        while not reply.endswith(b"\n"):
+            chunk = connection.recv(65536)
+            if not chunk:
+                break
+            reply += chunk
+    return json.loads(reply)
+
+
+def _act(args) -> int:
+    if args.command == "request":
+        message = {"action": "request", "count": args.count, "reason": args.reason}
+        if args.min is not None:
+            message["minutes"] = args.min
+    elif args.command == "release":
+        message = {"action": "release", "gpus": args.gpus}
+    else:
+        message = {"action": "mine"}
+    try:
+        reply = ask(args.url, message)
+    except (OSError, ValueError) as error:
+        print(f"qpool: cannot reach the pool on this host: {error}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(reply, indent=2))
+    else:
+        for line in reply.get("lines", []):
+            print(line)
+    return 0 if reply.get("ok") else 1
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(
-        prog="qpool", description="Show the shared pool's replicas, requests and GPUs."
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    common.add_argument("--url", default=argparse.SUPPRESS)
+    watch = argparse.ArgumentParser(add_help=False)
+    watch.add_argument(
+        "--watch", nargs="?", type=float, const=2.0, metavar="SECONDS", default=argparse.SUPPRESS
     )
-    parser.add_argument("section", nargs="?", choices=("pool", "gpu"), help="show one part")
-    parser.add_argument("host", nargs="?", help="with gpu: only this host")
-    parser.add_argument("--watch", nargs="?", type=float, const=2.0, metavar="SECONDS")
-    parser.add_argument("--json", action="store_true", help="print the raw report")
-    parser.add_argument("--url", default=os.environ.get("QPOOL_URL", DEFAULT_URL))
+    parser = argparse.ArgumentParser(
+        prog="qpool",
+        description="See the shared pool and ask it for GPUs on this host.",
+        parents=[common, watch],
+    )
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("pool", parents=[common, watch], help="replicas, users and queues")
+    gpu = commands.add_parser("gpu", parents=[common, watch], help="GPUs and what uses them")
+    gpu.add_argument("host", nargs="?", help="only this host")
+    request = commands.add_parser("request", parents=[common], help="ask for GPUs on this host")
+    request.add_argument("count", type=int, help="number of GPUs")
+    request.add_argument("--reason", required=True, help="what the GPUs are for")
+    request.add_argument("--min", type=int, help="minutes each GPU is held for you once free")
+    release = commands.add_parser("release", parents=[common], help="give held GPUs back")
+    release.add_argument("gpus", nargs="*", type=int, help="GPU indices (default: all yours)")
+    commands.add_parser("mine", parents=[common], help="your request on this host")
     args = parser.parse_args(argv)
-    if args.host and args.section != "gpu":
-        parser.error("a host can only follow 'gpu'")
+    args.json = getattr(args, "json", False)
+    args.url = getattr(args, "url", os.environ.get("QPOOL_URL", DEFAULT_URL))
+    args.watch = getattr(args, "watch", None)
+    if args.command in ("request", "release", "mine"):
+        return _act(args)
+    section, host = args.command or "all", getattr(args, "host", None)
     while True:
         try:
             report = fetch(args.url)
@@ -247,9 +320,7 @@ def main(argv=None):
             report = None
         if report is not None:
             text = (
-                json.dumps(report, indent=2) + "\n"
-                if args.json
-                else render(report, args.section or "all", args.host)
+                json.dumps(report, indent=2) + "\n" if args.json else render(report, section, host)
             )
             if args.watch is not None:
                 text = "\033[H\033[2J" + text

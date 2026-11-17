@@ -225,6 +225,20 @@ engines; each gateway keeps its own registry and needs no coordination.
   `--watch [SECONDS]`, `--json`; `?format=text[&section=pool|gpu&host=NAME]` returns
   the same text for `curl`. A peer gateway on another host is reached through the
   same kind of tunnel as its engines.
+- An optional `actions` section lets local users ask the pool for GPUs on their host
+  without a key: `{"socket": "/shared/run/qpool.sock", "command":
+  ["/path/pool-tool", "_user"], "default_minutes": 10, "max_minutes": 30,
+  "max_gpus": 8, "timeout_seconds": 120}`. The gateway listens on that Unix socket
+  (mode 0666, so its directory must be searchable by every user), learns each
+  caller's login from the kernel (`SO_PEERCRED`), checks the message, and runs
+  `command + [action, user]` with the message as JSON on stdin, one action at a time.
+  The operator's command decides what to grant, performs it and prints a JSON answer
+  (`{"ok": ..., "lines": [...]}`) that `qpool request N --reason R [--min M]`,
+  `qpool mine` and `qpool release [GPU ...]` print. The command records grants as
+  `"holds": {"6": {"user": "...", "reason": "...", "until": "<ISO time>"}}`; a hold
+  without `until` lasts until the command sets one. The scaler treats a held GPU as
+  busy, so its idle window starts only when the hold ends, and `/pool/status` shows
+  each hold with its user, reason and remaining time.
 - The service sets glibc's mmap threshold to 1 MiB at startup. Without it, glibc
   raises the threshold after the first large free and keeps freed multi-megabyte
   body buffers resident. In a 15-minute run with 12 long streams plus four clients
