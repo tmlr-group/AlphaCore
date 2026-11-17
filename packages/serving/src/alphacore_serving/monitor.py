@@ -214,11 +214,14 @@ class EndpointMonitor:
                 if replica is None:
                     # Probe first so an offline engine does not hold the controller
                     # lock for a whole readiness timeout.
-                    await self._probe(endpoint)
+                    load = await self._probe(endpoint)
+                    # An engine already running requests (for example from other
+                    # gateways) is loaded; a warm-up would wait behind its queue.
                     await self.controller.join(
                         Replica(name, endpoint.url, endpoint.identity, endpoint.capacity),
                         ExternalEndpoint(),
                         timeout=self.settings.join_seconds,
+                        warmup=load == 0,
                     )
                     failures = 0
                     log.info("replica %s joined", name)
