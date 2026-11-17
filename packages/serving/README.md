@@ -60,6 +60,11 @@ an arbitrary request field. Multiple keys may belong to the same tenant.
 Responses use the requested logical model name. Streaming responses also carry
 `X-AlphaCore-Replica` and the operator-declared `X-AlphaCore-Model-Revision`.
 
+`POST /tokenize` and `POST /detokenize` (same authentication and logical model
+names) relay to the engine's routes of the same name on the least-loaded ready
+replica. They run outside the engine's batch, so they take no tenant slot and
+never queue.
+
 The HTTP engine must provide an OpenAI-style model list and chat completion for
 readiness. A model-list response alone does not admit a replica: a one-token
 warm-up must complete and report the expected model name. Runtime and weight
