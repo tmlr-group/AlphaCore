@@ -9,7 +9,8 @@ import os
 import secrets
 import socket
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -18,8 +19,10 @@ import uvicorn
 from .autoscale import IdleGpuScaler, ScalerSettings, slot_ports
 from .control import Controller
 from .gateway import GatewayLimits, create_app
+from .hoststatus import GpuSampler, HostStatus, StatusSettings
 from .monitor import EndpointMonitor, EndpointSpec, MonitorSettings
 from .pool import ModelIdentity, Pool, Tenant
+from .useractions import ActionServer, ActionSettings
 
 # A new gateway process waits this long at most for its first probe of every replica.
 WARMUP_SECONDS = 30.0
@@ -43,10 +46,28 @@ class ServiceConfig:
     autoscale: ScalerSettings | None = None
     # How long a stopping gateway keeps serving its open requests.
     shutdown_seconds: float = 30.0
-    # Replicas that take no new requests and leave once their open requests end.
-    draining: frozenset[str] = frozenset()
+    # Replicas that take no new requests and leave once their open requests end, each
+    # with the operator's note ({"reason", "by", "since"}; empty when not given).
+    draining: dict[str, dict] = field(default_factory=dict)
     # Tenants whose /status also lists every tenant's running and queued requests.
     admin_tenants: frozenset[str] = frozenset()
+    # Operator notes for reserved GPUs (autoscale `exclude_gpus`), by GPU index.
+    reservations: dict[int, dict] = field(default_factory=dict)
+    # Serves /pool/status when set.
+    status: StatusSettings | None = None
+    # GPUs held for a user by index: a note with "user" and, once it runs, "until"
+    # (ISO time). The scaler never claims a GPU while its hold lasts.
+    holds: dict[int, dict] = field(default_factory=dict)
+    # Local users' actions (asking for GPUs) over a Unix socket, when set.
+    actions: ActionSettings | None = None
+
+    def hold_ends(self) -> dict[int, float | None]:
+        """Wall-clock end of each hold; None while it has none yet."""
+        ends = {}
+        for index, hold in self.holds.items():
+            until = hold.get("until")
+            ends[index] = datetime.fromisoformat(until).timestamp() if until else None
+        return ends
 
     def routable(self) -> list[EndpointSpec]:
         return [endpoint for endpoint in self.endpoints if endpoint.name not in self.draining]
@@ -72,6 +93,31 @@ def _load_credentials(path: Path) -> dict[str, str]:
     return credentials
 
 
+def _note(value) -> dict:
+    """An operator note: a dict of strings, or `true` for a note without details."""
+    if value is True:
+        return {}
+    if not isinstance(value, dict) or not all(
+        isinstance(key, str) and isinstance(text, str) for key, text in value.items()
+    ):
+        raise ValueError("a note must be true or an object of strings")
+    return dict(value)
+
+
+def _hold(value) -> dict:
+    """A GPU hold: the holder's "user" plus text or number details."""
+    if (
+        not isinstance(value, dict)
+        or not isinstance(value.get("user"), str)
+        or not all(
+            isinstance(key, str) and isinstance(item, (str, int, float))
+            for key, item in value.items()
+        )
+    ):
+        raise ValueError("a hold must name its user and hold only text or numbers")
+    return dict(value)
+
+
 def load_config(path: Path) -> ServiceConfig:
     """Secrets live in separate owner-only files named relative to the configuration."""
     path = Path(path)
@@ -95,11 +141,21 @@ def load_config(path: Path) -> ServiceConfig:
         options["exclude_gpus"] = tuple(options.get("exclude_gpus", ()))
         autoscale = ScalerSettings(**options)
         slot_ports(autoscale, {endpoint.name: endpoint.url for endpoint in endpoints})
+    actions = None
+    if "actions" in raw:
+        options = dict(raw["actions"])
+        options["command"] = tuple(options["command"])
+        actions = ActionSettings(**options)
+    status = None
+    if "status" in raw:
+        options = dict(raw["status"])
+        options["hosts"] = tuple((host["name"], host.get("url")) for host in options["hosts"])
+        status = StatusSettings(**options)
     if pool.get("max_queued", 64) < 1 or pool.get("affinity_slack", 8) < 0:
         raise ValueError("pool max_queued must be positive and affinity_slack nonnegative")
     if raw.get("shutdown_seconds", 30) < 0:
         raise ValueError("shutdown_seconds must be nonnegative")
-    return ServiceConfig(
+    config = ServiceConfig(
         host=raw.get("host", "127.0.0.1"),
         port=raw["port"],
         credentials_path=credentials_path,
@@ -115,9 +171,21 @@ def load_config(path: Path) -> ServiceConfig:
         monitor=MonitorSettings(**raw.get("monitor", {})),
         autoscale=autoscale,
         shutdown_seconds=raw.get("shutdown_seconds", 30.0),
-        draining=frozenset(item["name"] for item in raw["replicas"] if item.get("draining")),
+        draining={
+            item["name"]: _note(item["draining"])
+            for item in raw["replicas"]
+            if item.get("draining")
+        },
         admin_tenants=frozenset(raw.get("admin_tenants", ())),
+        reservations={
+            int(index): _note(note) for index, note in raw.get("reservations", {}).items()
+        },
+        status=status,
+        holds={int(index): _hold(hold) for index, hold in raw.get("holds", {}).items()},
+        actions=actions,
     )
+    config.hold_ends()  # Reject an unreadable "until" now rather than in the scaler.
+    return config
 
 
 def _apply_credentials(credentials: dict[str, str], loaded: dict[str, str], pool: Pool, tenant):
@@ -280,12 +348,15 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
     headers = {"authorization": f"Bearer {config.upstream_key}"} if config.upstream_key else {}
     # No client read timeout: the gateway's request deadline bounds each request and
     # the monitor sets its own probe timeout. Never route engine traffic via proxies.
-    async with httpx.AsyncClient(
-        headers=headers,
-        trust_env=False,
-        timeout=httpx.Timeout(10, read=None),
-        limits=httpx.Limits(max_connections=None, max_keepalive_connections=64),
-    ) as client:
+    async with (
+        httpx.AsyncClient(
+            headers=headers,
+            trust_env=False,
+            timeout=httpx.Timeout(10, read=None),
+            limits=httpx.Limits(max_connections=None, max_keepalive_connections=64),
+        ) as client,
+        httpx.AsyncClient(trust_env=False) as peers,
+    ):
         # Every key holder gets the same tenant limits; there is no per-user quota.
         tenants = {tenant: config.tenant for tenant in set(config.credentials.values())}
         pool = Pool(tenants, max_queued=config.max_queued, affinity_slack=config.affinity_slack)
@@ -299,7 +370,17 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             admin_tenants=config.admin_tenants,
         )
         monitor = EndpointMonitor(controller, client, config.routable(), config.monitor)
-        live = {"config": config, "scaler": None, "scaler_task": None, "server": None}
+        live = {
+            "config": config,
+            "scaler": None,
+            "scaler_task": None,
+            "server": None,
+            "status": None,
+            "sampler_task": None,
+            "actions": None,
+            "actions_task": None,
+            "accepting": False,
+        }
         credentials = config.credentials
         background = [
             asyncio.create_task(monitor.run()),
@@ -321,6 +402,61 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 live["scaler_task"] = asyncio.create_task(live["scaler"].run())
             else:
                 live["scaler"].update(settings, urls)
+            if live["scaler"] is not None:
+                live["scaler"].holds = live["config"].hold_ends()
+
+        async def pool_status(scope):
+            host = live["status"]
+            local = await host.local(live["config"], pool, live["scaler"])
+            return local if scope == "local" else await host.pool(local)
+
+        def set_status(settings):
+            if settings is None:
+                if live["sampler_task"] is not None:
+                    live["sampler_task"].cancel()
+                live["status"] = live["sampler_task"] = app.state.pool_status = None
+                return
+            if live["status"] is None:
+                sampler = GpuSampler(settings.interval_seconds, settings.window_seconds)
+                live["status"] = HostStatus(settings, client, peers, sampler)
+                live["sampler_task"] = asyncio.create_task(sampler.run())
+            host = live["status"]
+            host.settings = settings
+            host.sampler.interval = settings.interval_seconds
+            host.sampler.window = settings.window_seconds
+            app.state.pool_status = pool_status
+
+        actions_lock = asyncio.Lock()
+
+        async def set_actions(settings):
+            async with actions_lock:
+                await _set_actions(settings)
+
+        def start_actions(settings):
+            # Only a gateway that has taken over the port serves the socket: a successor
+            # that fails before that leaves the running gateway's socket alone.
+            if live["accepting"]:
+                live["actions_task"] = asyncio.create_task(set_actions(settings))
+
+        async def _set_actions(settings):
+            server = live["actions"]
+            if server is not None and (
+                settings is None or settings.socket != server.settings.socket
+            ):
+                await server.close()
+                live["actions"] = server = None
+            if settings is None:
+                return
+            if server is not None:
+                server.settings = settings
+                return
+            server = ActionServer(settings)
+            try:
+                await server.start()
+            except OSError as error:
+                logging.getLogger(__name__).warning("user actions unavailable: %r", error)
+                return
+            live["actions"] = server
 
         def apply(new: ServiceConfig):
             old = live["config"]
@@ -346,10 +482,13 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                     client.headers["authorization"] = f"Bearer {new.upstream_key}"
             _apply_credentials(credentials, new.credentials, pool, new.tenant)
             monitor.update(new.routable(), new.monitor)
+            live["config"] = new
             set_scaler(new.autoscale, new.endpoints)
+            set_status(new.status)
+            if new.actions != old.actions:
+                start_actions(new.actions)
             if live["server"] is not None:
                 live["server"].config.timeout_graceful_shutdown = new.shutdown_seconds
-            live["config"] = new
             log.info(
                 "configuration reloaded: %d replicas, %d keys",
                 len(new.endpoints),
@@ -357,6 +496,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             )
 
         set_scaler(config.autoscale, config.endpoints)
+        set_status(config.status)
         reload_task = None
         if config_path is not None:
             reload_task = asyncio.create_task(
@@ -385,12 +525,14 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 with predecessor:
                     predecessor.sendall(b"serving")
                 predecessor = None
+            live["accepting"] = True
+            start_actions(live["config"].actions)
             log.info("accepting on %s:%d", config.host, config.port)
 
         def stop_changes():
             # A stopping gateway only finishes open requests: a successor may already
             # be launching replicas and applying configuration edits.
-            for task in (reload_task, live["scaler_task"], offer):
+            for task in (reload_task, live["scaler_task"], live["sampler_task"], offer):
                 if task is not None:
                     task.cancel()
 
@@ -415,10 +557,13 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             listener.close()
             if predecessor is not None:
                 predecessor.close()  # Startup failed: the old gateway keeps serving.
-            tasks = [*background, *filter(None, [live["scaler_task"]])]
+            owned = [live["scaler_task"], live["sampler_task"], live["actions_task"]]
+            tasks = [*background, *filter(None, owned)]
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            if live["actions"] is not None:
+                await live["actions"].close()
             await controller.reconcile(desired=set(), timeout=config.monitor.drain_seconds)
 
 

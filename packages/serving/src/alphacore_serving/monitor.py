@@ -14,9 +14,9 @@ _LOAD_GAUGES = frozenset({"vllm:num_requests_running", "vllm:num_requests_waitin
 log = logging.getLogger(__name__)
 
 
-def engine_load(metrics: str) -> int:
-    """Running plus waiting requests from vLLM's Prometheus text, summed over engines."""
-    total = 0.0
+def engine_gauges(metrics: str) -> tuple[int, int]:
+    """Running and waiting requests from vLLM's Prometheus text, summed over engines."""
+    totals = dict.fromkeys(_LOAD_GAUGES, 0.0)
     seen = set()
     for line in metrics.splitlines():
         if not line or line.startswith("#"):
@@ -27,11 +27,19 @@ def engine_load(metrics: str) -> int:
         else:
             name, *sample = line.split()
         if name in _LOAD_GAUGES:
-            total += float(sample[0])
+            totals[name] += float(sample[0])
             seen.add(name)
     if seen != _LOAD_GAUGES:
         raise ValueError("engine metrics lack the running/waiting request gauges")
-    return round(total)
+    return (
+        round(totals["vllm:num_requests_running"]),
+        round(totals["vllm:num_requests_waiting"]),
+    )
+
+
+def engine_load(metrics: str) -> int:
+    """Running plus waiting requests from vLLM's Prometheus text, summed over engines."""
+    return sum(engine_gauges(metrics))
 
 
 @dataclass(frozen=True)
@@ -206,11 +214,14 @@ class EndpointMonitor:
                 if replica is None:
                     # Probe first so an offline engine does not hold the controller
                     # lock for a whole readiness timeout.
-                    await self._probe(endpoint)
+                    load = await self._probe(endpoint)
+                    # An engine already running requests (for example from other
+                    # gateways) is loaded; a warm-up would wait behind its queue.
                     await self.controller.join(
                         Replica(name, endpoint.url, endpoint.identity, endpoint.capacity),
                         ExternalEndpoint(),
                         timeout=self.settings.join_seconds,
+                        warmup=load == 0,
                     )
                     failures = 0
                     log.info("replica %s joined", name)

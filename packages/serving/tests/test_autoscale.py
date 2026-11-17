@@ -141,3 +141,18 @@ def test_update_keeps_idle_timers_and_applies_new_exclusions():
     assert [group[0].index for _, group in scaler.plan()] == [1]  # GPU 1 kept its idle time
     with pytest.raises(ValueError, match="not configured"):
         scaler.update(ScalerSettings(slots=("missing",), launch=("x",)), URLS)
+
+
+def test_held_gpus_are_busy_until_the_hold_ends_then_wait_a_full_idle_window():
+    host = Host(2)
+    scaler = host.scaler()
+    wall = {"now": 1000.0}
+    scaler._wall = lambda: wall["now"]
+    scaler.holds = {0: None, 1: 1050.0}  # GPU 0 waits for its end time; GPU 1 ends at 1050.
+    scaler.plan()
+    host.now, wall["now"] = 100, 1100.0
+    assert scaler.plan() == []  # GPU 1's hold has ended, but its idle window starts now.
+    assert scaler.idle_for("GPU-0") is None and scaler.idle_for("GPU-1") == 0
+    host.now = 200
+    assert [group[0].index for _, group in scaler.plan()] == [1]
+    assert scaler.held() == {0}

@@ -102,12 +102,17 @@ class IdleGpuScaler:
         read=read_gpus,
         port_open=_port_open,
         clock=time.monotonic,
+        wall=time.time,
     ):
         self.ports = slot_ports(settings, slot_urls)
         self.settings = settings
+        # GPU index -> wall-clock end of a hold (None: held until an end is set). A held
+        # GPU counts as busy, so its idle window starts only when the hold ends.
+        self.holds: dict[int, float | None] = {}
         self._read = read
         self._port_open = port_open
         self._clock = clock
+        self._wall = wall
         self._idle_since: dict[str, float] = {}
         self._launched_at: dict[str, float] = {}
 
@@ -116,12 +121,26 @@ class IdleGpuScaler:
         self.ports = slot_ports(settings, slot_urls)
         self.settings = settings
 
+    def held(self) -> set[int]:
+        wall = self._wall()
+        return {index for index, until in self.holds.items() if until is None or until > wall}
+
+    def idle_for(self, uuid: str) -> float | None:
+        """Seconds a GPU has been idle as of the last scan; None if busy or not yet seen."""
+        since = self._idle_since.get(uuid)
+        return None if since is None else self._clock() - since
+
     def plan(self) -> list[tuple[str, list[Gpu]]]:
         """Update idle timers and return (slot, GPU group) pairs ready to launch."""
         now = self._clock()
         gpus = sorted(self._read(), key=lambda gpu: gpu.index)
+        held = self.held()
         for gpu in gpus:
-            if gpu.has_process or gpu.memory_used_mib >= self.settings.idle_memory_mib:
+            if (
+                gpu.has_process
+                or gpu.memory_used_mib >= self.settings.idle_memory_mib
+                or gpu.index in held
+            ):
                 self._idle_since.pop(gpu.uuid, None)
             else:
                 self._idle_since.setdefault(gpu.uuid, now)
