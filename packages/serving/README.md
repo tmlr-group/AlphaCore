@@ -42,8 +42,11 @@ await controller.join(
     timeout=120,
 )
 app = create_app(
-    pool, {"research-model": identity}, {os.environ["SERVING_TOKEN"]: "research"},
-    client, limits=GatewayLimits(request_seconds=120, connect_retries=1),
+    pool,
+    {"research-model": identity},
+    {os.environ["SERVING_TOKEN"]: "research"},
+    client,
+    limits=GatewayLimits(request_seconds=120, connect_retries=1),
 )
 # Serve app using one ASGI worker. During orderly shutdown:
 await controller.reconcile(desired=set(), timeout=120)
@@ -154,7 +157,8 @@ engines; each gateway keeps its own registry and needs no coordination.
   requests under `tenants`; everyone else sees only their own. `"draining": true` on a replica
   entry stops new requests to it (conversations move to other replicas) and keeps
   its open requests running; stop the engine once its load reaches zero, then drop
-  the flag. The scaler still treats the slot as occupied. The listen address and the
+  the flag. In place of `true`, an operator note `{"reason": "...", "by": "...",
+  "since": "<ISO time>"}` also drains the replica and is shown by `/pool/status`. The scaler still treats the slot as occupied. The listen address and the
   credentials path apply to the next gateway process. An invalid file is reported
   and the running configuration stays in force.
 - A gateway is replaced, for example after an upgrade, by starting a second `serve`
@@ -199,6 +203,28 @@ engines; each gateway keeps its own registry and needs no coordination.
   --user --collect`) and return; `{gpu_uuids}` is also available. A launch resets the
   group's idle window, and a slot is not reused within `startup_grace_seconds`. The
   scaler never stops an engine: releasing GPUs is an operator action.
+- An optional `status` section serves an unauthenticated `GET /pool/status`, so
+  every local user can see the pool without a key:
+  `{"name": "node-b", "hosts": [{"name": "node-a", "url": "http://127.0.0.1:19490"},
+  {"name": "node-b"}]}`. `hosts` lists every gateway in display order; the entry
+  without `url` is this one. The gateway samples its own GPUs with `nvidia-smi` every
+  `interval_seconds` (default 2) and reports, per GPU, utilization now and averaged
+  over `window_seconds` (default 10), memory, and each compute process's Linux user.
+  A process belongs to a replica when it or an ancestor was started with `--port N`
+  for a configured replica port, as `vllm serve` and its workers are. Each local
+  replica also reports running and waiting requests from its `/metrics`, and the
+  gateway reports its own tenants' in-flight and queued requests. `?scope=local`
+  returns only this host; otherwise the gateway adds each peer's local report
+  (fetched within `peer_seconds`, default 3, without the upstream key) and keeps an
+  unreachable peer's last report with its age. Reserved GPUs (`exclude_gpus`) carry
+  the note from `"reservations": {"7": {"reason": "...", "by": "...", "since": "..."}}`,
+  and idle GPUs show when the scaler may claim them. The report names tenants and
+  GPU users, so keep the gateway on loopback or a trusted address. `qpool` (installed
+  with the package, or `alphacore_serving/qpool.py` run alone with Python 3.10+ and
+  no dependencies) prints it as tables: `qpool`, `qpool pool`, `qpool gpu [HOST]`,
+  `--watch [SECONDS]`, `--json`; `?format=text[&section=pool|gpu&host=NAME]` returns
+  the same text for `curl`. A peer gateway on another host is reached through the
+  same kind of tunnel as its engines.
 - The service sets glibc's mmap threshold to 1 MiB at startup. Without it, glibc
   raises the threshold after the first large free and keeps freed multi-megabyte
   body buffers resident. In a 15-minute run with 12 long streams plus four clients

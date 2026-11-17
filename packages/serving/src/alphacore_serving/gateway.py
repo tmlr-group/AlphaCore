@@ -10,10 +10,11 @@ from dataclasses import dataclass
 import httpx
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from starlette.routing import Route
 
 from .pool import AdmissionError, ModelIdentity, Pool
+from .qpool import render
 
 # Requests that share this header value prefer the same replica, so a conversation
 # keeps reusing the engine's prefix cache. Values are scoped to the caller's tenant.
@@ -54,7 +55,11 @@ def create_app(
     (adding any new tenant to the pool first). `app.state.models` and
     `app.state.limits` are also read per request and may be replaced; requests in
     progress keep the values they started with. `/status` additionally reports every
-    tenant's counters to tenants in `app.state.admin_tenants`. Only configured logical model IDs
+    tenant's counters to tenants in `app.state.admin_tenants`. When the caller sets
+    `app.state.pool_status` to an async callable taking "local" or "pool", the
+    unauthenticated `GET /pool/status` serves its report (`?scope=local`,
+    `?format=text`); keep such a gateway on a loopback or otherwise trusted address,
+    because the report names tenants and GPU users. Only configured logical model IDs
     are accepted; requests never supply replica URLs. Use one ASGI worker for this
     in-memory controller. TLS belongs at deployment.
     """
@@ -94,6 +99,19 @@ def create_app(
         if tenant in request.app.state.admin_tenants:
             body["tenants"] = snapshot["tenants"]
         return JSONResponse(body)
+
+    async def pool_status(request):
+        provider = request.app.state.pool_status
+        if provider is None:
+            return JSONResponse({"error": "pool status is not enabled"}, status_code=404)
+        query = request.query_params
+        report = await provider("local" if query.get("scope") == "local" else "pool")
+        if query.get("format") != "text" or query.get("scope") == "local":
+            return JSONResponse(report)
+        section = query.get("section", "all")
+        if section not in {"all", "pool", "gpu"}:
+            return JSONResponse({"error": "section must be all, pool or gpu"}, status_code=400)
+        return PlainTextResponse(render(report, section, query.get("host")))
 
     async def generate(request: Request):
         # One metadata line per request (never payloads); streams log when they end.
@@ -284,10 +302,12 @@ def create_app(
         routes=[
             Route("/v1/models", list_models),
             Route("/status", status),
+            Route("/pool/status", pool_status),
             Route("/v1/{operation:path}", generate, methods=["POST"]),
         ]
     )
     app.state.models = dict(models)
     app.state.limits = limits
     app.state.admin_tenants = frozenset(admin_tenants)
+    app.state.pool_status = None
     return app

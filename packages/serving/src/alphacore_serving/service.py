@@ -9,7 +9,7 @@ import os
 import secrets
 import socket
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
@@ -18,6 +18,7 @@ import uvicorn
 from .autoscale import IdleGpuScaler, ScalerSettings, slot_ports
 from .control import Controller
 from .gateway import GatewayLimits, create_app
+from .hoststatus import GpuSampler, HostStatus, StatusSettings
 from .monitor import EndpointMonitor, EndpointSpec, MonitorSettings
 from .pool import ModelIdentity, Pool, Tenant
 
@@ -43,10 +44,15 @@ class ServiceConfig:
     autoscale: ScalerSettings | None = None
     # How long a stopping gateway keeps serving its open requests.
     shutdown_seconds: float = 30.0
-    # Replicas that take no new requests and leave once their open requests end.
-    draining: frozenset[str] = frozenset()
+    # Replicas that take no new requests and leave once their open requests end, each
+    # with the operator's note ({"reason", "by", "since"}; empty when not given).
+    draining: dict[str, dict] = field(default_factory=dict)
     # Tenants whose /status also lists every tenant's running and queued requests.
     admin_tenants: frozenset[str] = frozenset()
+    # Operator notes for reserved GPUs (autoscale `exclude_gpus`), by GPU index.
+    reservations: dict[int, dict] = field(default_factory=dict)
+    # Serves /pool/status when set.
+    status: StatusSettings | None = None
 
     def routable(self) -> list[EndpointSpec]:
         return [endpoint for endpoint in self.endpoints if endpoint.name not in self.draining]
@@ -72,6 +78,17 @@ def _load_credentials(path: Path) -> dict[str, str]:
     return credentials
 
 
+def _note(value) -> dict:
+    """An operator note: a dict of strings, or `true` for a note without details."""
+    if value is True:
+        return {}
+    if not isinstance(value, dict) or not all(
+        isinstance(key, str) and isinstance(text, str) for key, text in value.items()
+    ):
+        raise ValueError("a note must be true or an object of strings")
+    return dict(value)
+
+
 def load_config(path: Path) -> ServiceConfig:
     """Secrets live in separate owner-only files named relative to the configuration."""
     path = Path(path)
@@ -95,6 +112,11 @@ def load_config(path: Path) -> ServiceConfig:
         options["exclude_gpus"] = tuple(options.get("exclude_gpus", ()))
         autoscale = ScalerSettings(**options)
         slot_ports(autoscale, {endpoint.name: endpoint.url for endpoint in endpoints})
+    status = None
+    if "status" in raw:
+        options = dict(raw["status"])
+        options["hosts"] = tuple((host["name"], host.get("url")) for host in options["hosts"])
+        status = StatusSettings(**options)
     if pool.get("max_queued", 64) < 1 or pool.get("affinity_slack", 8) < 0:
         raise ValueError("pool max_queued must be positive and affinity_slack nonnegative")
     if raw.get("shutdown_seconds", 30) < 0:
@@ -115,8 +137,16 @@ def load_config(path: Path) -> ServiceConfig:
         monitor=MonitorSettings(**raw.get("monitor", {})),
         autoscale=autoscale,
         shutdown_seconds=raw.get("shutdown_seconds", 30.0),
-        draining=frozenset(item["name"] for item in raw["replicas"] if item.get("draining")),
+        draining={
+            item["name"]: _note(item["draining"])
+            for item in raw["replicas"]
+            if item.get("draining")
+        },
         admin_tenants=frozenset(raw.get("admin_tenants", ())),
+        reservations={
+            int(index): _note(note) for index, note in raw.get("reservations", {}).items()
+        },
+        status=status,
     )
 
 
@@ -280,12 +310,15 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
     headers = {"authorization": f"Bearer {config.upstream_key}"} if config.upstream_key else {}
     # No client read timeout: the gateway's request deadline bounds each request and
     # the monitor sets its own probe timeout. Never route engine traffic via proxies.
-    async with httpx.AsyncClient(
-        headers=headers,
-        trust_env=False,
-        timeout=httpx.Timeout(10, read=None),
-        limits=httpx.Limits(max_connections=None, max_keepalive_connections=64),
-    ) as client:
+    async with (
+        httpx.AsyncClient(
+            headers=headers,
+            trust_env=False,
+            timeout=httpx.Timeout(10, read=None),
+            limits=httpx.Limits(max_connections=None, max_keepalive_connections=64),
+        ) as client,
+        httpx.AsyncClient(trust_env=False) as peers,
+    ):
         # Every key holder gets the same tenant limits; there is no per-user quota.
         tenants = {tenant: config.tenant for tenant in set(config.credentials.values())}
         pool = Pool(tenants, max_queued=config.max_queued, affinity_slack=config.affinity_slack)
@@ -299,7 +332,14 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             admin_tenants=config.admin_tenants,
         )
         monitor = EndpointMonitor(controller, client, config.routable(), config.monitor)
-        live = {"config": config, "scaler": None, "scaler_task": None, "server": None}
+        live = {
+            "config": config,
+            "scaler": None,
+            "scaler_task": None,
+            "server": None,
+            "status": None,
+            "sampler_task": None,
+        }
         credentials = config.credentials
         background = [
             asyncio.create_task(monitor.run()),
@@ -321,6 +361,27 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 live["scaler_task"] = asyncio.create_task(live["scaler"].run())
             else:
                 live["scaler"].update(settings, urls)
+
+        async def pool_status(scope):
+            host = live["status"]
+            local = await host.local(live["config"], pool, live["scaler"])
+            return local if scope == "local" else await host.pool(local)
+
+        def set_status(settings):
+            if settings is None:
+                if live["sampler_task"] is not None:
+                    live["sampler_task"].cancel()
+                live["status"] = live["sampler_task"] = app.state.pool_status = None
+                return
+            if live["status"] is None:
+                sampler = GpuSampler(settings.interval_seconds, settings.window_seconds)
+                live["status"] = HostStatus(settings, client, peers, sampler)
+                live["sampler_task"] = asyncio.create_task(sampler.run())
+            host = live["status"]
+            host.settings = settings
+            host.sampler.interval = settings.interval_seconds
+            host.sampler.window = settings.window_seconds
+            app.state.pool_status = pool_status
 
         def apply(new: ServiceConfig):
             old = live["config"]
@@ -347,6 +408,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             _apply_credentials(credentials, new.credentials, pool, new.tenant)
             monitor.update(new.routable(), new.monitor)
             set_scaler(new.autoscale, new.endpoints)
+            set_status(new.status)
             if live["server"] is not None:
                 live["server"].config.timeout_graceful_shutdown = new.shutdown_seconds
             live["config"] = new
@@ -357,6 +419,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             )
 
         set_scaler(config.autoscale, config.endpoints)
+        set_status(config.status)
         reload_task = None
         if config_path is not None:
             reload_task = asyncio.create_task(
@@ -415,7 +478,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             listener.close()
             if predecessor is not None:
                 predecessor.close()  # Startup failed: the old gateway keeps serving.
-            tasks = [*background, *filter(None, [live["scaler_task"]])]
+            tasks = [*background, *filter(None, [live["scaler_task"], live["sampler_task"]])]
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)

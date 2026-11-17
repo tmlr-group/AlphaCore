@@ -116,6 +116,11 @@ class IdleGpuScaler:
         self.ports = slot_ports(settings, slot_urls)
         self.settings = settings
 
+    def idle_for(self, uuid: str) -> float | None:
+        """Seconds a GPU has been idle as of the last scan; None if busy or not yet seen."""
+        since = self._idle_since.get(uuid)
+        return None if since is None else self._clock() - since
+
     def plan(self) -> list[tuple[str, list[Gpu]]]:
         """Update idle timers and return (slot, GPU group) pairs ready to launch."""
         now = self._clock()
