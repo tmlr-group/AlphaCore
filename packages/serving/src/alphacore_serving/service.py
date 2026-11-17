@@ -104,6 +104,20 @@ def _note(value) -> dict:
     return dict(value)
 
 
+def _hold(value) -> dict:
+    """A GPU hold: the holder's "user" plus text or number details."""
+    if (
+        not isinstance(value, dict)
+        or not isinstance(value.get("user"), str)
+        or not all(
+            isinstance(key, str) and isinstance(item, (str, int, float))
+            for key, item in value.items()
+        )
+    ):
+        raise ValueError("a hold must name its user and hold only text or numbers")
+    return dict(value)
+
+
 def load_config(path: Path) -> ServiceConfig:
     """Secrets live in separate owner-only files named relative to the configuration."""
     path = Path(path)
@@ -167,7 +181,7 @@ def load_config(path: Path) -> ServiceConfig:
             int(index): _note(note) for index, note in raw.get("reservations", {}).items()
         },
         status=status,
-        holds={int(index): _note(hold) for index, hold in raw.get("holds", {}).items()},
+        holds={int(index): _hold(hold) for index, hold in raw.get("holds", {}).items()},
         actions=actions,
     )
     config.hold_ends()  # Reject an unreadable "until" now rather than in the scaler.
@@ -364,6 +378,8 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             "status": None,
             "sampler_task": None,
             "actions": None,
+            "actions_task": None,
+            "accepting": False,
         }
         credentials = config.credentials
         background = [
@@ -410,7 +426,19 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             host.sampler.window = settings.window_seconds
             app.state.pool_status = pool_status
 
+        actions_lock = asyncio.Lock()
+
         async def set_actions(settings):
+            async with actions_lock:
+                await _set_actions(settings)
+
+        def start_actions(settings):
+            # Only a gateway that has taken over the port serves the socket: a successor
+            # that fails before that leaves the running gateway's socket alone.
+            if live["accepting"]:
+                live["actions_task"] = asyncio.create_task(set_actions(settings))
+
+        async def _set_actions(settings):
             server = live["actions"]
             if server is not None and (
                 settings is None or settings.socket != server.settings.socket
@@ -457,7 +485,8 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             live["config"] = new
             set_scaler(new.autoscale, new.endpoints)
             set_status(new.status)
-            background.append(asyncio.create_task(set_actions(new.actions)))
+            if new.actions != old.actions:
+                start_actions(new.actions)
             if live["server"] is not None:
                 live["server"].config.timeout_graceful_shutdown = new.shutdown_seconds
             log.info(
@@ -468,7 +497,6 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
 
         set_scaler(config.autoscale, config.endpoints)
         set_status(config.status)
-        await set_actions(config.actions)
         reload_task = None
         if config_path is not None:
             reload_task = asyncio.create_task(
@@ -497,12 +525,14 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 with predecessor:
                     predecessor.sendall(b"serving")
                 predecessor = None
+            live["accepting"] = True
+            start_actions(live["config"].actions)
             log.info("accepting on %s:%d", config.host, config.port)
 
         def stop_changes():
             # A stopping gateway only finishes open requests: a successor may already
             # be launching replicas and applying configuration edits.
-            for task in (reload_task, live["scaler_task"], offer):
+            for task in (reload_task, live["scaler_task"], live["sampler_task"], offer):
                 if task is not None:
                     task.cancel()
 
@@ -527,7 +557,8 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             listener.close()
             if predecessor is not None:
                 predecessor.close()  # Startup failed: the old gateway keeps serving.
-            tasks = [*background, *filter(None, [live["scaler_task"], live["sampler_task"]])]
+            owned = [live["scaler_task"], live["sampler_task"], live["actions_task"]]
+            tasks = [*background, *filter(None, owned)]
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)

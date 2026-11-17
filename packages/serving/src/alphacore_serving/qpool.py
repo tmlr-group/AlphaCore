@@ -245,7 +245,8 @@ def ask(url: str, message: dict) -> dict:
     if not actions:
         raise OSError("this gateway does not take GPU requests")
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-        connection.settimeout(180)
+        # The gateway may queue behind other requests and wait for a drain to start.
+        connection.settimeout(900)
         connection.connect(actions["socket"])
         connection.sendall((json.dumps(message) + "\n").encode())
         reply = b""

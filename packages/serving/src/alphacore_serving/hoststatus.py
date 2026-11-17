@@ -123,34 +123,41 @@ class GpuSampler:
         self._owners: dict[int, tuple[str, int | None]] = {}
         self._gpus: list[dict] = []
         self._processes: list[dict] = []
+        self._averages: dict[str, int] = {}
 
     def sample(self):
         gpus, processes = self._read()
         now = self._clock()
+        averages = {}
         for gpu in gpus:
             history = self._history.setdefault(gpu["uuid"], deque())
             if gpu["util"] is not None:
                 history.append((now, gpu["util"]))
             while history and now - history[0][0] > self.window:
                 history.popleft()
+            if history:
+                averages[gpu["uuid"]] = round(sum(util for _, util in history) / len(history))
         pids = {process["pid"] for process in processes}
-        self._owners = {pid: owner for pid, owner in self._owners.items() if pid in pids}
-        for pid in pids - self._owners.keys():
+        owners = {pid: owner for pid, owner in self._owners.items() if pid in pids}
+        for pid in pids - owners.keys():
             try:
-                self._owners[pid] = self._owner(pid)
+                owners[pid] = self._owner(pid)
             except (psutil.Error, OSError):
-                self._owners[pid] = ("?", None)
-        self._gpus, self._processes = gpus, processes
+                owners[pid] = ("?", None)
+        # Replace whole values: gpus() reads them from the event loop meanwhile.
+        self._owners = owners  # First: new processes must find their owners.
+        self._gpus, self._processes, self._averages = gpus, processes, averages
 
     def gpus(self) -> list[dict]:
         """Latest GPUs, each with its window average and its processes' user and port."""
         result = []
-        for gpu in sorted(self._gpus, key=lambda gpu: gpu["index"]):
-            history = self._history.get(gpu["uuid"]) or ()
+        gpus, all_processes, averages = self._gpus, self._processes, self._averages
+        owners = self._owners
+        for gpu in sorted(gpus, key=lambda gpu: gpu["index"]):
             processes = []
-            for process in self._processes:
+            for process in all_processes:
                 if process["gpu_uuid"] == gpu["uuid"]:
-                    user, port = self._owners.get(process["pid"], ("?", None))
+                    user, port = owners.get(process["pid"], ("?", None))
                     processes.append(
                         {
                             "pid": process["pid"],
@@ -162,9 +169,7 @@ class GpuSampler:
             result.append(
                 {
                     **gpu,
-                    "util_avg": (
-                        round(sum(util for _, util in history) / len(history)) if history else None
-                    ),
+                    "util_avg": averages.get(gpu["uuid"]),
                     "processes": processes,
                 }
             )

@@ -113,7 +113,8 @@ class ActionServer:
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         try:
-            user = peer_user(writer.get_extra_info("socket"))
+            # A name lookup may query a directory service: keep it off the event loop.
+            user = await asyncio.to_thread(peer_user, writer.get_extra_info("socket"))
             try:
                 line = await asyncio.wait_for(reader.readline(), 10)
                 if len(line) > MAX_MESSAGE_BYTES:
@@ -122,14 +123,24 @@ class ActionServer:
             except (ValueError, asyncio.TimeoutError) as error:
                 reply = {"ok": False, "lines": [f"invalid request: {error}"]}
             else:
-                async with self._lock:  # One action at a time on this host.
-                    reply = await self._run(user, message)
+                reply = await self._serialized(user, message)
             writer.write((json.dumps(reply) + "\n").encode())
             await writer.drain()
         except (ConnectionError, OSError) as error:
             log.debug("user action connection failed: %r", error)
         finally:
             writer.close()
+
+    async def _serialized(self, user: str, message: dict) -> dict:
+        """One action at a time on this host; give up waiting after one action's timeout."""
+        try:
+            await asyncio.wait_for(self._lock.acquire(), self.settings.timeout_seconds)
+        except asyncio.TimeoutError:
+            return {"ok": False, "lines": ["the pool is busy with other requests; try again"]}
+        try:
+            return await self._run(user, message)
+        finally:
+            self._lock.release()
 
     async def _run(self, user: str, message: dict) -> dict:
         try:
