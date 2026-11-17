@@ -113,6 +113,86 @@ def create_app(
             return JSONResponse({"error": "section must be all, pool or gpu"}, status_code=400)
         return PlainTextResponse(render(report, section, query.get("host")))
 
+    async def read_payload(request, models, limits, deadline):
+        """The JSON body naming a configured logical model; raises ValueError,
+        TypeError or TimeoutError for anything else."""
+        body = bytearray()
+
+        async def read_body():
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > limits.max_body_bytes:
+                    raise ValueError("request body too large")
+                body.extend(chunk)
+
+        await asyncio.wait_for(read_body(), deadline - asyncio.get_running_loop().time())
+        payload = json.loads(body)
+        if not isinstance(payload, dict) or payload.get("model") not in models:
+            raise ValueError("unknown logical model")
+        return payload
+
+    async def tokenizer(request: Request):
+        # vLLM's /tokenize and /detokenize run its tokenizer outside the batch, so they
+        # take no tenant slot and may go to any ready replica of the model.
+        operation = request.url.path.lstrip("/")
+        tenant = authenticate(request)
+        status, replica = 401, None
+        loop_time = asyncio.get_running_loop().time
+        started = loop_time()
+        try:
+            if tenant is None:
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            models, limits = request.app.state.models, request.app.state.limits
+            deadline = started + limits.request_seconds
+            try:
+                payload = await read_payload(request, models, limits, deadline)
+            except (ValueError, TypeError, asyncio.TimeoutError):
+                status = 400
+                return JSONResponse({"error": "invalid or expired request"}, status_code=400)
+            identity = models[payload["model"]]
+            payload["model"] = identity.name
+            excluded = set()
+            for _ in range(limits.connect_retries + 1):
+                replica = pool.pick(identity, frozenset(excluded))
+                if replica is None:
+                    break
+                # Replica URLs name the OpenAI root (".../v1"); these routes sit above it.
+                base = replica.url.rstrip("/").removesuffix("/v1")
+                try:
+                    upstream = await asyncio.wait_for(
+                        client.post(f"{base}/{operation}", json=payload), deadline - loop_time()
+                    )
+                except (httpx.ConnectError, httpx.ConnectTimeout):
+                    excluded.add(replica.name)
+                    continue
+                try:
+                    detail = upstream.json()
+                except ValueError:
+                    detail = None
+                if not isinstance(detail, dict):
+                    status = 502
+                    return JSONResponse(
+                        {"error": "upstream unavailable or invalid"}, status_code=502
+                    )
+                status = upstream.status_code
+                return JSONResponse(detail, status_code=status)
+            status = 503
+            return JSONResponse({"error": "no ready replica"}, status_code=503)
+        except asyncio.TimeoutError:
+            status = 503
+            return JSONResponse({"error": "request deadline exceeded"}, status_code=503)
+        except httpx.HTTPError:
+            status = 502
+            return JSONResponse({"error": "upstream unavailable or invalid"}, status_code=502)
+        finally:
+            log.info(
+                "request %s tenant=%s replica=%s status=%s seconds=%.2f",
+                operation,
+                tenant,
+                replica.name if replica else None,
+                status,
+                loop_time() - started,
+            )
+
     async def generate(request: Request):
         # One metadata line per request (never payloads); streams log when they end.
         record = {"tenant": None, "replica": None, "streamed": False}
@@ -149,19 +229,8 @@ def create_app(
         record["tenant"] = tenant
         loop = asyncio.get_running_loop()
         deadline = loop.time() + limits.request_seconds
-        body = bytearray()
         try:
-
-            async def read_body():
-                async for chunk in request.stream():
-                    if len(body) + len(chunk) > limits.max_body_bytes:
-                        raise ValueError("request body too large")
-                    body.extend(chunk)
-
-            await asyncio.wait_for(read_body(), deadline - loop.time())
-            payload = json.loads(body)
-            if not isinstance(payload, dict) or payload.get("model") not in models:
-                raise ValueError("unknown logical model")
+            payload = await read_payload(request, models, limits, deadline)
             if "stream" in payload and not isinstance(payload["stream"], bool):
                 raise ValueError("stream must be a boolean")
         except (ValueError, TypeError, asyncio.TimeoutError):
@@ -303,6 +372,8 @@ def create_app(
             Route("/v1/models", list_models),
             Route("/status", status),
             Route("/pool/status", pool_status),
+            Route("/tokenize", tokenizer, methods=["POST"]),
+            Route("/detokenize", tokenizer, methods=["POST"]),
             Route("/v1/{operation:path}", generate, methods=["POST"]),
         ]
     )

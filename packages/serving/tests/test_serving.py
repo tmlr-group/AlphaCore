@@ -692,3 +692,51 @@ HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
                 await resource.release()
 
     run(check())
+
+
+def test_tokenize_routes_to_engine_root_without_a_tenant_slot():
+    async def check():
+        seen = []
+
+        def engine(request):
+            seen.append((str(request.url), json.loads(request.content)))
+            if request.url.host == "down":
+                raise httpx.ConnectError("refused")
+            if request.url.path == "/detokenize":
+                return httpx.Response(400, json={"error": {"message": "bad tokens"}})
+            return httpx.Response(200, json={"count": 2, "max_model_len": 8, "tokens": [1, 2]})
+
+        pool = Pool({"a": Tenant(max_active=1)})
+        replica = ready(pool)
+        replica.active = 1  # The tenant's only slot is busy; tokenizing must not wait.
+        async with httpx.AsyncClient(transport=httpx.MockTransport(engine)) as upstream:
+            app = create_app(pool, {"logical": MODEL}, {"secret": "a"}, upstream)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app), base_url="http://gateway"
+            ) as client:
+                headers = {"authorization": "Bearer secret"}
+                body = {"model": "logical", "prompt": "hi"}
+                assert (await client.post("/tokenize", json=body)).status_code == 401
+                bad = await client.post("/tokenize", headers=headers, json={"model": "x"})
+                assert bad.status_code == 400
+                response = await client.post("/tokenize", headers=headers, json=body)
+                assert response.status_code == 200 and response.json()["count"] == 2
+                assert seen == [("http://engine/tokenize", {"model": "model", "prompt": "hi"})]
+                response = await client.post(
+                    "/detokenize", headers=headers, json={"model": "logical", "tokens": [1]}
+                )
+                assert response.status_code == 400 and "bad tokens" in response.text
+                # A refused connection moves on to another ready replica.
+                pool.replicas["r1"].state = "draining"
+                down = Replica("r2", "http://down/v1", MODEL)
+                pool.add(down)
+                pool.ready("r2")
+                assert (
+                    await client.post("/tokenize", headers=headers, json=body)
+                ).status_code == 503
+                ready(pool, "r3")
+                response = await client.post("/tokenize", headers=headers, json=body)
+                assert response.status_code == 200
+                assert pool.replicas["r1"].active == 1 and pool.replicas["r3"].active == 0
+
+    run(check())

@@ -204,6 +204,16 @@ class Pool:
         finally:
             timer.cancel()
 
+    def pick(self, identity: ModelIdentity, excluded: frozenset[str] = frozenset()):
+        """The least-loaded ready replica, without a lease, for work outside the
+        engine's batch (such as tokenizing); None when no replica is ready."""
+        candidates = [
+            r
+            for r in self.replicas.values()
+            if r.state == "ready" and r.identity == identity and r.name not in excluded
+        ]
+        return self._choose(candidates, None) if candidates else None
+
     def release(self, tenant: str, replica: Replica):
         if replica.active <= 0 or self._active[tenant] <= 0:
             raise ValueError("unbalanced request release")
