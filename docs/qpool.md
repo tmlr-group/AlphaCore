@@ -23,6 +23,9 @@ qpool --json          # the raw report, for scripts
 qpool help            # a guide with examples; qpool help request: one command
 ```
 
+In a terminal, `qpool` colors states and draws utilization and memory bars; set
+`NO_COLOR=1` or pipe the output for plain text.
+
 Example (host and user names are illustrative):
 
 ```text
@@ -112,6 +115,43 @@ qpool release 6 7                                     # give back GPUs 6 and 7 o
   GPU then stays yours for as long as your process uses it.
 - Every message comes from the pool. The exit status is 0 when the pool's answer
   says `ok`, and 1 otherwise. `--json` prints the full answer.
+
+### Example: a GPU's round trip
+
+This walk-through assumes a common setup: a replica uses one GPU, a hold lasts
+10 minutes, and the pool starts a replica on a GPU that has been idle for 10
+minutes. Your operator may use other values; `qpool gpu` shows what applies.
+
+1. **Ask.** At 13:00 you run `qpool request 1 --reason "debug run"`. The pool
+   gives you an idle GPU, or drains a replica the pool started by itself. It
+   never takes a replica an operator configured by hand. `qpool gpu` shows the
+   GPU as `held for alice (starts when freed): debug run` while the replica
+   finishes its open requests.
+2. **Start within the hold.** Once the GPU is free, the 10-minute hold starts:
+   `held for alice (10 min left): debug run`. Start your job before it runs out. As soon as
+   your process appears on the GPU, the hold ends and the GPU is yours for as long
+   as your process uses it. There is no time limit.
+3. **Finish.** At 14:00 your job exits. You do not need `qpool release`: the
+   pool checks every GPU every 30 seconds. A GPU is idle when it has no compute
+   process and uses less than 1 GiB of memory. `qpool gpu` then shows
+   `idle; the pool may start a replica here in 10 min`.
+4. **The pool takes it back.** At about 14:10, after 10 idle minutes, the pool
+   starts a replica on the GPU. It loads for a few minutes and then takes
+   requests again.
+
+Things that change this timeline:
+
+- **A leftover process keeps the GPU.** A Jupyter kernel, a debugger or an orphaned
+  worker that still holds a CUDA context counts as a compute process, so the GPU
+  never becomes idle. Exit them when you are done.
+- **Replicas that span two GPUs need both.** If a replica uses an aligned pair
+  (GPUs 0-1, 2-3, ...), the pool restarts it only when both GPUs of the pair are
+  idle. Asking for one GPU there may leave its partner idle until you finish.
+- **An unused hold.** If you never start a job, the hold expires after its
+  minutes and the 10-minute idle window starts then. `qpool release` ends the
+  hold at once, so the GPU returns 10 minutes after you release it.
+- **Reserved GPUs stay out.** A GPU shown as `reserved:` was taken out by an
+  operator. The pool never starts a replica there until the operator returns it.
 
 ### Messages
 
