@@ -14,8 +14,8 @@ the [serving guide](../packages/serving/README.md#run-a-shared-pool-as-a-service
 ### See the pool
 
 ```bash
-qpool                 # pool summary, users, replicas and GPUs
-qpool pool            # replicas, requests per user and queues only
+qpool                 # pool summary, users and GPUs
+qpool pool            # summary, users and every replica
 qpool gpu             # every host's GPUs
 qpool gpu node-b      # one host's GPUs
 qpool gpu --watch     # refresh every 2 s (--watch 5 for every 5 s; Ctrl-C stops)
@@ -34,17 +34,12 @@ Pool status via node-a at 2026-11-18 11:40:02
 Replicas: 4 ready, 1 draining
 Requests: 9 running and 0 waiting in engines, 0 queued in gateways
 
-USER   IN FLIGHT  QUEUED
-alice          7       0
-bob            2       0
-TOTAL          9       0
+Last 24 h: 4210 requests, 12 failed (0.3%)
 
-REPLICA          HOST    GPUS  STATE     RUNNING  WAITING  NOTE
-node-a-gpu0      node-a     0  ready           4        0
-node-a-auto-01   node-a   2,3  ready           3        0
-node-a-auto-02   node-a   4,5  draining        1        0  upgrade (ops, 11-18 11:31)
-node-b-auto-01   node-b   0,1  ready           1        0
-node-b-auto-02   node-b   2,3  ready           0        0
+USER   IN FLIGHT  QUEUED  24H REQUESTS  24H FAILED
+alice          7       0          3650          10
+bob            2       0           560           2
+TOTAL          9       0          4210          12
 
 GPU       UTIL  AVG10S  MEMORY      FREE   USE
 ── node-a ──────────────────────────────────────────────────────────────
@@ -71,8 +66,9 @@ What the pool part shows:
   tenant's generation requests over the last day; a failure is an error status or
   a stream cut short, while a client that disconnects is not one. The
   `Last 24 h` line adds them up for the whole pool.
-- **REPLICA** lists each replica's host, GPUs, state and engine load. A draining
-  replica shows the operator's note: reason, who set it and since when.
+- **REPLICA** (in `qpool pool` only) lists each replica's host, GPUs, state and
+  engine load. A draining replica shows the operator's note: reason, who set it
+  and since when. The GPU part names the same replicas per GPU.
 
 What the GPU part shows, per GPU: utilization now (`UTIL`) and averaged over the
 last 10 s (`AVG10S`), memory in use, free memory, and in `USE` what the GPU is for:
