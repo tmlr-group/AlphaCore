@@ -51,8 +51,10 @@ authentication, explicit replica admission, draining and durable controller
 recovery. Its [service mode](../packages/serving/README.md#run-a-shared-pool-as-a-service)
 runs per-host gateways over shared vLLM engines with load-aware routing, health
 eviction and conversation affinity. The [restart witness](refactor/serving-restart-recovery-mac-20261114.md)
-records the measured Mac topology and cleanup. Follow the generation contract
-below for in-process model transport.
+records the measured Mac topology and cleanup. [qpool](qpool.md) shows every
+local user the pool's replicas, requests and GPUs, and lets them ask for GPUs
+without a key. Follow the generation contract below for in-process model
+transport.
 
 ## Foundation contracts
 
