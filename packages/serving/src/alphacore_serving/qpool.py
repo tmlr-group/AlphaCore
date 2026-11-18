@@ -3,8 +3,8 @@
 
 Standard library only, so the file also runs on its own with any Python 3.10+:
 
-  qpool                       pool summary, users, replicas and GPUs
-  qpool pool                  replicas, requests per user and queues
+  qpool                       pool summary, users and GPUs
+  qpool pool                  pool summary, users and every replica
   qpool gpu [HOST]            GPUs of every host, or of one host
   qpool request N --reason R [--min M]
                               free N GPUs of this host for you; each is held for you
@@ -35,8 +35,8 @@ qpool shows the shared model pool and the GPUs of every host, and lets you ask
 for GPUs on the host you are logged in to. It needs no key.
 
 See what is going on
-  qpool                      everything: replicas, requests per user, every GPU
-  qpool pool                 replicas and requests per user only
+  qpool                      summary, requests per user and every GPU
+  qpool pool                 summary, requests per user and every replica
   qpool gpu                  the GPUs of every host
   qpool gpu HOST             the GPUs of one host
   qpool gpu --watch [SEC]    refresh every SEC seconds (default 2); Ctrl-C stops
@@ -186,7 +186,7 @@ def _host_line(host, paint=PLAIN) -> str:
     return paint(line.ljust(72, "─"), "1;34")
 
 
-def render_pool(report, paint=PLAIN) -> list[str]:
+def render_pool(report, paint=PLAIN, replicas_table=True) -> list[str]:
     hosts = report["hosts"]
     replicas = [
         replica | {"host": host["host"]} for host in hosts for replica in host.get("replicas", [])
@@ -256,6 +256,8 @@ def render_pool(report, paint=PLAIN) -> list[str]:
         lines.append(
             paint("No requests in the last 24 hours." if usage else "No requests in flight.", "2")
         )
+    if not replicas_table:
+        return lines
     lines.append("")
     if replicas:
         rows = [
@@ -347,7 +349,8 @@ def render(report, section: str = "all", host: str | None = None, color: bool = 
     title = paint(f"Pool status via {report['via']} at {report['time']}", "1")
     lines = [title, ""]
     if section in ("all", "pool"):
-        lines += render_pool(report, paint)
+        # The GPU section already names each GPU's replica and state.
+        lines += render_pool(report, paint, replicas_table=section == "pool")
     if section == "all":
         lines.append("")
     if section in ("all", "gpu"):
