@@ -243,7 +243,8 @@ engines; each gateway keeps its own registry and needs no coordination.
   `"holds": {"6": {"user": "...", "reason": "...", "until": "<ISO time>"}}`; a hold
   without `until` lasts until the command sets one. The scaler treats a held GPU as
   busy, so its idle window starts only when the hold ends, and `/pool/status` shows
-  each hold with its user, reason and remaining time.
+  each hold with its user, reason and remaining time. [qpool](../../docs/qpool.md)
+  explains the commands to users and the command contract to operators.
 - The service sets glibc's mmap threshold to 1 MiB at startup. Without it, glibc
   raises the threshold after the first large free and keeps freed multi-megabyte
   body buffers resident. In a 15-minute run with 12 long streams plus four clients
