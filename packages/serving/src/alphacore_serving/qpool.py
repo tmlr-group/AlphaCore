@@ -11,6 +11,7 @@ Standard library only, so the file also runs on its own with any Python 3.10+:
                               for M minutes once free (start your job on it by then)
   qpool mine                  your request on this host
   qpool release [GPU ...]     give held GPUs back early (default: all of yours)
+  qpool help [COMMAND]        a guide with examples, or one command's options
   --watch [SEC]               with pool/gpu: refresh every SEC seconds (default 2)
   --json                      print the raw report or answer
 
@@ -27,6 +28,45 @@ import urllib.request
 from datetime import datetime
 
 DEFAULT_URL = "http://127.0.0.1:19400"
+
+GUIDE = """\
+qpool shows the shared model pool and the GPUs of every host, and lets you ask
+for GPUs on the host you are logged in to. It needs no key.
+
+See what is going on
+  qpool                      everything: replicas, requests per user, every GPU
+  qpool pool                 replicas and requests per user only
+  qpool gpu                  the GPUs of every host
+  qpool gpu HOST             the GPUs of one host
+  qpool gpu --watch [SEC]    refresh every SEC seconds (default 2); Ctrl-C stops
+
+What the USE column of `qpool gpu` means
+  pool NAME (KIND, STATE)    a model replica of the pool runs on this GPU
+  draining: REASON           that replica finishes its requests, then stops
+  reserved: REASON           an operator took this GPU out of the pool
+  held for USER: REASON      the pool freed this GPU for USER (qpool request)
+  users: USER MEMORY         processes outside the pool, by user
+  idle                       nobody uses it; the pool may start a replica here
+                             after the time shown
+
+Get GPUs on this host
+  qpool request 2 --reason "eval for paper X"
+                             free 2 GPUs and hold each one for you once it is
+                             free; start your job on them while they are held
+  qpool request 1 --reason "debug" --min 20
+                             hold it for 20 minutes instead of the default
+  qpool mine                 your request and the GPUs held for you
+  qpool release              give back every GPU held for you
+  qpool release 6 7          give back GPUs 6 and 7 only
+
+  Your reason is shown to everyone. The operator sets the default and the
+  longest hold time; the pool explains when it cannot grant a request.
+
+More
+  qpool help COMMAND         one command's options, e.g. `qpool help request`
+  --json                     print the raw report or answer, for scripts
+  --url URL                  another gateway (default {url}, or $QPOOL_URL)
+"""
 
 
 def _gib(mib) -> str:
@@ -282,29 +322,58 @@ def _act(args) -> int:
 
 def main(argv=None):
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
-    common.add_argument("--url", default=argparse.SUPPRESS)
+    common.add_argument(
+        "--json", action="store_true", default=argparse.SUPPRESS, help="print raw JSON"
+    )
+    common.add_argument(
+        "--url", default=argparse.SUPPRESS, help=f"gateway URL (default {DEFAULT_URL})"
+    )
     watch = argparse.ArgumentParser(add_help=False)
     watch.add_argument(
-        "--watch", nargs="?", type=float, const=2.0, metavar="SECONDS", default=argparse.SUPPRESS
+        "--watch",
+        nargs="?",
+        type=float,
+        const=2.0,
+        metavar="SECONDS",
+        default=argparse.SUPPRESS,
+        help="refresh every SECONDS (default 2)",
     )
     parser = argparse.ArgumentParser(
         prog="qpool",
         description="See the shared pool and ask it for GPUs on this host.",
+        epilog="Run `qpool help` for a guide with examples.",
         parents=[common, watch],
     )
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("pool", parents=[common, watch], help="replicas, users and queues")
-    gpu = commands.add_parser("gpu", parents=[common, watch], help="GPUs and what uses them")
-    gpu.add_argument("host", nargs="?", help="only this host")
-    request = commands.add_parser("request", parents=[common], help="ask for GPUs on this host")
+    topics = {
+        "pool": commands.add_parser(
+            "pool", parents=[common, watch], help="replicas, users and queues"
+        ),
+        "gpu": commands.add_parser("gpu", parents=[common, watch], help="GPUs and what uses them"),
+        "request": commands.add_parser(
+            "request", parents=[common], help="ask for GPUs on this host"
+        ),
+        "release": commands.add_parser("release", parents=[common], help="give held GPUs back"),
+        "mine": commands.add_parser("mine", parents=[common], help="your request on this host"),
+    }
+    topics["gpu"].add_argument("host", nargs="?", help="only this host")
+    request = topics["request"]
     request.add_argument("count", type=int, help="number of GPUs")
     request.add_argument("--reason", required=True, help="what the GPUs are for")
     request.add_argument("--min", type=int, help="minutes each GPU is held for you once free")
-    release = commands.add_parser("release", parents=[common], help="give held GPUs back")
-    release.add_argument("gpus", nargs="*", type=int, help="GPU indices (default: all yours)")
-    commands.add_parser("mine", parents=[common], help="your request on this host")
+    topics["release"].add_argument(
+        "gpus", nargs="*", type=int, help="GPU indices (default: all yours)"
+    )
+    commands.add_parser("help", help="a guide with examples").add_argument(
+        "topic", nargs="?", choices=sorted(topics), metavar="COMMAND", help="one command's options"
+    )
     args = parser.parse_args(argv)
+    if args.command == "help":
+        if args.topic is None:
+            sys.stdout.write(GUIDE.format(url=DEFAULT_URL))
+        else:
+            topics[args.topic].print_help()
+        return 0
     args.json = getattr(args, "json", False)
     args.url = getattr(args, "url", os.environ.get("QPOOL_URL", DEFAULT_URL))
     args.watch = getattr(args, "watch", None)

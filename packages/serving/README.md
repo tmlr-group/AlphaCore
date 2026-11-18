@@ -227,7 +227,7 @@ engines; each gateway keeps its own registry and needs no coordination.
   GPU users, so keep the gateway on loopback or a trusted address. `qpool` (installed
   with the package, or `alphacore_serving/qpool.py` run alone with Python 3.10+ and
   no dependencies) prints it as tables: `qpool`, `qpool pool`, `qpool gpu [HOST]`,
-  `--watch [SECONDS]`, `--json`; `?format=text[&section=pool|gpu&host=NAME]` returns
+  `--watch [SECONDS]`, `--json`, and `qpool help [COMMAND]` for a guide with examples; `?format=text[&section=pool|gpu&host=NAME]` returns
   the same text for `curl`. A peer gateway on another host is reached through the
   same kind of tunnel as its engines.
 - An optional `actions` section lets local users ask the pool for GPUs on their host
