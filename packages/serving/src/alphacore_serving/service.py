@@ -141,6 +141,7 @@ def load_config(path: Path) -> ServiceConfig:
         options["slots"] = tuple(options["slots"])
         options["launch"] = tuple(options["launch"])
         options["exclude_gpus"] = tuple(options.get("exclude_gpus", ()))
+        options["gpu_domains"] = tuple(map(tuple, options.get("gpu_domains", ())))
         autoscale = ScalerSettings(**options)
         slot_ports(autoscale, {endpoint.name: endpoint.url for endpoint in endpoints})
     actions = None

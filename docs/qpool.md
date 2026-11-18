@@ -143,9 +143,9 @@ Things that change this timeline:
 - **A leftover process keeps the GPU.** A Jupyter kernel, a debugger or an orphaned
   worker that still holds a CUDA context counts as a compute process, so the GPU
   never becomes idle. Exit them when you are done.
-- **Replicas that span two GPUs need both.** If a replica uses an aligned pair
-  (GPUs 0-1, 2-3, ...), the pool restarts it only when both GPUs of the pair are
-  idle. Asking for one GPU there may leave its partner idle until you finish.
+- **Replicas that span two GPUs need two idle GPUs.** Where a replica uses a pair,
+  the pool starts one as soon as any two GPUs are idle, preferring two behind the
+  same PCIe switch. A single idle GPU waits until another one frees up.
 - **An unused hold.** If you never start a job, the hold expires after its
   minutes and the 10-minute idle window starts then. `qpool release` ends the
   hold at once, so the GPU returns 10 minutes after you release it.
