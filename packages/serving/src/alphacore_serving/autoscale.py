@@ -1,8 +1,10 @@
 """Launch engine replicas onto local GPUs that stay idle; never stop what was launched.
 
 A GPU is idle when it has no compute process and uses less memory than the
-threshold. Once a whole aligned group of `gpus_per_replica` GPUs has been idle for
-`idle_seconds`, the scaler runs the operator's launch command for a free slot. The
+threshold. Once `gpus_per_replica` GPUs have been idle for `idle_seconds`, the scaler
+runs the operator's launch command for a free slot. Any idle GPUs may form a group;
+groups inside one `gpu_domains` entry (for example GPUs behind one PCIe switch) are
+formed first. The
 command must start a detached service (for example `systemd-run --user`) and return.
 Launched engines are ordinary external endpoints: the monitor joins them when they
 answer, and every gateway that lists the slot routes to them. Releasing GPUs is an
@@ -71,6 +73,8 @@ class ScalerSettings:
     startup_grace_seconds: float = 1200.0
     # GPU indices the scaler must never claim, e.g. cards reserved for other work.
     exclude_gpus: tuple[int, ...] = ()
+    # Sets of well-connected GPUs; groups stay inside one set while they can.
+    gpu_domains: tuple[tuple[int, ...], ...] = ()
 
     def __post_init__(self):
         durations = (self.idle_seconds, self.interval_seconds, self.startup_grace_seconds)
@@ -80,6 +84,26 @@ class ScalerSettings:
             raise ValueError("GPU group size and memory threshold must be valid")
         if not self.slots or not self.launch:
             raise ValueError("scaler requires slots and a launch command")
+
+
+def pick_groups(
+    ready: set[int], size: int, domains: tuple[tuple[int, ...], ...] = ()
+) -> list[list[int]]:
+    """Split ready GPU indices into groups of `size`, inside each domain first.
+
+    GPUs left over in their domains (or listed in none) then group in index order, so
+    no complete group of idle GPUs is left unused.
+    """
+    groups, rest = [], set(ready)
+    for domain in domains:
+        members = sorted(rest & set(domain))
+        whole = len(members) - len(members) % size
+        groups += [members[start : start + size] for start in range(0, whole, size)]
+        rest -= set(members[:whole])
+    members = sorted(rest)
+    whole = len(members) - len(members) % size
+    groups += [members[start : start + size] for start in range(0, whole, size)]
+    return sorted(groups)
 
 
 def slot_ports(settings: ScalerSettings, slot_urls: dict[str, str]) -> dict[str, int]:
@@ -152,12 +176,11 @@ class IdleGpuScaler:
             and gpu.index not in self.settings.exclude_gpus
         }
         by_index = {gpu.index: gpu for gpu in gpus}
-        size = self.settings.gpus_per_replica
-        # Aligned groups (0-1, 2-3, ...) keep tensor-parallel peers on nearby links.
         groups = [
-            [by_index[index] for index in range(start, start + size)]
-            for start in range(0, max(by_index, default=-1) + 1, size)
-            if all(index in ready for index in range(start, start + size))
+            [by_index[index] for index in group]
+            for group in pick_groups(
+                ready, self.settings.gpus_per_replica, self.settings.gpu_domains
+            )
         ]
         free = [
             slot

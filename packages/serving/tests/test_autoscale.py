@@ -2,7 +2,7 @@ import asyncio
 import sys
 
 import pytest
-from alphacore_serving.autoscale import Gpu, IdleGpuScaler, ScalerSettings
+from alphacore_serving.autoscale import Gpu, IdleGpuScaler, ScalerSettings, pick_groups
 
 URLS = {"auto-a": "http://127.0.0.1:19403/v1", "auto-b": "http://127.0.0.1:19404/v1"}
 
@@ -39,9 +39,9 @@ class Host:
         )
 
 
-def test_only_aligned_groups_idle_for_the_whole_window_are_planned():
+def test_only_groups_idle_for_the_whole_window_are_planned():
     host = Host(4)
-    scaler = host.scaler(gpus_per_replica=2)
+    scaler = host.scaler(gpus_per_replica=2, gpu_domains=((0, 1), (2, 3)))
     host.busy = {1}
     assert scaler.plan() == []
     host.now = 60
@@ -112,7 +112,23 @@ def test_excluded_gpus_are_never_claimed():
     paired = Host(4).scaler(gpus_per_replica=2, exclude_gpus=(1,))
     paired.plan()
     paired._clock = lambda: 100
-    assert [[gpu.index for gpu in group] for _, group in paired.plan()] == [[2, 3]]
+    assert [[gpu.index for gpu in group] for _, group in paired.plan()] == [[0, 2]]
+
+
+def test_groups_form_inside_domains_first_then_from_any_leftover_gpus():
+    switches = ((0, 1, 2, 3), (4, 5, 6, 7))
+    assert pick_groups({2, 4, 6}, 2, switches) == [[4, 6]]
+    assert pick_groups({1, 2, 3, 5}, 2, switches) == [[1, 2], [3, 5]]
+    assert pick_groups({0, 3, 4, 7}, 2, switches) == [[0, 3], [4, 7]]
+    assert pick_groups({2, 4, 6}, 2) == [[2, 4]]
+    assert pick_groups({1, 4}, 1, switches) == [[1], [4]]
+    assert pick_groups({5}, 2, switches) == []
+    host = Host(8)
+    scaler = host.scaler(gpus_per_replica=2, gpu_domains=switches)
+    host.busy = {0, 1, 3, 5, 7}
+    scaler.plan()
+    host.now = 100
+    assert [[gpu.index for gpu in group] for _, group in scaler.plan()] == [[4, 6]]
 
 
 def test_settings_and_slots_are_validated():

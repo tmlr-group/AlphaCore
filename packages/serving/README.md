@@ -199,10 +199,12 @@ engines; each gateway keeps its own registry and needs no coordination.
 - An optional `autoscale` section starts replicas on local GPUs that stay idle:
   `{"slots": [...], "launch": ["/path/launch-replica.sh", "{name}", "{port}", "{gpus}"],
   "gpus_per_replica": 2, "idle_seconds": 1800, "idle_memory_mib": 1024,
-  "exclude_gpus": [7]}`. Excluded GPUs are never claimed. A GPU is
-  idle when `nvidia-smi` shows no compute process on it and less memory in use than
-  the threshold; once an aligned group (0-1, 2-3, ...) stays idle for the whole window,
-  the command runs for the first slot whose port is closed. Slots are ordinary
+  "exclude_gpus": [7], "gpu_domains": [[0, 1, 2, 3], [4, 5, 6, 7]]}`. Excluded GPUs
+  are never claimed. A GPU is idle when `nvidia-smi` shows no compute process on it
+  and less memory in use than the threshold; once `gpus_per_replica` GPUs stay idle for
+  the whole window, the command runs for the first slot whose port is closed. Any idle
+  GPUs may form a group: groups inside one `gpu_domains` entry (for example the GPUs
+  behind one PCIe switch) are formed first, then leftover GPUs pair across domains. Slots are ordinary
   `replicas` entries, so every gateway that lists them joins the new engine through
   the monitor. The command must start a detached service (for example `systemd-run
   --user --collect`) and return; `{gpu_uuids}` is also available. A launch resets the
