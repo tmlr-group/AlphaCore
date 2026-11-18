@@ -223,7 +223,9 @@ engines; each gateway keeps its own registry and needs no coordination.
   (fetched within `peer_seconds`, default 3, without the upstream key) and keeps an
   unreachable peer's last report with its age. Reserved GPUs (`exclude_gpus`) carry
   the note from `"reservations": {"7": {"reason": "...", "by": "...", "since": "..."}}`,
-  and idle GPUs show when the scaler may claim them. The report names tenants and
+  and idle GPUs show when the scaler may claim them. Each tenant's generation
+  requests and failures over the last day are reported under `usage`; set
+  `usage_dir` so gateway processes keep these counts across a handover. The report names tenants and
   GPU users, so keep the gateway on loopback or a trusted address. `qpool` (installed
   with the package, or `alphacore_serving/qpool.py` run alone with Python 3.10+ and
   no dependencies) prints it as tables: `qpool`, `qpool pool`, `qpool gpu [HOST]`,

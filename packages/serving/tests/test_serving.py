@@ -212,6 +212,8 @@ def test_gateway_auth_model_policy_and_real_payload_passthrough():
                     }
                 ]
                 assert pool.replicas["r1"].active == 0
+                # The rejected model counts as a failure; /v1/models is not a generation.
+                assert app.state.usage.totals() == {"a": {"requests": 2, "failed": 1}}
 
     run(check())
 
@@ -249,6 +251,7 @@ def test_upstream_failures_do_not_retry_dispatched_work_or_leak(failure):
                 )
                 assert response.status_code in (502, 503)
                 assert len(calls) == 1 and pool.replicas["r1"].active == 0
+                assert app.state.usage.totals() == {"a": {"requests": 1, "failed": 1}}
 
     run(check())
 
@@ -303,6 +306,7 @@ def test_stream_is_pinned_and_released_with_identity():
                 assert '"model": "logical"' in response.text
                 assert response.headers["x-alphacore-model-revision"] == MODEL.revision
                 assert pool.replicas["r1"].active == 0
+                assert app.state.usage.totals() == {"a": {"requests": 1, "failed": 0}}
 
     run(check())
 
@@ -408,6 +412,8 @@ def test_stream_disconnect_closes_upstream_and_releases_slot():
             }
             await asyncio.wait_for(app(scope, receive, send), 1)
             assert closed.is_set() and replica.active == 0
+            # A client hanging up is counted, but not as a failure.
+            assert app.state.usage.totals() == {"a": {"requests": 1, "failed": 0}}
 
     run(check())
 

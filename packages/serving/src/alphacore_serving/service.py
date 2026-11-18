@@ -27,6 +27,8 @@ from .useractions import ActionServer, ActionSettings
 # A new gateway process waits this long at most for its first probe of every replica.
 WARMUP_SECONDS = 30.0
 ACCEPT_GRACE_SECONDS = 1.0
+# How often a gateway process writes its per-tenant request counts.
+USAGE_SAVE_SECONDS = 60.0
 
 
 @dataclass(frozen=True)
@@ -407,7 +409,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
 
         async def pool_status(scope):
             host = live["status"]
-            local = await host.local(live["config"], pool, live["scaler"])
+            local = await host.local(live["config"], pool, live["scaler"], app.state.usage)
             return local if scope == "local" else await host.pool(local)
 
         def set_status(settings):
@@ -422,6 +424,7 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
                 live["sampler_task"] = asyncio.create_task(sampler.run())
             host = live["status"]
             host.settings = settings
+            app.state.usage.directory = settings.usage_dir
             host.sampler.interval = settings.interval_seconds
             host.sampler.window = settings.window_seconds
             app.state.pool_status = pool_status
@@ -497,6 +500,17 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
 
         set_scaler(config.autoscale, config.endpoints)
         set_status(config.status)
+
+        async def save_usage():
+            while True:
+                await asyncio.sleep(USAGE_SAVE_SECONDS)
+                try:
+                    # On the event loop, where requests change the counts; a small file.
+                    app.state.usage.save()
+                except OSError as error:
+                    logging.getLogger(__name__).warning("usage not saved: %r", error)
+
+        background.append(asyncio.create_task(save_usage()))
         reload_task = None
         if config_path is not None:
             reload_task = asyncio.create_task(
@@ -564,6 +578,10 @@ async def serve(config: ServiceConfig, config_path: Path | None = None, reload_s
             await asyncio.gather(*tasks, return_exceptions=True)
             if live["actions"] is not None:
                 await live["actions"].close()
+            try:
+                app.state.usage.save()
+            except OSError as error:
+                logging.getLogger(__name__).warning("usage not saved: %r", error)
             await controller.reconcile(desired=set(), timeout=config.monitor.drain_seconds)
 
 

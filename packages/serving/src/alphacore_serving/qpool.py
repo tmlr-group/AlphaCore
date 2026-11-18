@@ -197,11 +197,18 @@ def render_pool(report, paint=PLAIN) -> list[str]:
     running = sum(replica["running"] or 0 for replica in replicas)
     waiting = sum(replica["waiting"] or 0 for replica in replicas)
     tenants = {}
+    blank = {"active": 0, "queued": 0, "requests": 0, "failed": 0}
     for host in hosts:
         for name, counters in host.get("tenants", {}).items():
-            total = tenants.setdefault(name, {"active": 0, "queued": 0})
+            total = tenants.setdefault(name, dict(blank))
             total["active"] += counters["active"]
             total["queued"] += counters["queued"]
+        for name, counters in host.get("usage", {}).items():
+            total = tenants.setdefault(name, dict(blank))
+            total["requests"] += counters["requests"]
+            total["failed"] += counters["failed"]
+    # Gateways that predate per-tenant usage report none: keep the shorter table.
+    usage = any("usage" in host for host in hosts)
     queued = sum(counters["queued"] for counters in tenants.values())
     summary = ", ".join(
         paint(f"{count} {state}", STATE_COLORS.get(state, "31"))
@@ -212,6 +219,14 @@ def render_pool(report, paint=PLAIN) -> list[str]:
         f"Requests: {running} running and {waiting} waiting in engines, "
         f"{queued} queued in gateways",
     ]
+    if usage:
+        requests = sum(counters["requests"] for counters in tenants.values())
+        failed = sum(counters["failed"] for counters in tenants.values())
+        share = f" ({failed / requests:.1%})" if requests else ""
+        lines.append(
+            f"Last 24 h: {requests} requests, "
+            + paint(f"{failed} failed{share}", "31" if failed else "2")
+        )
     for host in hosts:
         if not host.get("reachable", True):
             age = host.get("age_seconds")
@@ -220,16 +235,27 @@ def render_pool(report, paint=PLAIN) -> list[str]:
             lines.append(paint(warning, "31"))
     lines.append("")
     if tenants:
-        rows = [
-            (name, counters["active"], counters["queued"])
-            for name, counters in sorted(tenants.items(), key=lambda item: -item[1]["active"])
-        ]
-        total = tuple(
-            paint(str(cell), "1") for cell in ("TOTAL", sum(row[1] for row in rows), queued)
+        ranked = sorted(
+            tenants.items(), key=lambda item: (-item[1]["active"], -item[1]["requests"])
         )
-        lines += _table(("USER", "IN FLIGHT", "QUEUED"), [*rows, total], paint)
+        header = ("USER", "IN FLIGHT", "QUEUED")
+        keys = ["active", "queued"]
+        if usage:
+            header += ("24H REQUESTS", "24H FAILED")
+            keys += ["requests", "failed"]
+        rows = []
+        for name, counters in ranked:
+            row = [name, *(counters[key] for key in keys)]
+            if usage and counters["failed"]:
+                row[-1] = paint(str(counters["failed"]), "31")
+            rows.append(tuple(row))
+        sums = [sum(counters[key] for counters in tenants.values()) for key in keys]
+        total = tuple(paint(str(cell), "1") for cell in ("TOTAL", *sums))
+        lines += _table(header, [*rows, total], paint)
     else:
-        lines.append(paint("No requests in flight.", "2"))
+        lines.append(
+            paint("No requests in the last 24 hours." if usage else "No requests in flight.", "2")
+        )
     lines.append("")
     if replicas:
         rows = [

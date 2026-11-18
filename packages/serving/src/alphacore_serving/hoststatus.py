@@ -19,6 +19,7 @@ import httpx
 import psutil
 
 from .monitor import engine_gauges
+from .usage import WINDOW_SECONDS
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,8 @@ class StatusSettings:
     interval_seconds: float = 2.0
     window_seconds: float = 10.0
     peer_seconds: float = 3.0
+    # Where gateway processes keep per-tenant request counts across handovers.
+    usage_dir: str | None = None
 
     def __post_init__(self):
         seconds = (self.interval_seconds, self.window_seconds, self.peer_seconds)
@@ -213,8 +216,9 @@ class HostStatus:
         except (httpx.HTTPError, ValueError):
             return None, None
 
-    async def local(self, config, pool, scaler) -> dict:
-        """This host's GPUs, the replicas running on them and this gateway's tenants."""
+    async def local(self, config, pool, scaler, usage=None) -> dict:
+        """This host's GPUs, the replicas running on them and this gateway's tenants,
+        with each tenant's requests and failures over the last day when `usage` is given."""
         names = {urlsplit(endpoint.url).port: endpoint.name for endpoint in config.endpoints}
         urls = {endpoint.name: endpoint.url for endpoint in config.endpoints}
         autoscale = config.autoscale
@@ -274,6 +278,10 @@ class HostStatus:
             "gpus": gpus,
             "tenants": tenants,
         }
+        if usage is not None:
+            # On the event loop: record() changes the counts there; the files are small.
+            report["usage"] = usage.totals()
+            report["usage_window_seconds"] = WINDOW_SECONDS
         if config.actions is not None:
             report["actions"] = {
                 "socket": config.actions.socket,
