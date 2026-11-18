@@ -20,6 +20,7 @@ qpool gpu             # every host's GPUs
 qpool gpu node-b      # one host's GPUs
 qpool gpu --watch     # refresh every 2 s (--watch 5 for every 5 s; Ctrl-C stops)
 qpool --json          # the raw report, for scripts
+qpool help            # a guide with examples; qpool help request: one command
 ```
 
 Example (host and user names are illustrative):
