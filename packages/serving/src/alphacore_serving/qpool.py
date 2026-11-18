@@ -21,6 +21,7 @@ The gateway serves the same text at /pool/status?format=text[&section=gpu&host=N
 import argparse
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -69,6 +70,46 @@ More
 """
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+STATE_COLORS = {"ready": "32", "draining": "33", "loading": "36"}
+USE_COLORS = (
+    ("pool ", "32"),
+    ("draining:", "33"),
+    ("held for", "33;1"),
+    ("reserved:", "35"),
+    ("users:", "36"),
+    ("also used by:", "36"),
+    ("idle", "2"),
+)
+
+
+class _Paint:
+    """ANSI styles for a terminal; when off, every method returns plain text."""
+
+    def __init__(self, on: bool = False):
+        self.on = on
+
+    def __call__(self, text: str, codes: str) -> str:
+        return f"\x1b[{codes}m{text}\x1b[0m" if self.on and text else text
+
+    def bar(self, fraction: float, width: int) -> str:
+        filled = round(min(1.0, max(0.0, fraction)) * width)
+        color = "31" if fraction >= 0.9 else "33" if fraction >= 0.6 else "32"
+        return self("█" * filled, color) + self("░" * (width - filled), "2")
+
+    def use(self, text: str) -> str:
+        return next(
+            (self(text, color) for prefix, color in USE_COLORS if text.startswith(prefix)), text
+        )
+
+
+PLAIN = _Paint()
+
+
+def _width(text: str) -> int:
+    return len(_ANSI.sub("", text))
+
+
 def _gib(mib) -> str:
     return f"{mib / 1024:.1f}G"
 
@@ -108,10 +149,11 @@ def _users(processes) -> str:
     return ", ".join(f"{user} {_gib(mib)}" for user, mib in ranked)
 
 
-def _table(header, rows) -> list[str]:
-    """Align columns; a row given as a plain string is emitted as is (a separator)."""
+def _table(header, rows, paint=PLAIN) -> list[str]:
+    """Align columns by visible width; a row given as a plain string is emitted as is."""
+    header = tuple(paint(name, "1") for name in header)
     cells = [header, *(row for row in rows if not isinstance(row, str))]
-    widths = [max(len(str(row[i])) for row in cells) for i in range(len(header))]
+    widths = [max(_width(str(row[i])) for row in cells) for i in range(len(header))]
     lines = []
     for row in [header, *rows]:
         if isinstance(row, str):
@@ -120,17 +162,19 @@ def _table(header, rows) -> list[str]:
         parts = []
         for i, cell in enumerate(row):
             text = str(cell)
-            if text == "-" or text.rstrip("%").isdigit():
-                parts.append(text.rjust(widths[i]))
+            gap = " " * (widths[i] - _width(text))
+            plain = _ANSI.sub("", text)
+            if plain == "-" or plain.rstrip("%").isdigit():
+                parts.append(gap + text)
             elif i == len(row) - 1:
                 parts.append(text)  # Free text: notes need no padding.
             else:
-                parts.append(text.ljust(widths[i]))
+                parts.append(text + gap)
         lines.append("  ".join(parts).rstrip())
     return lines
 
 
-def _host_line(host) -> str:
+def _host_line(host, paint=PLAIN) -> str:
     line = f"── {host['host']} "
     if not host.get("reachable", True):
         age = host.get("age_seconds")
@@ -139,10 +183,10 @@ def _host_line(host) -> str:
             if age is not None
             else "(unreachable; no data) "
         )
-    return line.ljust(72, "─")
+    return paint(line.ljust(72, "─"), "1;34")
 
 
-def render_pool(report) -> list[str]:
+def render_pool(report, paint=PLAIN) -> list[str]:
     hosts = report["hosts"]
     replicas = [
         replica | {"host": host["host"]} for host in hosts for replica in host.get("replicas", [])
@@ -159,9 +203,12 @@ def render_pool(report) -> list[str]:
             total["active"] += counters["active"]
             total["queued"] += counters["queued"]
     queued = sum(counters["queued"] for counters in tenants.values())
-    summary = ", ".join(f"{count} {state}" for state, count in sorted(states.items())) or "none"
+    summary = ", ".join(
+        paint(f"{count} {state}", STATE_COLORS.get(state, "31"))
+        for state, count in sorted(states.items())
+    )
     lines = [
-        f"Replicas: {summary}",
+        f"Replicas: {summary or 'none'}",
         f"Requests: {running} running and {waiting} waiting in engines, "
         f"{queued} queued in gateways",
     ]
@@ -169,17 +216,20 @@ def render_pool(report) -> list[str]:
         if not host.get("reachable", True):
             age = host.get("age_seconds")
             stale = f"showing data from {_age(age)} ago" if age is not None else "no data"
-            lines.append(f"! {host['host']} is unreachable ({host.get('error', '')}); {stale}")
+            warning = f"! {host['host']} is unreachable ({host.get('error', '')}); {stale}"
+            lines.append(paint(warning, "31"))
     lines.append("")
     if tenants:
         rows = [
             (name, counters["active"], counters["queued"])
             for name, counters in sorted(tenants.items(), key=lambda item: -item[1]["active"])
         ]
-        total = ("TOTAL", sum(row[1] for row in rows), queued)
-        lines += _table(("USER", "IN FLIGHT", "QUEUED"), [*rows, total])
+        total = tuple(
+            paint(str(cell), "1") for cell in ("TOTAL", sum(row[1] for row in rows), queued)
+        )
+        lines += _table(("USER", "IN FLIGHT", "QUEUED"), [*rows, total], paint)
     else:
-        lines.append("No requests in flight.")
+        lines.append(paint("No requests in flight.", "2"))
     lines.append("")
     if replicas:
         rows = [
@@ -187,14 +237,16 @@ def render_pool(report) -> list[str]:
                 replica["name"],
                 replica["host"],
                 ",".join(map(str, replica["gpus"])),
-                replica["state"],
+                paint(replica["state"], STATE_COLORS.get(replica["state"], "31")),
                 _count(replica["running"]),
                 _count(replica["waiting"]),
                 note_text(replica["note"]) if "note" in replica else "",
             )
             for replica in replicas
         ]
-        lines += _table(("REPLICA", "HOST", "GPUS", "STATE", "RUNNING", "WAITING", "NOTE"), rows)
+        lines += _table(
+            ("REPLICA", "HOST", "GPUS", "STATE", "RUNNING", "WAITING", "NOTE"), rows, paint
+        )
     else:
         lines.append("No replica is running.")
     return lines
@@ -232,42 +284,54 @@ def _gpu_use(gpu, replicas) -> list[str]:
     return uses
 
 
-def render_gpus(report, host_name=None) -> list[str]:
+def render_gpus(report, host_name=None, paint=PLAIN) -> list[str]:
     hosts = [host for host in report["hosts"] if host_name in (None, host["host"])]
     if not hosts:
         names = ", ".join(host["host"] for host in report["hosts"])
         return [f"unknown host {host_name!r}; hosts: {names}"]
     rows = []
     for host in hosts:
-        rows.append(_host_line(host))
+        rows.append(_host_line(host, paint))
         replicas = {replica["name"]: replica for replica in host.get("replicas", [])}
         for gpu in host.get("gpus", []):
             uses = _gpu_use(gpu, replicas)
             used, total = gpu["memory_used_mib"], gpu["memory_total_mib"]
+            util, memory = _percent(gpu["util"]), f"{used / 1024:.1f}/{_gib(total)}"
+            if paint.on:
+                if gpu["util"] is not None:
+                    util = f"{paint.bar(gpu['util'] / 100, 6)} {util:>4}"
+                memory = f"{paint.bar(used / total if total else 0, 8)} {memory}"
             rows.append(
                 (
                     f"{host['host']}:{gpu['index']}",
-                    _percent(gpu["util"]),
+                    util,
                     _percent(gpu["util_avg"]),
-                    f"{used / 1024:.1f}/{_gib(total)}",
+                    memory,
                     _gib(max(0, total - used)),
-                    uses[0],
+                    paint.use(uses[0]),
                 )
             )
-            rows.extend(("", "", "", "", "", use) for use in uses[1:])
-    return _table(("GPU", "UTIL", "AVG10S", "MEMORY", "FREE", "USE"), rows)
+            rows.extend(("", "", "", "", "", paint.use(use)) for use in uses[1:])
+    return _table(("GPU", "UTIL", "AVG10S", "MEMORY", "FREE", "USE"), rows, paint)
 
 
-def render(report, section: str = "all", host: str | None = None) -> str:
-    title = f"Pool status via {report['via']} at {report['time']}"
+def render(report, section: str = "all", host: str | None = None, color: bool = False) -> str:
+    """The report as text tables; `color` adds ANSI styles and bars for a terminal."""
+    paint = _Paint(color)
+    title = paint(f"Pool status via {report['via']} at {report['time']}", "1")
     lines = [title, ""]
     if section in ("all", "pool"):
-        lines += render_pool(report)
+        lines += render_pool(report, paint)
     if section == "all":
         lines.append("")
     if section in ("all", "gpu"):
-        lines += render_gpus(report, host)
+        lines += render_gpus(report, host, paint)
     return "\n".join(lines) + "\n"
+
+
+def _terminal() -> bool:
+    """Whether stdout is a terminal that wants colors (https://no-color.org)."""
+    return sys.stdout.isatty() and "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb"
 
 
 def fetch(url: str) -> dict:
@@ -390,7 +454,9 @@ def main(argv=None):
             report = None
         if report is not None:
             text = (
-                json.dumps(report, indent=2) + "\n" if args.json else render(report, section, host)
+                json.dumps(report, indent=2) + "\n"
+                if args.json
+                else render(report, section, host, color=_terminal())
             )
             if args.watch is not None:
                 text = "\033[H\033[2J" + text
