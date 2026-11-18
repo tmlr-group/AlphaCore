@@ -67,7 +67,10 @@ What the pool part shows:
 - **Requests** adds up the engines' own running and waiting requests, and the
   requests the gateways hold in their per-user queues.
 - **USER** lists each API tenant's requests that are in flight or queued, added up
-  over every gateway in the pool.
+  over every gateway in the pool. `24H REQUESTS` and `24H FAILED` count each
+  tenant's generation requests over the last day; a failure is an error status or
+  a stream cut short, while a client that disconnects is not one. The
+  `Last 24 h` line adds them up for the whole pool.
 - **REPLICA** lists each replica's host, GPUs, state and engine load. A draining
   replica shows the operator's note: reason, who set it and since when.
 
@@ -192,7 +195,8 @@ gateway in display order; the entry without `url` is this gateway:
   "hosts": [{"name": "node-a"}, {"name": "node-b", "url": "http://127.0.0.1:19491"}],
   "interval_seconds": 2,
   "window_seconds": 10,
-  "peer_seconds": 3
+  "peer_seconds": 3,
+  "usage_dir": "/var/lib/pool/usage"
 }
 ```
 
@@ -203,6 +207,10 @@ gateway in display order; the entry without `url` is this gateway:
 - A gateway asked for the whole pool fetches each peer's `?scope=local` report
   within `peer_seconds`. It sends no upstream key to peers. Reach a peer on
   another host through the same kind of loopback tunnel used for its engines.
+- Every gateway counts its tenants' generation requests and failures in 10-minute
+  buckets for the last day. With `usage_dir`, each gateway process saves its
+  counts there every minute and at exit, so a handover keeps them; without it,
+  counts start again with each process. `/tokenize` is not counted.
 - The report names tenants and GPU users. Keep the gateway on loopback or a
   trusted address.
 - Notes shown to users come from the configuration, and a reload applies them

@@ -15,6 +15,7 @@ from starlette.routing import Route
 
 from .pool import AdmissionError, ModelIdentity, Pool
 from .qpool import render
+from .usage import Usage
 
 # Requests that share this header value prefer the same replica, so a conversation
 # keeps reusing the engine's prefix cache. Values are scoped to the caller's tenant.
@@ -61,7 +62,8 @@ def create_app(
     `?format=text`); keep such a gateway on a loopback or otherwise trusted address,
     because the report names tenants and GPU users. Only configured logical model IDs
     are accepted; requests never supply replica URLs. Use one ASGI worker for this
-    in-memory controller. TLS belongs at deployment.
+    in-memory controller. TLS belongs at deployment. `app.state.usage` counts each
+    tenant's generation requests and failures over the last day.
     """
     if not models or not credentials or not all(credentials):
         raise ValueError("models and nonempty bearer credentials are required")
@@ -199,6 +201,10 @@ def create_app(
         started = asyncio.get_running_loop().time()
 
         def access(status):
+            if record["tenant"] is not None:
+                # Failures: error statuses and cut streams; a client hanging up is not one.
+                failed = status != "client-disconnected" and not str(status).startswith("2")
+                request.app.state.usage.record(record["tenant"], failed)
             log.info(
                 "request %s tenant=%s replica=%s status=%s seconds=%.2f",
                 request.path_params["operation"],
@@ -381,4 +387,5 @@ def create_app(
     app.state.limits = limits
     app.state.admin_tenants = frozenset(admin_tenants)
     app.state.pool_status = None
+    app.state.usage = Usage()
     return app
