@@ -84,6 +84,28 @@ def _provider_started() -> None:
         state.boundary_known = True
 
 
+def _provider_rejected(error: BaseException) -> None:
+    """Record provider evidence carried by a failed provider call.
+
+    A client-error rejection (4xx other than 408) is the provider's own answer
+    for this request: it refused the work, and nothing is still running. An
+    intermediary's 5xx, a 408, or a connection failure proves nothing about the
+    provider and leaves the boundary unconfirmed for explicit reconciliation.
+    """
+    state = _ACTIVE.get()
+    if state is None:
+        return
+    status = getattr(error, "status_code", None)
+    if isinstance(status, bool) or not isinstance(status, int):
+        return
+    if not 400 <= status < 500 or status == 408:
+        return
+    if state.pending:
+        state.pending -= 1
+    state.boundary_known = True
+    state.evidence = f"Provider rejected the request: HTTP {status}"
+
+
 def _provider_finished() -> None:
     state = _ACTIVE.get()
     if state is not None:

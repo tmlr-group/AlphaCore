@@ -4,7 +4,7 @@ import time
 from types import SimpleNamespace
 
 from alphacore.generation.base import GenerationError
-from alphacore.generation.dispatch import _provider_started
+from alphacore.generation.dispatch import _provider_rejected, _provider_started
 from alphacore.generation.gateway import gateway_response_identity
 
 
@@ -40,9 +40,13 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
         if control is not None:
             control.check()
         _provider_started()
-        stream = client.chat.completions.create(
-            **kwargs, stream=True, stream_options={"include_usage": True}
-        )
+        try:
+            stream = client.chat.completions.create(
+                **kwargs, stream=True, stream_options={"include_usage": True}
+            )
+        except Exception as error:
+            _provider_rejected(error)
+            raise
         gateway = gateway_response_identity(
             getattr(getattr(stream, "response", None), "headers", None)
         )

@@ -594,7 +594,7 @@ def test_later_response_does_not_erase_an_unconfirmed_earlier_attempt():
         assert owner.close(3).closed
 
 
-@pytest.mark.parametrize("kind", ["complete", "malformed", "http_error"])
+@pytest.mark.parametrize("kind", ["complete", "malformed", "http_error", "rejected"])
 def test_real_sdk_dispatch_response_and_error_boundaries(kind):
     """Constructed HTTP transport; verifies the SDK boundary, not a live engine."""
     openai = pytest.importorskip("openai")
@@ -605,6 +605,8 @@ def test_real_sdk_dispatch_response_and_error_boundaries(kind):
         received.append(http_request)
         if kind == "http_error":
             return httpx.Response(503, json={"error": {"message": "fixture failure"}})
+        if kind == "rejected":
+            return httpx.Response(400, json={"error": {"message": "context_length_exceeded"}})
         return httpx.Response(
             200,
             json={
@@ -639,6 +641,16 @@ def test_real_sdk_dispatch_response_and_error_boundaries(kind):
         elif kind == "malformed":
             with pytest.raises(GenerationError, match="no choices"):
                 h.result_blocking(3)
+        elif kind == "rejected":
+            # A terminal client-error rejection is the provider's own evidence
+            # for this request; it settles without operator reconciliation.
+            with pytest.raises(openai.BadRequestError):
+                h.result_blocking(3)
+            until(lambda: h.settlement_done)
+            proof = h.settlement_blocking(3)
+            assert proof.outcome == "failed"
+            assert proof.evidence == "Provider rejected the request: HTTP 400"
+            assert not owner.snapshot()[0].unknown_operation_ids
         else:
             with pytest.raises(openai.APIStatusError) as caught:
                 h.result_blocking(3)
@@ -653,4 +665,56 @@ def test_real_sdk_dispatch_response_and_error_boundaries(kind):
     finally:
         assert d.close(3).closed
         assert client.is_closed
+        assert owner.close(3).closed
+
+
+def test_terminal_rejection_releases_permit_for_the_next_request():
+    """One permit: a rejected request, then a valid one that runs unaided."""
+    openai = pytest.importorskip("openai")
+    httpx = pytest.importorskip("httpx")
+
+    def respond(http_request):
+        if len(respond.calls) == 0:
+            respond.calls.append(http_request)
+            return httpx.Response(400, json={"error": {"message": "too long"}})
+        respond.calls.append(http_request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "fixture",
+                "created": 0,
+                "model": "model",
+                "object": "chat.completion",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "second answer"},
+                        "finish_reason": "stop",
+                    }
+                ],
+            },
+        )
+
+    respond.calls = []
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    raw = OpenAICompatibleGenerationBackend(
+        base_url="http://example.invalid/v1",
+        client_factory=lambda **options: openai.OpenAI(**options, http_client=client),
+        max_retries=0,
+    )
+    owner = ResourceOwner({"policy": ResourceLimits(1, 1)})
+    d = GenerationDispatcher(raw, owner=owner, resource="policy", owns_backend=True)
+    try:
+        first = d.submit(request("first"))
+        with pytest.raises(openai.BadRequestError):
+            first.result_blocking(3)
+        assert first.settlement_blocking(3).outcome == "failed"
+        # No reconcile, no operator intervention: the released permit admits
+        # the next request immediately.
+        second = d.submit(request("second"))
+        assert second.result_blocking(3).content == "second answer"
+        assert len(respond.calls) == 2
+        assert not owner.snapshot()[0].unknown_operation_ids
+    finally:
+        assert d.close(3).closed
         assert owner.close(3).closed

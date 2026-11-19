@@ -64,6 +64,7 @@ from alphacore.generation.dispatch import (
     _generation_control,
     _provider_finished,
     _provider_not_started,
+    _provider_rejected,
     _provider_started,
 )
 from alphacore.generation.gateway import gateway_response_identity
@@ -415,7 +416,11 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             _provider_started()
             raw_api = getattr(client.chat.completions, "with_raw_response", None)
             if raw_api is None:
-                raw = client.chat.completions.create(**kwargs)
+                try:
+                    raw = client.chat.completions.create(**kwargs)
+                except Exception as error:
+                    _provider_rejected(error)
+                    raise
                 gateway = {}
             else:
                 try:
@@ -424,6 +429,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                     self._observe_gateway(
                         request, getattr(getattr(error, "response", None), "headers", None)
                     )
+                    _provider_rejected(error)
                     raise
                 try:
                     gateway = self._observe_gateway(request, wire.headers)
@@ -579,7 +585,11 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
         # combinations reject parameterized aliases. Preserve the raw JSON with
         # the supported object target and validate its shape and values here.
         _provider_started()
-        counted = client.post(self._tokenize_url, cast_to=object, body=payload, **options)
+        try:
+            counted = client.post(self._tokenize_url, cast_to=object, body=payload, **options)
+        except Exception as error:
+            _provider_rejected(error)
+            raise
         _provider_finished()
         if control is not None:
             control.check()

@@ -64,6 +64,7 @@ from alphacore.generation.dispatch import (
     _generation_control,
     _provider_finished,
     _provider_not_started,
+    _provider_rejected,
     _provider_started,
 )
 
@@ -427,11 +428,15 @@ class VerlLLMServerGenerationBackend(GenerationBackend):
         if control is not None:
             control.check()
         _provider_started()
-        output = await self._client.generate(
-            request_id=transport_id,
-            prompt_ids=list(prompt_ids),
-            sampling_params=sampling_params,
-        )
+        try:
+            output = await self._client.generate(
+                request_id=transport_id,
+                prompt_ids=list(prompt_ids),
+                sampling_params=sampling_params,
+            )
+        except Exception as error:
+            _provider_rejected(error)
+            raise
         _provider_finished()
         if control is not None:
             control.check()
