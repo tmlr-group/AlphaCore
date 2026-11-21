@@ -18,7 +18,11 @@ DepthConverter = Callable[[Any, Any], Any]
 
 
 def encode_png(image: Any, *, source: str = "benchmark") -> bytes:
-    """Encode an RGB observation without importing robotics extras at load."""
+    """Encode lossless RGB evidence with inexpensive PNG compression.
+
+    Compression changes the encoded bytes, never the decoded observation.
+    Artifact stores continue hashing the actual returned content.
+    """
 
     try:
         import imageio.v3 as iio
@@ -32,7 +36,7 @@ def encode_png(image: Any, *, source: str = "benchmark") -> bytes:
         raise ValueError(f"{source} RGB image must have HxWx3 shape, got {array.shape}")
     if array.dtype != np.uint8:
         array = array.astype(np.uint8)
-    return iio.imwrite("<bytes>", array, extension=".png")
+    return iio.imwrite("<bytes>", array, extension=".png", compress_level=1)
 
 
 def depth_pixel(depth: Any, *, pixel_x: int, pixel_y: int) -> float:

@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
-from ._serving import provider
+from ._serving import batch_arguments, provider
 
 MODULE = "alphaapollo.domains.robotics.policy.serving.robodojo_server"
 
@@ -17,6 +17,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--identity-output", required=True, type=Path)
     parser.add_argument("--host", default="127.0.0.1", choices=["127.0.0.1"])
     parser.add_argument("--port", type=int, default=18830)
+    batch_arguments(parser)
+    parser.add_argument("--server-id", default=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     provider(parser, MODULE).serve(**vars(args))
     return 0
