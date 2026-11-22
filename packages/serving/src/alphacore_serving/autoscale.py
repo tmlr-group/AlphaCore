@@ -1,24 +1,31 @@
 """Launch engine replicas onto local GPUs that stay idle; never stop what was launched.
 
 A GPU is idle when it has no compute process and uses less memory than the
-threshold. Once `gpus_per_replica` GPUs have been idle for `idle_seconds`, the scaler
-runs the operator's launch command for a free slot. Any idle GPUs may form a group;
-groups inside one `gpu_domains` entry (for example GPUs behind one PCIe switch) are
-formed first. The
-command must start a detached service (for example `systemd-run --user`) and return.
-Launched engines are ordinary external endpoints: the monitor joins them when they
-answer, and every gateway that lists the slot routes to them. Releasing GPUs is an
-operator decision; this module never stops an engine.
+threshold; used memory includes driver-held memory no process owns (see `gpumemory`).
+Once `gpus_per_replica` GPUs have been idle for `idle_seconds`, the scaler runs the
+operator's launch command for a free slot. With `gpu_memory_utilization` set, an idle
+GPU counts towards a group only if that fraction of its usable memory is free; a GPU
+short of it is reported once and starts its idle window when the memory is back. The
+check uses the same nvidia-smi figures as the idle threshold (not CUDA's free memory),
+so it only matters when `idle_memory_mib` exceeds (1 - fraction) x usable memory; the
+driver-memory accounting in `gpumemory` is what keeps leaked memory from looking idle.
+Any idle GPUs may form a group; groups inside one `gpu_domains` entry (for example GPUs
+behind one PCIe switch) are formed first. The command must start a detached service
+(for example `systemd-run --user`) and return. Launched engines are ordinary external
+endpoints: the monitor joins them when they answer, and every gateway that lists the
+slot routes to them. Releasing GPUs is an operator decision; this module never stops
+an engine.
 """
 
 import asyncio
 import logging
 import math
 import socket
-import subprocess
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
+
+from .gpumemory import gpu_rows, smi_query
 
 log = logging.getLogger(__name__)
 
@@ -29,25 +36,26 @@ class Gpu:
     uuid: str
     memory_used_mib: int
     has_process: bool
+    # Memory CUDA can allocate on the card (total minus the driver's reserve); 0: unknown.
+    memory_total_mib: int = 0
+
+    @property
+    def memory_free_mib(self) -> int:
+        return self.memory_total_mib - self.memory_used_mib
 
 
 def read_gpus() -> list[Gpu]:
     """Inventory local NVIDIA GPUs with nvidia-smi, including other users' processes."""
-
-    def query(*arguments):
-        result = subprocess.run(
-            ["nvidia-smi", *arguments, "--format=csv,noheader,nounits"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
-        )
-        return [line.split(", ") for line in result.stdout.splitlines() if line.strip()]
-
-    busy = {row[0] for row in query("--query-compute-apps=gpu_uuid")}
+    busy = {row[0] for row in smi_query("--query-compute-apps=gpu_uuid")}
     return [
-        Gpu(int(index), uuid, int(memory), uuid in busy)
-        for index, uuid, memory in query("--query-gpu=index,uuid,memory.used")
+        Gpu(
+            int(row["index"]),
+            row["uuid"],
+            row["memory_used_mib"],
+            row["uuid"] in busy,
+            int(row["memory.total"]) - row["memory_reserved_mib"],
+        )
+        for row in gpu_rows("index", "uuid", "memory.total")
     ]
 
 
@@ -75,6 +83,10 @@ class ScalerSettings:
     exclude_gpus: tuple[int, ...] = ()
     # Sets of well-connected GPUs; groups stay inside one set while they can.
     gpu_domains: tuple[tuple[int, ...], ...] = ()
+    # Fraction of each GPU's memory the launched engine claims at startup (for vLLM,
+    # its --gpu-memory-utilization). When set, an idle GPU joins a group only if that
+    # much of its usable memory is free.
+    gpu_memory_utilization: float | None = None
 
     def __post_init__(self):
         durations = (self.idle_seconds, self.interval_seconds, self.startup_grace_seconds)
@@ -82,6 +94,8 @@ class ScalerSettings:
             raise ValueError("scaler durations must be positive and finite")
         if self.gpus_per_replica < 1 or self.idle_memory_mib < 0:
             raise ValueError("GPU group size and memory threshold must be valid")
+        if self.gpu_memory_utilization is not None and not (0 < self.gpu_memory_utilization <= 1):
+            raise ValueError("gpu_memory_utilization must be in (0, 1]")
         if not self.slots or not self.launch:
             raise ValueError("scaler requires slots and a launch command")
 
@@ -139,6 +153,8 @@ class IdleGpuScaler:
         self._wall = wall
         self._idle_since: dict[str, float] = {}
         self._launched_at: dict[str, float] = {}
+        # UUIDs of idle GPUs already reported as lacking the engine's free memory.
+        self._short: set[str] = set()
 
     def update(self, settings: ScalerSettings, slot_urls: dict[str, str]):
         """Apply new settings; idle timers and launch history carry over."""
@@ -166,8 +182,14 @@ class IdleGpuScaler:
                 or gpu.index in held
             ):
                 self._idle_since.pop(gpu.uuid, None)
+                self._short.discard(gpu.uuid)
+            elif self._short_of_memory(gpu):
+                # Its window starts only once the engine's memory is free; other idle
+                # GPUs keep their windows and group without it.
+                self._idle_since.pop(gpu.uuid, None)
             else:
                 self._idle_since.setdefault(gpu.uuid, now)
+                self._short.discard(gpu.uuid)
         ready = {
             gpu.index
             for gpu in gpus
@@ -189,6 +211,28 @@ class IdleGpuScaler:
             and now - self._launched_at.get(slot, -math.inf) >= self.settings.startup_grace_seconds
         ]
         return list(zip(free, groups))
+
+    def _short_of_memory(self, gpu: Gpu) -> bool:
+        """Whether an otherwise idle GPU lacks the free memory the engine claims at
+        startup; reported once per GPU until it has the memory again."""
+        fraction = self.settings.gpu_memory_utilization
+        if fraction is None or gpu.memory_total_mib <= 0:
+            return False
+        needed = math.ceil(gpu.memory_total_mib * fraction)
+        if gpu.memory_free_mib >= needed:
+            return False
+        if gpu.uuid not in self._short:
+            self._short.add(gpu.uuid)
+            log.warning(
+                "GPU %s is idle but has %s MiB free, below the %s MiB (%s of %s MiB) an "
+                "engine claims; not launching on it until that much is free",
+                gpu.index,
+                gpu.memory_free_mib,
+                needed,
+                fraction,
+                gpu.memory_total_mib,
+            )
+        return True
 
     def argv(self, slot: str, group: list[Gpu]) -> list[str]:
         values = {

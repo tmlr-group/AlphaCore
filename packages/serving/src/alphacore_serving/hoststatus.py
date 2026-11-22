@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import httpx
 import psutil
 
+from .gpumemory import gpu_rows, read_driver_memory, smi_query
 from .monitor import engine_gauges
 from .usage import WINDOW_SECONDS
 
@@ -47,34 +48,45 @@ class StatusSettings:
             raise ValueError("every status host except this one needs a gateway URL")
 
 
+# Seconds between warnings about a failing `nvidia-smi -q -d MEMORY` in the status path.
+DRIVER_WARNING_SECONDS = 600.0
+_driver_warned_at = -math.inf
+
+
+def driver_memory_or_empty(read=read_driver_memory, clock=time.monotonic):
+    """The driver memory report, or {} (the CSV figures alone) when it fails, so the
+    status keeps showing current GPUs; the failure is logged at most every
+    DRIVER_WARNING_SECONDS. The scaler does not use this and fails closed instead."""
+    global _driver_warned_at
+    try:
+        return read()
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        now = clock()
+        if now - _driver_warned_at >= DRIVER_WARNING_SECONDS:
+            _driver_warned_at = now
+            log.warning("GPU memory report failed; showing memory.used only: %r", error)
+        return {}
+
+
 def read_gpu_sample():
-    """(GPU rows, compute process rows) from nvidia-smi, including other users' processes."""
+    """(GPU rows, compute process rows) from nvidia-smi, including other users' processes.
 
-    def query(*arguments):
-        result = subprocess.run(
-            ["nvidia-smi", *arguments, "--format=csv,noheader,nounits"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
-        )
-        return [line.split(", ") for line in result.stdout.splitlines() if line.strip()]
-
+    Memory in use includes driver-held memory that no process owns (see `gpumemory`)."""
     gpus = [
         {
-            "index": int(index),
-            "uuid": uuid,
-            "util": int(util) if util.isdigit() else None,
-            "memory_used_mib": int(used),
-            "memory_total_mib": int(total),
+            "index": int(row["index"]),
+            "uuid": row["uuid"],
+            "util": int(row["utilization.gpu"]) if row["utilization.gpu"].isdigit() else None,
+            "memory_used_mib": row["memory_used_mib"],
+            "memory_total_mib": int(row["memory.total"]),
         }
-        for index, uuid, util, used, total in query(
-            "--query-gpu=index,uuid,utilization.gpu,memory.used,memory.total"
+        for row in gpu_rows(
+            "index", "uuid", "utilization.gpu", "memory.total", driver=driver_memory_or_empty
         )
     ]
     processes = [
         {"gpu_uuid": uuid, "pid": int(pid), "memory_mib": int(used) if used.isdigit() else 0}
-        for uuid, pid, used in query("--query-compute-apps=gpu_uuid,pid,used_memory")
+        for uuid, pid, used in smi_query("--query-compute-apps=gpu_uuid,pid,used_memory")
     ]
     return gpus, processes
 

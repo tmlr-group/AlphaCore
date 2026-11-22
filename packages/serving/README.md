@@ -201,8 +201,21 @@ engines; each gateway keeps its own registry and needs no coordination.
   "gpus_per_replica": 2, "idle_seconds": 1800, "idle_memory_mib": 1024,
   "exclude_gpus": [7], "gpu_domains": [[0, 1, 2, 3], [4, 5, 6, 7]]}`. Excluded GPUs
   are never claimed. A GPU is idle when `nvidia-smi` shows no compute process on it
-  and less memory in use than the threshold; once `gpus_per_replica` GPUs stay idle for
-  the whole window, the command runs for the first slot whose port is closed. Any idle
+  and less memory in use than the threshold. Memory in use is the largest of
+  `memory.used` and the framebuffer and BAR1 "Used" figures of `nvidia-smi -q -d
+  MEMORY`: memory the driver still holds after its process exited can be missing from
+  `memory.used` but is still counted under BAR1, and CUDA cannot allocate it. Once
+  `gpus_per_replica` GPUs stay idle for the whole window, the command runs for the
+  first slot whose port is closed. Set `"gpu_memory_utilization"` to the fraction of
+  each GPU the launched engine claims at startup (vLLM's `--gpu-memory-utilization`)
+  and an idle GPU joins a group only if that much of its usable memory (total minus
+  the driver's reserve) is free; a GPU short of it is logged once and starts its idle
+  window when the memory is back, while other idle GPUs group without it. This check
+  uses the same `nvidia-smi` figures as the idle threshold, not CUDA's free memory, so
+  it only takes effect when `idle_memory_mib` exceeds (1 - fraction) x usable memory;
+  counting driver-held memory (above) is what keeps such GPUs from looking idle. If
+  `nvidia-smi -q -d MEMORY` fails, `/pool/status` falls back to `memory.used` (with a
+  warning at most every 10 minutes) while the scaler skips that scan. Any idle
   GPUs may form a group: groups inside one `gpu_domains` entry (for example the GPUs
   behind one PCIe switch) are formed first, then leftover GPUs pair across domains. Slots are ordinary
   `replicas` entries, so every gateway that lists them joins the new engine through

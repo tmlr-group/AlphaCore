@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import sys
 
 import pytest
@@ -14,11 +15,12 @@ class Host:
         self.now = 0.0
         self.busy = set()
         self.memory = dict.fromkeys(range(count), 0)
+        self.total = 40440
         self.open_ports = set()
 
     def read(self):
         return [
-            Gpu(index, f"GPU-{index}", memory, index in self.busy)
+            Gpu(index, f"GPU-{index}", memory, index in self.busy, self.total)
             for index, memory in self.memory.items()
         ]
 
@@ -172,3 +174,52 @@ def test_held_gpus_are_busy_until_the_hold_ends_then_wait_a_full_idle_window():
     host.now = 200
     assert [group[0].index for _, group in scaler.plan()] == [1]
     assert scaler.held() == {0}
+
+
+def test_gpus_without_the_engines_free_memory_are_left_out_and_reported_once(caplog):
+    host = Host(3)
+    # A generous idle threshold lets GPU 0, with ~10 GiB of leaked driver memory, look
+    # idle; the engine would claim 90% of each card at startup and fail there.
+    scaler = host.scaler(gpus_per_replica=2, idle_memory_mib=20000, gpu_memory_utilization=0.9)
+    host.memory[0] = 10470
+    with caplog.at_level(logging.WARNING, logger="alphacore_serving.autoscale"):
+        for now in (0, 50, 100):
+            host.now = now
+            planned = scaler.plan()
+    # The short GPU never pairs up: the other two launch after one window.
+    assert [[gpu.index for gpu in group] for _, group in planned] == [[1, 2]]
+    assert scaler.idle_for("GPU-0") is None and scaler.idle_for("GPU-1") == 100
+    shortages = [record for record in caplog.records if "is idle but has" in record.message]
+    assert len(shortages) == 1 and shortages[0].args[0] == 0
+    # The engine on GPUs 1 and 2 crashes and GPU 0's memory comes back: GPU 0 starts
+    # its idle window now and joins a group after a full one.
+    host.memory[0] = 0
+    host.now = 150
+    assert [[gpu.index for gpu in group] for _, group in scaler.plan()] == [[1, 2]]
+    assert scaler.idle_for("GPU-0") == 0
+    host.now = 250
+    assert [[gpu.index for gpu in group] for _, group in scaler.plan()] == [[0, 1]]
+    # Short again later: reported again, once.
+    host.memory[0] = 10470
+    with caplog.at_level(logging.WARNING, logger="alphacore_serving.autoscale"):
+        scaler.plan()
+        scaler.plan()
+    shortages = [record for record in caplog.records if "is idle but has" in record.message]
+    assert len(shortages) == 2
+
+
+def test_memory_check_needs_a_valid_fraction_and_a_known_total():
+    with pytest.raises(ValueError, match="gpu_memory_utilization"):
+        ScalerSettings(slots=("auto-a",), launch=("x",), gpu_memory_utilization=1.5)
+    host = Host(1)
+    host.total = 0  # unknown total: the check cannot judge and does not block
+    scaler = host.scaler(gpu_memory_utilization=0.9)
+    scaler.plan()
+    host.now = 100
+    assert [group[0].index for _, group in scaler.plan()] == [0]
+    fits = Host(1)
+    fits.memory[0] = 512  # 39928 MiB free covers 90% of 40440 MiB
+    scaler = fits.scaler(gpu_memory_utilization=0.9)
+    scaler.plan()
+    fits.now = 100
+    assert [group[0].index for _, group in scaler.plan()] == [0]
