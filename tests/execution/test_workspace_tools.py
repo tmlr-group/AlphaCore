@@ -200,6 +200,43 @@ def test_read_reports_head_truncation_and_offset_bounds(tmp_path: Path) -> None:
     _assert_tool_error(out_of_range, "offset_out_of_range")
 
 
+def test_read_page_metadata_binds_requested_lines_and_the_terminal_newline(tmp_path: Path) -> None:
+    (tmp_path / "file.txt").write_text("first\nsecond\nthird\n", encoding="utf-8")
+    read = ReadTool(_workspace_root=str(tmp_path))
+
+    received = _execute(read, _request("read", path="file.txt", offset=2))
+    missing = _execute(read, _request("read", path="file.txt", offset=4))
+
+    assert received.exit_code == 0
+    assert received.stdout == "second\nthird\n"
+    assert received.sandbox["workspace_read_page"] == {
+        "offset": 2,
+        "shown_lines": 2,
+        "text_bytes": len(received.stdout.encode()),
+        "total_lines": 3,
+    }
+    assert received.stderr == ""
+    _assert_tool_error(missing, "offset_out_of_range")
+
+
+def test_read_does_not_rewrite_the_artifact_placeholder_in_file_text(tmp_path: Path) -> None:
+    marker = "__ALPHAAPOLLO_TOOL_ARTIFACT_ID__"
+    original = marker + "\n" + "\n".join(str(index) for index in range(2000))
+    (tmp_path / "file.txt").write_text(original, encoding="utf-8")
+    store = ArtifactStore(tmp_path / "artifacts")
+    result = ReadTool(_workspace_root=str(tmp_path)).execute(
+        LocalWorkspaceBackend(),
+        _request("read", path="file.txt"),
+        artifact_store=store,
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith(marker + "\n")
+    assert result.stdout.endswith(f"Full output artifact: {result.artifacts[0].id}]")
+    assert store.get(result.artifacts[0]).decode() == original
+    assert result.sandbox["workspace_read_page"]["offset"] == 1
+
+
 def test_read_truncation_persists_full_selected_content(tmp_path: Path) -> None:
     path = tmp_path / "large.txt"
     original = "\n".join(f"line-{index}" for index in range(1, 2003))
