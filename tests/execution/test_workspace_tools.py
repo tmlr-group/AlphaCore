@@ -327,6 +327,42 @@ def test_edit_rejects_overlapping_occurrences_as_non_unique(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize(
+    ("replacement", "location"),
+    [
+        ("updated\nend", ". Its newText already occurs once, starting on line 3."),
+        ("aa", ""),  # Overlapping occurrences in "aaa".
+        ("absent", ""),
+        ("", ""),
+    ],
+)
+def test_missing_edit_reports_unique_replacement_location(
+    tmp_path: Path, replacement: str, location: str
+) -> None:
+    path = tmp_path / "module.txt"
+    original = b"\xef\xbb\xbffirst\r\naaa\r\nupdated\r\nend\r\n"
+    path.write_bytes(original)
+
+    record = _execute(
+        EditTool(_workspace_root=str(tmp_path)),
+        _request(
+            "edit",
+            path="module.txt",
+            edits=[
+                {"oldText": "first", "newText": "other"},
+                {"oldText": "stale", "newText": replacement},
+            ],
+        ),
+    )
+
+    _assert_tool_error(record, "edit_no_match")
+    assert (
+        record.sandbox["tool_error"]["message"]
+        == f"edits[1].oldText did not match the file{location}"
+    )
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
     ("edits", "code"),
     [
         ([{"oldText": "missing", "newText": "x"}], "edit_no_match"),

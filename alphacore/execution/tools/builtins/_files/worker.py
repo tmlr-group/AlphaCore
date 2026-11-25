@@ -350,7 +350,13 @@ def tool_edit(args):
             match_starts.append(match_start)
             cursor = match_start + 1
         if not match_starts:
-            fail("edit_no_match", f"edits[{index}].oldText did not match the file")
+            message = f"edits[{index}].oldText did not match the file"
+            if normalized_new:
+                first = normalized_content.find(normalized_new)
+                if first >= 0 and normalized_content.find(normalized_new, first + 1) == -1:
+                    line = normalized_content.count("\n", 0, first) + 1
+                    message += f". Its newText already occurs once, starting on line {line}."
+            fail("edit_no_match", message)
         if len(match_starts) != 1:
             fail(
                 "edit_not_unique",
