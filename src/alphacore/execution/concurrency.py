@@ -601,20 +601,30 @@ class ResourceOwner:
         return self._call(read)
 
     def reconcile(self, settlement: Settlement) -> None:
-        """Supply explicit new proof after an observer/factory failed.
+        """Supply independent completion proof for an unresolved operation.
 
-        Never use this to force-release a still-running operation. A pending
-        valid settlement observer must provide its own eventual acknowledgement.
+        Unknown settlements can be resolved directly. A stopped adapter with
+        a pending observer may accept the proof and finish its local cleanup.
+        In that case its observer still controls when capacity is released.
         """
         if not isinstance(settlement, Settlement):
             raise TypeError("reconcile requires Settlement proof")
 
         def apply():
             entry = self._entries.get(settlement.operation_id)
-            if entry is None or not entry.unknown:
-                raise WorkProtocolError("Only an unknown settlement can be reconciled")
-            self._validate_settlement(entry, settlement)
-            self._settle(entry, settlement)
+            if entry is not None and not entry.settlement.done():
+                self._validate_settlement(entry, settlement)
+                if entry.unknown:
+                    self._settle(entry, settlement)
+                    return
+                if entry.stop_sent:
+                    accept_proof = getattr(entry.work, "accept_stop_proof", None)
+                    if callable(accept_proof) and accept_proof(settlement):
+                        return
+            raise WorkProtocolError(
+                "Only an unknown settlement or a stopped adapter that accepts proof "
+                "can be reconciled"
+            )
 
         self._call(apply)
 

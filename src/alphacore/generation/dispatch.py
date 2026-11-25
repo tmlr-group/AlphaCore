@@ -149,6 +149,7 @@ class _GenerationWork:
         self._identity = identity
         self._semaphore = semaphore
         self._acquire_task = None
+        self._stop_proof: Settlement | None = None
         if capabilities.mode == "thread":
             self._future = executor.submit(self._sync)
             self._task = None
@@ -213,7 +214,22 @@ class _GenerationWork:
             self._future.cancel()  # Only succeeds before local execution starts.
         if self._acquire_task is not None and not self._acquire_task.done():
             self._acquire_task.cancel()  # Admission wait only; no provider request exists yet.
-        # Never cancel an async transport Task: that could lose remote ownership.
+        # A local stop request alone says nothing about remote completion.
+
+    def accept_stop_proof(self, proof: Settlement) -> bool:
+        """Stop awaiting an async transport after independent remote stop proof."""
+        if (
+            self._task is None
+            or self._task.done()
+            or not self._capabilities.remote
+            or not self._state.entered_backend
+            or not self._state.in_flight
+            or self._stop_proof is not None
+        ):
+            return False
+        self._stop_proof = proof
+        self._task.cancel()
+        return True
 
     async def settlement(self):
         if self._future is not None:
@@ -224,6 +240,8 @@ class _GenerationWork:
             failed = not cancelled and self._future.exception() is not None
         else:
             succeeded, _ = await asyncio.shield(self._task)
+            if self._stop_proof is not None:
+                return self._stop_proof
             cancelled, failed = False, not succeeded
         never_started = not self._state.entered_backend
         if self._capabilities.remote and not never_started and self._state.in_flight:

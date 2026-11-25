@@ -103,10 +103,13 @@ or primary failure.
 A failed factory is conservatively treated as unknown: it may have started
 external work before raising. A malformed or failed settlement observer also
 retains capacity. `snapshot()` exposes running, pending and unknown-observer
-IDs. `reconcile(Settlement(...))` is only accepted for a failed observer/factory
-and requires explicit new proof from its trusted owner/operator. It is not a
-force-release switch and does not replay work. An adapter whose valid settlement
-observer is still pending must deliver acknowledgement through that observer.
+IDs. `reconcile(Settlement(...))` requires independent proof from the trusted
+owner/operator. A failed observer or factory can be reconciled directly. With
+a still-pending observer, only a stopped adapter with a nonblocking
+`accept_stop_proof(proof)` hook can accept the proof. The hook runs on the owner
+loop and returns whether it accepted the proof. Capacity and claims remain held
+until the observer reports completion, including local cleanup. A stop request
+or a deadline on its own never supplies this proof.
 
 `close(timeout=1.0)` and `await aclose(timeout=1.0)` reject new work, stop pending
 work, request stop for running work, and bound the wait. `CloseReport.closed`

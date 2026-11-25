@@ -6,13 +6,18 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphacore.execution.cancellation import OperationCancelled, OperationControl
+from alphacore.execution.cancellation import (
+    OperationCancelled,
+    OperationControl,
+    OperationDeadlineExceeded,
+)
 from alphacore.execution.concurrency import (
     AdmissionQueueFull,
     OwnerProcessMismatch,
     ResourceLimits,
     ResourceOwner,
     Settlement,
+    WorkProtocolError,
 )
 from alphacore.generation import (
     BackendCapabilities,
@@ -272,6 +277,80 @@ def test_verl_uses_one_persistent_loop_and_keeps_native_tokens():
     finally:
         assert d.close(3).closed
         assert owner.close(3).closed
+
+
+def test_stalled_verl_keeps_permit_until_confirmed_stop_and_local_cleanup():
+    started = threading.Event()
+    remote_stopped = threading.Event()
+    cleanup_started = threading.Event()
+    allow_cleanup = threading.Event()
+    calls = []
+
+    class StalledClient:
+        async def generate(self, request_id, *, prompt_ids, sampling_params):
+            calls.append(request_id)
+            if request_id == "stalled":
+                started.set()
+                try:
+                    while not allow_cleanup.is_set():
+                        await asyncio.sleep(0.001)
+                except asyncio.CancelledError:
+                    assert remote_stopped.is_set()
+                    cleanup_started.set()
+                    while not allow_cleanup.is_set():
+                        await asyncio.sleep(0.001)
+                    raise
+            return SimpleNamespace(token_ids=[7], log_probs=[-0.2], stop_reason="completed")
+
+    tokenizer = SimpleNamespace(
+        apply_chat_template=lambda *args, **kwargs: [1, 2], decode=lambda ids: "decoded"
+    )
+    owner = ResourceOwner({"gpu": ResourceLimits(1, 1)})
+    raw = VerlLLMServerGenerationBackend(
+        StalledClient(),
+        tokenizer,
+        model_name="model",
+        tokenizer_id="tok",
+        weights_version="v1",
+        max_concurrency=1,
+    )
+    dispatcher = GenerationDispatcher(raw, owner=owner, resource="gpu")
+    try:
+        control = OperationControl("stalled", deadline=time.monotonic() + 1)
+        stalled = dispatcher.submit(request("stalled"), control=control)
+        assert started.wait(2)
+        queued = dispatcher.submit(request("next"))
+        proof = Settlement(stalled.operation_id, "failed", "Provider confirmed request stopped")
+        with pytest.raises(WorkProtocolError, match="can be reconciled"):
+            owner.reconcile(proof)
+
+        with pytest.raises(OperationDeadlineExceeded):
+            stalled.result_blocking(3)
+        assert not stalled.settlement_done
+        assert owner.snapshot()[0].running_operation_ids == (stalled.operation_id,)
+        assert owner.snapshot()[0].pending_operation_ids == (queued.operation_id,)
+        assert not cleanup_started.is_set() and calls == ["stalled"]
+
+        remote_stopped.set()
+        owner.reconcile(proof)
+        assert cleanup_started.wait(2)
+        assert owner.snapshot()[0].running_operation_ids == (stalled.operation_id,)
+        assert not stalled.settlement_done and calls == ["stalled"]
+        with pytest.raises(WorkProtocolError, match="can be reconciled"):
+            owner.reconcile(proof)
+        allow_cleanup.set()
+        assert stalled.settlement_blocking(3) == proof
+        with pytest.raises(OperationDeadlineExceeded):
+            stalled.result_blocking(3)
+        assert queued.result_blocking(3).content == "decoded"
+        assert queued.settlement_blocking(3).outcome == "completed"
+        assert calls == ["stalled", "next"]
+    finally:
+        allow_cleanup.set()
+        report = dispatcher.close(3)
+        owner_report = owner.close(3)
+        assert report.closed and not report.cleanup_errors
+        assert owner_report.closed and not owner_report.cleanup_errors
 
 
 def test_borrowed_backend_is_not_closed(pool):

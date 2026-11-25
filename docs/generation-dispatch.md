@@ -103,6 +103,11 @@ For an observer/transport that failed without a completion acknowledgement, an
 authorized operator may call `owner.reconcile(Settlement(...))` with explicit
 proof for the retained operation ID. This is not a force-release switch. Do not
 infer remote completion from a timeout, local Task cancellation or an idle client.
+For a stalled async provider such as verl, first request cancellation or let the
+managed deadline expire. If the service owner independently confirms that this
+remote operation has stopped, supply that proof through the same API. The
+dispatcher then cancels its local transport wait and retains both the backend
+slot and the owner's permit until the local task has unwound.
 The owner does not kill operator-owned services or replay inference. Source and
 unit tests establish this mechanism; actual service abort/settlement protocols
 need their own runtime qualification.
