@@ -525,7 +525,6 @@ class ResourceOwner:
         settlement = replace(
             settlement, cleanup_errors=tuple(entry.errors) + settlement.cleanup_errors
         )
-        entry.settlement.set_result(settlement)
         entry.unknown = False
         if entry in self._pending:
             self._pending.remove(entry)
@@ -535,6 +534,7 @@ class ResourceOwner:
             self._claims.pop(entry.operation_id)
         if not self._closing:
             self._drain()
+        entry.settlement.set_result(settlement)
         self._finish(entry)
 
     def _finish(self, entry: _Entry) -> None:

@@ -17,6 +17,7 @@ from alphacore.execution.concurrency import (
     OwnerProcessMismatch,
     ResourceLimits,
     ResourceOwner,
+    ResourceSnapshot,
     Settlement,
     WorkProtocolError,
 )
@@ -844,3 +845,78 @@ def test_cancelled_thread_settlement_observer_cannot_attest_running_worker():
             asyncio.run(scenario())
         finally:
             release.set()
+
+
+def test_settlement_callback_observes_released_capacity_and_preserves_fifo():
+    owner = ResourceOwner({"cpu": ResourceLimits(1, 1)})
+    root = OperationControl("run")
+    snapshots = []
+    submitted = []
+    order = []
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            # Fill running + pending so op2 must wait behind op1, then verify a
+            # settlement callback on op1 sees op1 released and preserves FIFO.
+            release_op1 = threading.Event()
+            op1_started = threading.Event()
+
+            def run_op1(child):
+                op1_started.set()
+                assert release_op1.wait(3)
+                order.append("op1")
+                return 1
+
+            def run_named(name):
+                def fn(child):
+                    order.append(name)
+                    return name
+
+                return fn
+
+            h1 = owner.submit(
+                operation_id="op1",
+                resource="cpu",
+                control=root,
+                conflicts=(ConflictClaim("slot"),),
+                factory=lambda c: ThreadWork("op1", pool, run_op1, c),
+            )
+            assert op1_started.wait(2)
+            h2 = owner.submit(
+                operation_id="op2",
+                resource="cpu",
+                control=root,
+                conflicts=(ConflictClaim("slot"),),
+                factory=lambda c: ThreadWork("op2", pool, run_named("op2"), c),
+            )
+
+            def on_settle(proof):
+                snapshots.append(owner.snapshot()[0])
+                # op2 has already been drained into running, leaving the pending slot free for op3.
+                h3 = owner.submit(
+                    operation_id="op3",
+                    resource="cpu",
+                    control=root,
+                    conflicts=(ConflictClaim("slot"),),
+                    factory=lambda c: ThreadWork("op3", pool, run_named("op3"), c),
+                )
+                submitted.append(h3)
+
+            h1.add_settlement_callback(on_settle)
+            release_op1.set()
+            assert h1.settlement_blocking(3).outcome == "completed"
+            assert h2.settlement_blocking(3).outcome == "completed"
+            assert len(submitted) == 1
+            assert submitted[0].settlement_blocking(3).outcome == "completed"
+            assert snapshots == [
+                ResourceSnapshot(
+                    resource="cpu",
+                    running_operation_ids=("op2",),
+                    pending_operation_ids=(),
+                    unknown_operation_ids=(),
+                )
+            ]
+            assert order == ["op1", "op2", "op3"]
+        finally:
+            release_op1.set()
+            assert owner.close(2).closed
