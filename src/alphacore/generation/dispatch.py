@@ -334,6 +334,10 @@ class GenerationDispatcher:
     def backend(self) -> BoundGenerationBackend:
         return self._facade
 
+    def is_bound_to(self, owner: ResourceOwner, resource: str) -> bool:
+        """Check the actual admission binding without exposing owner internals."""
+        return self._owner is owner and self._resource == resource
+
     def submit(self, request: GenerationRequest, *, control: OperationControl | None = None):
         self._owner.resource_limits(self._resource)  # Reject inherited owners before taking locks.
         if not isinstance(request, GenerationRequest):
@@ -530,16 +534,16 @@ class BoundGenerationBackend(GenerationBackend):
         if d._owner.in_owner_thread:
             raise GenerationError("Use agenerate_batch on the resource owner loop")
         requests, handles = d._submit_batch(requests)
-        results, first_error = [], None
-        for handle in handles:
-            try:
-                results.append(handle.result_blocking())
-            except BaseException as error:
-                first_error = first_error or error
-        if first_error is not None:
-            raise first_error
-        for handle in handles:
-            handle.settlement_blocking()
+        try:
+            for future in concurrent.futures.as_completed(handle._result for handle in handles):
+                future.result()
+            results = [handle.result_blocking() for handle in handles]
+            for handle in handles:
+                handle.settlement_blocking()
+        except BaseException:
+            for handle in handles:
+                handle.request_cancel("batch wait ended")
+            raise
         verify_batch_identity(requests, results)
         return results
 
@@ -548,19 +552,24 @@ class BoundGenerationBackend(GenerationBackend):
 
     async def agenerate_batch(self, requests):
         requests, handles = self._dispatcher._submit_batch(requests)
+        waiters = [asyncio.create_task(_observe(handle.result())) for handle in handles]
         try:
-            outcomes = await asyncio.gather(*(_observe(h.result()) for h in handles))
-            errors = [value for succeeded, value in outcomes if not succeeded]
-            if errors:
-                raise errors[0]
-            await asyncio.gather(*(h.settlement() for h in handles))
-            results = [value for _, value in outcomes]
+            for waiter in asyncio.as_completed(waiters):
+                succeeded, value = await waiter
+                if not succeeded:
+                    raise value
+            await asyncio.gather(*(handle.settlement() for handle in handles))
+            results = [handle.result_blocking() for handle in handles]
             verify_batch_identity(requests, results)
             return results
         except BaseException:
             for handle in handles:
                 handle.request_cancel("batch wait ended")
             raise
+        finally:
+            for waiter in waiters:
+                waiter.cancel()
+            await asyncio.gather(*waiters, return_exceptions=True)
 
     def terminate(self, reason="generation closing"):
         self._dispatcher.request_stop(reason)

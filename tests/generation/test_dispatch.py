@@ -797,3 +797,61 @@ def test_terminal_rejection_releases_permit_for_the_next_request():
     finally:
         assert d.close(3).closed
         assert owner.close(3).closed
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_batch_reports_unknown_failure_while_sibling_waits_for_its_permit(asynchronous):
+    client = Client()
+    client.error = TimeoutError("unconfirmed transport")
+    client.releases["first"] = threading.Event()
+    owner = ResourceOwner({"gpu": ResourceLimits(1, 1)})
+    dispatcher = GenerationDispatcher(backend(client), owner=owner, resource="gpu")
+    items = [request("first"), request("second")]
+
+    def generate():
+        if asynchronous:
+            return asyncio.run(dispatcher.backend.agenerate_batch(items))
+        return dispatcher.backend.generate_batch(items)
+
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        batch = pool.submit(generate)
+        try:
+            until(lambda: owner.snapshot()[0].pending_operation_ids)
+            client.releases["first"].set()
+            with pytest.raises(TimeoutError) as caught:
+                batch.result(2)
+            assert caught.value is client.error
+            until(lambda: not owner.snapshot()[0].pending_operation_ids)
+            assert client.calls == ["first"]
+        finally:
+            client.releases["first"].set()
+            until(lambda: owner.snapshot()[0].unknown_operation_ids)
+            (operation_id,) = owner.snapshot()[0].unknown_operation_ids
+            owner.reconcile(Settlement(operation_id, "failed", "fixture confirmed completion"))
+            dispatcher.close()
+            assert owner.close().closed
+
+
+def test_complete_raw_http_response_settles_even_when_sdk_parse_fails(pool):
+    owner, bind = pool
+    client = Client()
+    failure = ValueError("malformed buffered response")
+    closed = threading.Event()
+
+    def parse():
+        raise failure
+
+    wire = SimpleNamespace(headers={}, parse=parse, http_response=SimpleNamespace(close=closed.set))
+    client.chat.completions.with_raw_response = SimpleNamespace(create=lambda **_: wire)
+    dispatcher, _ = bind(client)
+    handle = dispatcher.submit(request("bad-body"))
+    try:
+        with pytest.raises(ValueError) as caught:
+            handle.result_blocking(2)
+        assert caught.value is failure
+        assert closed.is_set()
+        assert handle.settlement_blocking(2).outcome == "failed"
+        assert not owner.snapshot()[0].running_operation_ids
+    finally:
+        if owner.snapshot()[0].unknown_operation_ids:
+            owner.reconcile(Settlement(handle.operation_id, "failed", "fixture response ended"))

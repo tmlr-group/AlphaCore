@@ -409,6 +409,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                 self._stream_timeout,
                 control,
             )
+            _provider_finished()
             gateway = getattr(raw, "gateway_identity", {})
         else:
             if control is not None:
@@ -421,6 +422,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                 except Exception as error:
                     _provider_rejected(error)
                     raise
+                _provider_finished()
                 gateway = {}
             else:
                 try:
@@ -431,12 +433,13 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                     )
                     _provider_rejected(error)
                     raise
+                # Non-streaming raw responses have already buffered the HTTP body.
+                _provider_finished()
                 try:
                     gateway = self._observe_gateway(request, wire.headers)
                     raw = wire.parse()
                 finally:
                     wire.http_response.close()
-        _provider_finished()
         if control is not None:
             control.check()
         if budget:
