@@ -25,7 +25,8 @@ be migrated by the dispatcher. Service-specific startup, shutdown and abort
 acknowledgements remain the transport/service owner's responsibility.
 
 The shared resource's limits bound work across all bound instances and batches.
-Backend-local worker/semaphore limits are also respected. Both layers have
+Each binding also holds its own backend slot until the owner records physical
+settlement, including after a transport exits with unknown upstream work. Both layers have
 bounded admitted work; cancellation actively wakes an async backend-admission
 waiter without cancelling an in-flight provider Task. Resource IDs are explicit
 composition policy. Matching endpoint URLs never creates implicit sharing.
@@ -75,6 +76,11 @@ remain borrowed. Without that flag, the caller retains backend cleanup.
 - Complete provider responses mark the provider boundary before parsing. A
   malformed but fully received response can therefore fail validation while
   physically settling honestly. A partial stream never proves completion.
+- SDK keyword binding happens before dispatch when the client exposes its
+  signature. An unsupported keyword can fail locally without spending capacity
+  on unknown remote work. An explicit admission rejection such as a context-length
+  HTTP 400 settles the attempt. Ambiguous replies such as HTTP 408, 499 and 5xx
+  keep the permit until independent completion proof arrives.
 - Provider retries are refused for managed OpenAI calls: a later successful
   attempt would not prove that a timed-out earlier attempt had stopped.
 - On batch failure, provider work may remain unresolved and owned. Callers must

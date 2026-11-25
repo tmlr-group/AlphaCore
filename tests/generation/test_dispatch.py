@@ -1,7 +1,9 @@
 import asyncio
 import concurrent.futures
+import json
 import threading
 import time
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -673,7 +675,9 @@ def test_later_response_does_not_erase_an_unconfirmed_earlier_attempt():
         assert owner.close(3).closed
 
 
-@pytest.mark.parametrize("kind", ["complete", "malformed", "http_error", "rejected"])
+@pytest.mark.parametrize(
+    "kind", ["complete", "malformed", "http_error", "client_disconnect", "rejected"]
+)
 def test_real_sdk_dispatch_response_and_error_boundaries(kind):
     """Constructed HTTP transport; verifies the SDK boundary, not a live engine."""
     openai = pytest.importorskip("openai")
@@ -684,6 +688,8 @@ def test_real_sdk_dispatch_response_and_error_boundaries(kind):
         received.append(http_request)
         if kind == "http_error":
             return httpx.Response(503, json={"error": {"message": "fixture failure"}})
+        if kind == "client_disconnect":
+            return httpx.Response(499, json={"error": {"message": "client disconnected"}})
         if kind == "rejected":
             return httpx.Response(400, json={"error": {"message": "context_length_exceeded"}})
         return httpx.Response(
@@ -733,7 +739,7 @@ def test_real_sdk_dispatch_response_and_error_boundaries(kind):
         else:
             with pytest.raises(openai.APIStatusError) as caught:
                 h.result_blocking(3)
-            assert caught.value.status_code == 503
+            assert caught.value.status_code == (499 if kind == "client_disconnect" else 503)
             until(lambda: bool(owner.snapshot()[0].unknown_operation_ids))
             assert not d.close(0).closed and not client.is_closed
             owner.reconcile(
@@ -855,3 +861,146 @@ def test_complete_raw_http_response_settles_even_when_sdk_parse_fails(pool):
     finally:
         if owner.snapshot()[0].unknown_operation_ids:
             owner.reconcile(Settlement(handle.operation_id, "failed", "fixture response ended"))
+
+
+@pytest.mark.parametrize("mode", ["thread", "async"])
+def test_unknown_work_keeps_backend_slot_until_owner_reconciliation(mode):
+    dispatched = []
+    next_started = threading.Event()
+
+    def start(name):
+        dispatched.append(name)
+        if name == "first":
+            raise TimeoutError("connection lost while provider was still running")
+        next_started.set()
+
+    if mode == "thread":
+
+        class SyncClient(Client):
+            def create(self, **kwargs):
+                start(kwargs["messages"][0]["content"])
+                return super().create(**kwargs)
+
+        raw = backend(SyncClient(), max_concurrency=1)
+    else:
+
+        class AsyncClient:
+            async def generate(self, request_id, *, prompt_ids, sampling_params):
+                start(request_id)
+                return SimpleNamespace(token_ids=[7], log_probs=[-0.2], stop_reason="completed")
+
+        tokenizer = SimpleNamespace(
+            apply_chat_template=lambda *args, **kwargs: [1, 2], decode=lambda ids: "decoded"
+        )
+        raw = VerlLLMServerGenerationBackend(
+            AsyncClient(), tokenizer, model_name="model", tokenizer_id="tok", max_concurrency=1
+        )
+
+    owner = ResourceOwner({"gpu": ResourceLimits(2, 2)})
+    dispatcher = GenerationDispatcher(raw, owner=owner, resource="gpu", owns_backend=True)
+    first = dispatcher.submit(request("first"))
+    try:
+        with pytest.raises(TimeoutError, match="connection lost"):
+            first.result_blocking(2)
+        until(lambda: owner.snapshot()[0].unknown_operation_ids == (first.operation_id,))
+        second = dispatcher.submit(request("second"))
+        assert owner.snapshot()[0].running_operation_ids == (
+            first.operation_id,
+            second.operation_id,
+        )
+        assert not next_started.wait(0.1)
+        owner.reconcile(Settlement(first.operation_id, "failed", "fixture confirmed upstream stop"))
+        assert second.result_blocking(2).content
+        assert second.settlement_blocking(2).outcome == "completed"
+        assert dispatched == ["first", "second"]
+    finally:
+        if owner.snapshot()[0].unknown_operation_ids:
+            owner.reconcile(Settlement(first.operation_id, "failed", "fixture stopped"))
+        assert dispatcher.close(2).closed
+        assert owner.close(2).closed
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_sdk_argument_rejection_never_enters_transport(stream):
+    openai = pytest.importorskip("openai")
+    httpx = pytest.importorskip("httpx")
+    calls = []
+
+    def respond(req):
+        calls.append(req)
+        return httpx.Response(400, json={"error": {"message": "context length"}})
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    raw = OpenAICompatibleGenerationBackend(
+        base_url="http://example.invalid/v1",
+        max_retries=0,
+        stream=stream,
+        client_factory=lambda **options: openai.OpenAI(**options, http_client=client),
+    )
+    owner = ResourceOwner({"policy": ResourceLimits(1, 1)})
+    dispatcher = GenerationDispatcher(raw, owner=owner, resource="policy", owns_backend=True)
+    h = dispatcher.submit(replace(request("bad"), provider_options={"bogus_provider_option": True}))
+    try:
+        with pytest.raises(TypeError, match="bogus_provider_option"):
+            h.result_blocking(2)
+        assert not calls
+        assert h.settlement_blocking(2).evidence == "Provider dispatch did not start"
+        next_request = dispatcher.submit(request("valid arguments"))
+        with pytest.raises(openai.BadRequestError):
+            next_request.result_blocking(2)
+        assert next_request.settlement_blocking(2).outcome == "failed"
+        assert len(calls) == 1
+    finally:
+        if owner.snapshot()[0].unknown_operation_ids:
+            owner.reconcile(Settlement(h.operation_id, "failed", "no request reached fixture"))
+        assert dispatcher.close(2).closed
+        assert owner.close(2).closed
+
+
+@pytest.mark.parametrize("terminal", [True, False])
+def test_stream_with_invalid_tool_call_only_settles_after_terminal_response(terminal):
+    openai = pytest.importorskip("openai")
+    httpx = pytest.importorskip("httpx")
+
+    def respond(req):
+        choice = {
+            "index": 0,
+            "delta": {"tool_calls": [{"index": 0, "function": {"arguments": "{}"}}]},
+            "finish_reason": "tool_calls" if terminal else None,
+        }
+        chunk = {
+            "id": "id",
+            "model": "model",
+            "object": "chat.completion.chunk",
+            "created": 0,
+            "choices": [choice],
+        }
+        body = "data: " + json.dumps(chunk) + "\n\n"
+        if terminal:
+            body += "data: [DONE]\n\n"
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    raw = OpenAICompatibleGenerationBackend(
+        base_url="http://example.invalid/v1",
+        max_retries=0,
+        stream=True,
+        client_factory=lambda **options: openai.OpenAI(**options, http_client=client),
+    )
+    owner = ResourceOwner({"policy": ResourceLimits(1, 1)})
+    dispatcher = GenerationDispatcher(raw, owner=owner, resource="policy", owns_backend=True)
+    h = dispatcher.submit(request("stream"))
+    try:
+        message = "incomplete streamed tool call" if terminal else "before a terminal finish reason"
+        with pytest.raises(GenerationError, match=message):
+            h.result_blocking(2)
+        if terminal:
+            assert h.settlement_blocking(2).outcome == "failed"
+        else:
+            until(lambda: owner.snapshot()[0].unknown_operation_ids == (h.operation_id,))
+            assert not h.settlement_done
+    finally:
+        if owner.snapshot()[0].unknown_operation_ids:
+            owner.reconcile(Settlement(h.operation_id, "failed", "fixture ended"))
+        assert dispatcher.close(2).closed
+        assert owner.close(2).closed

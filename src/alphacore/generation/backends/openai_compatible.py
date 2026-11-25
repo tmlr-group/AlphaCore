@@ -409,32 +409,27 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                 self._stream_timeout,
                 control,
             )
-            _provider_finished()
             gateway = getattr(raw, "gateway_identity", {})
         else:
             if control is not None:
                 control.check()
-            _provider_started()
             raw_api = getattr(client.chat.completions, "with_raw_response", None)
-            if raw_api is None:
-                try:
-                    raw = client.chat.completions.create(**kwargs)
-                except Exception as error:
-                    _provider_rejected(error)
-                    raise
-                _provider_finished()
-                gateway = {}
-            else:
-                try:
-                    wire = raw_api.create(**kwargs)
-                except Exception as error:
+            create = client.chat.completions.create if raw_api is None else raw_api.create
+            _provider_started(create, kwargs)
+            try:
+                wire = create(**kwargs)
+            except Exception as error:
+                if raw_api is not None:
                     self._observe_gateway(
                         request, getattr(getattr(error, "response", None), "headers", None)
                     )
-                    _provider_rejected(error)
-                    raise
-                # Non-streaming raw responses have already buffered the HTTP body.
-                _provider_finished()
+                _provider_rejected(error)
+                raise
+            # Non-streaming raw responses have already buffered the HTTP body.
+            _provider_finished()
+            if raw_api is None:
+                raw, gateway = wire, {}
+            else:
                 try:
                     gateway = self._observe_gateway(request, wire.headers)
                     raw = wire.parse()

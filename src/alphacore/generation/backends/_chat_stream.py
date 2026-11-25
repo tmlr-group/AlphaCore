@@ -4,7 +4,7 @@ import time
 from types import SimpleNamespace
 
 from alphacore.generation.base import GenerationError
-from alphacore.generation.dispatch import _provider_rejected, _provider_started
+from alphacore.generation.dispatch import _provider_finished, _provider_rejected, _provider_started
 from alphacore.generation.gateway import gateway_response_identity
 
 
@@ -39,11 +39,11 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
     try:
         if control is not None:
             control.check()
-        _provider_started()
+        create = client.chat.completions.create
+        options = {**kwargs, "stream": True, "stream_options": {"include_usage": True}}
+        _provider_started(create, options)
         try:
-            stream = client.chat.completions.create(
-                **kwargs, stream=True, stream_options={"include_usage": True}
-            )
+            stream = create(**options)
         except Exception as error:
             _provider_rejected(error)
             raise
@@ -135,6 +135,8 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
                 finish = choice.finish_reason
         if not isinstance(finish, str) or not finish:
             raise GenerationError("stream ended before a terminal finish reason")
+        # The iterator ended with a terminal choice. Local tool validation may still fail.
+        _provider_finished()
         if calls and (
             finish != "tool_calls" or any(not c["id"] or not c["name"] for c in calls.values())
         ):

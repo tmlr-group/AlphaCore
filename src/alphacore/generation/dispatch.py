@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import copy
+import inspect
 import math
 import threading
 import uuid
@@ -76,10 +77,19 @@ def _provider_not_started() -> None:
         state.evidence = "Provider dispatch did not start"
 
 
-def _provider_started() -> None:
+def _provider_started(call=None, kwargs=None) -> None:
     state = _ACTIVE.get()
     if state is not None:
         state.control.check()
+        if call is not None:
+            # The SDK rejects unsupported keywords before invoking its transport.
+            # Some injected/native callables do not expose a Python signature.
+            try:
+                signature = inspect.signature(call)
+            except (TypeError, ValueError):
+                pass
+            else:
+                signature.bind(**kwargs)
         state.pending += 1
         state.boundary_known = True
 
@@ -87,10 +97,9 @@ def _provider_started() -> None:
 def _provider_rejected(error: BaseException) -> None:
     """Record provider evidence carried by a failed provider call.
 
-    A client-error rejection (4xx other than 408) is the provider's own answer
-    for this request: it refused the work, and nothing is still running. An
-    intermediary's 5xx, a 408, or a connection failure proves nothing about the
-    provider and leaves the boundary unconfirmed for explicit reconciliation.
+    Only statuses that explicitly reject admission are terminal. Gateway
+    timeouts, client disconnects (including HTTP 499) and unrecognized
+    statuses do not attest that upstream work stopped.
     """
     state = _ACTIVE.get()
     if state is None:
@@ -98,7 +107,7 @@ def _provider_rejected(error: BaseException) -> None:
     status = getattr(error, "status_code", None)
     if isinstance(status, bool) or not isinstance(status, int):
         return
-    if not 400 <= status < 500 or status == 408:
+    if status not in {400, 401, 403, 404, 405, 413, 415, 422, 429}:
         return
     if state.pending:
         state.pending -= 1
@@ -139,7 +148,16 @@ def _generation_control(legacy=None):
 
 class _GenerationWork:
     def __init__(
-        self, backend, request, control, operation_id, capabilities, executor, identity, semaphore
+        self,
+        backend,
+        request,
+        control,
+        operation_id,
+        capabilities,
+        executor,
+        identity,
+        semaphore,
+        settled,
     ):
         self._backend = backend
         self._request = request
@@ -150,12 +168,9 @@ class _GenerationWork:
         self._semaphore = semaphore
         self._acquire_task = None
         self._stop_proof: Settlement | None = None
-        if capabilities.mode == "thread":
-            self._future = executor.submit(self._sync)
-            self._task = None
-        else:
-            self._future = None
-            self._task = asyncio.create_task(_observe(self._async()))
+        self._executor = executor
+        self._settled = settled
+        self._task = asyncio.create_task(_observe(self._run()))
 
     def _validated(self, response):
         if not isinstance(response, GenerationResponse):
@@ -182,27 +197,27 @@ class _GenerationWork:
         finally:
             _ACTIVE.reset(token)
 
-    async def _async(self):
+    async def _run(self):
+        self._state.control.check()
+        self._acquire_task = asyncio.create_task(self._semaphore.acquire())
+        await self._acquire_task
+        # The owner supplies this proof after normal settlement or reconciliation.
+        # A transport that exits with unknown upstream work keeps its backend slot.
+        asyncio.wrap_future(self._settled).add_done_callback(lambda _: self._semaphore.release())
+        self._state.control.check()
+        if self._executor is not None:
+            return await _wait(self._executor.submit(self._sync))
+
         token = _ACTIVE.set(self._state)
-        acquired = False
         try:
-            self._state.control.check()
-            self._acquire_task = asyncio.create_task(self._semaphore.acquire())
-            await self._acquire_task
-            acquired = True
-            self._state.control.check()
             self._state.entered_backend = True
             responses = list(await self._backend.agenerate_batch([self._request]))
             verify_batch_identity([self._request], responses)
             return self._validated(responses[0])
         finally:
-            if acquired:
-                self._semaphore.release()
             _ACTIVE.reset(token)
 
     async def result(self):
-        if self._future is not None:
-            return await _wait(self._future)
         succeeded, value = await asyncio.shield(self._task)
         if not succeeded:
             raise value
@@ -210,16 +225,14 @@ class _GenerationWork:
 
     def request_cancel(self, reason):
         self._state.control.cancel(reason)
-        if self._future is not None:
-            self._future.cancel()  # Only succeeds before local execution starts.
         if self._acquire_task is not None and not self._acquire_task.done():
-            self._acquire_task.cancel()  # Admission wait only; no provider request exists yet.
+            self._acquire_task.cancel()
         # A local stop request alone says nothing about remote completion.
 
     def accept_stop_proof(self, proof: Settlement) -> bool:
         """Stop awaiting an async transport after independent remote stop proof."""
         if (
-            self._task is None
+            self._executor is not None
             or self._task.done()
             or not self._capabilities.remote
             or not self._state.entered_backend
@@ -232,25 +245,17 @@ class _GenerationWork:
         return True
 
     async def settlement(self):
-        if self._future is not None:
-            completed = concurrent.futures.Future()
-            self._future.add_done_callback(lambda done: completed.set_result(None))
-            await _wait(completed)
-            cancelled = self._future.cancelled()
-            failed = not cancelled and self._future.exception() is not None
-        else:
-            succeeded, _ = await asyncio.shield(self._task)
-            if self._stop_proof is not None:
-                return self._stop_proof
-            cancelled, failed = False, not succeeded
+        succeeded, _ = await asyncio.shield(self._task)
+        if self._stop_proof is not None:
+            return self._stop_proof
         never_started = not self._state.entered_backend
         if self._capabilities.remote and not never_started and self._state.in_flight:
             raise GenerationSettlementUnknown(
                 f"Provider stop unconfirmed for request {self._request.request_id!r}; "
                 f"operation {self._operation_id!r} requires explicit reconciliation"
             )
-        cancelled = cancelled or (never_started and self._state.control.cancelled)
-        outcome = "cancelled" if cancelled else "failed" if failed else "completed"
+        cancelled = never_started and self._state.control.cancelled
+        outcome = "cancelled" if cancelled else "failed" if not succeeded else "completed"
         evidence = (
             "Provider dispatch did not start"
             if never_started
@@ -368,25 +373,27 @@ class GenerationDispatcher:
             self._entries[operation_id] = subscription
         # Do not hold our lock while waiting on the owner loop: a settlement
         # callback on that loop must be able to remove an earlier submission.
+        settled = concurrent.futures.Future()
         try:
             handle = self._owner.submit(
                 operation_id=operation_id,
                 resource=self._resource,
                 control=scope,
-                factory=lambda child: self._start_work(request, child, operation_id),
+                factory=lambda child: self._start_work(request, child, operation_id, settled),
             )
         except BaseException:
             self._completed(operation_id)
             raise
         with self._lock:
             subscription.handle = handle
+        handle.add_settlement_callback(settled.set_result)
         handle.add_settlement_callback(lambda proof: self._completed(operation_id))
         return handle
 
-    def _start_work(self, request, child, operation_id):
+    def _start_work(self, request, child, operation_id, settled):
         # Factories are serialized on the persistent owner loop, including
         # creating the backend-local async admission primitive on that loop.
-        if self._capabilities.mode == "async" and self._semaphore is None:
+        if self._semaphore is None:
             self._semaphore = asyncio.Semaphore(self._capabilities.max_concurrency)
         return _GenerationWork(
             self._raw,
@@ -397,6 +404,7 @@ class GenerationDispatcher:
             self._executor,
             self._identity(),
             self._semaphore,
+            settled,
         )
 
     def _identity(self):
