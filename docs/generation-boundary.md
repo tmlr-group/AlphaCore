@@ -29,10 +29,12 @@ The legacy Apollo OpenAI facade supplies Apollo's unchanged policy automatically
 a direct Core caller must select its own policy explicitly. There is no global
 policy registry or reverse Core-to-Apollo import.
 
-Apollo keeps prompt/workflow composition, solving/verification policy and local
-profile recipes. Hebe consumes native generation facts through Apollo's optional
-public runtime port; its training lifecycle remains outside Core. VLA adapters
-and serving launchers are a separate remaining migration slice.
+AlphaApollo owns prompt and workflow composition, solving and verification
+policy, and local profile recipes. AlphaHebe consumes native generation facts
+through AlphaApollo's optional public runtime port and owns the training
+lifecycle. AlphaCore also provides the OpenPI client and the separately
+installed inference gateway. [OpenPI client](../src/alphacore/generation/vla/) ·
+[Serving package](../packages/serving/README.md)
 
 ## Validation
 

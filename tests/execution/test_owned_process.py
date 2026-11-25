@@ -311,3 +311,17 @@ def test_one_shot_alarm_during_leader_grace_still_settles_group(monkeypatch, tmp
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous_handler)
         signal.setitimer(signal.ITIMER_REAL, *previous_timer)
+
+
+def test_cancellation_reaps_owned_leader_before_returning():
+    spawned = []
+    with pytest.raises(InterruptedError, match="cancelled"):
+        owned_process.run_process_group(
+            [sys.executable, "-c", "import time; time.sleep(120)"],
+            timeout=5,
+            on_spawn=spawned.append,
+            cancelled=lambda: bool(spawned),
+        )
+    assert len(spawned) == 1
+    with pytest.raises(ProcessLookupError):
+        os.kill(spawned[0], 0)

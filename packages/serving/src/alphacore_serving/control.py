@@ -40,7 +40,11 @@ class Controller:
             self.journal = Journal(journal)
         self._recovered = self.journal is None or not self.journal.entries
 
-    async def join(self, replica: Replica, resource: Resource, *, timeout: float = 60):
+    async def join(
+        self, replica: Replica, resource: Resource, *, timeout: float = 60, warmup: bool = True
+    ):
+        """Admit a replica after readiness: its model list and, with `warmup`, a one-token
+        completion. Skip the warm-up only for an engine known to be serving already."""
         # Serialize control operations, not requests. One controller owns the pool.
         async with self._lock:
             if not self._recovered:
@@ -54,7 +58,7 @@ class Controller:
             self.pool.add(replica)
             self._resources[replica.name] = resource
             try:
-                await asyncio.wait_for(self._load(replica, resource), timeout)
+                await asyncio.wait_for(self._load(replica, resource, warmup), timeout)
                 if self.journal is not None:
                     self.journal.transition(replica.name, "ready")
                 self.pool.ready(replica.name)
@@ -73,7 +77,7 @@ class Controller:
                 del self._resources[replica.name]
                 raise
 
-    async def _load(self, replica: Replica, resource: Resource):
+    async def _load(self, replica: Replica, resource: Resource, warmup: bool = True):
         await resource.allocate()
         while True:
             try:
@@ -82,6 +86,8 @@ class Controller:
                 models = response.json()["data"]
                 if not any(model["id"] == replica.identity.name for model in models):
                     raise ValueError("ready endpoint does not advertise the pinned model")
+                if not warmup:
+                    return
                 # Listing a lazily loaded model is not readiness. Execute a bounded
                 # warm-up before admitting user requests to the replica.
                 warmup = await self.client.post(
