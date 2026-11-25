@@ -51,6 +51,7 @@ from alphacore.generation.base import (
     POLICY_SOURCE_REMOTE_ENGINE,
     BackendCapabilities,
     GenerationBackend,
+    GenerationDispatchCapabilities,
     GenerationError,
     GenerationRequest,
     GenerationResponse,
@@ -58,6 +59,13 @@ from alphacore.generation.base import (
     ToolCall,
     reject_standard_key_overrides,
     with_backend_metadata,
+)
+from alphacore.generation.dispatch import (
+    _generation_control,
+    _provider_finished,
+    _provider_not_started,
+    _provider_rejected,
+    _provider_started,
 )
 from alphacore.generation.gateway import gateway_response_identity
 
@@ -248,12 +256,21 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             close()
 
     @property
+    def dispatch_capabilities(self):
+        # A retried timeout may leave an earlier remote attempt running even
+        # when a later attempt succeeds. Managed settlement requires no retries.
+        if self._run_identity["max_retries"] != 0 or self._local_profile is not None:
+            return None
+        return GenerationDispatchCapabilities("thread", self._max_concurrency, remote=True)
+
+    @property
     def run_identity(self) -> dict[str, Any]:
         """Return non-secret endpoint and retry identity for resumable runs."""
 
         return copy.deepcopy(self._run_identity)
 
     def _generate_batch(self, requests: Sequence[GenerationRequest]) -> list[GenerationResponse]:
+        _provider_not_started()
         if self._closed:
             raise GenerationError("generation backend is closed")
         requests = list(requests)
@@ -323,6 +340,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
         )
 
     def _one(self, request: GenerationRequest) -> GenerationResponse:
+        control = _generation_control(self._execution_control)
         reject_standard_key_overrides(
             option_name="provider_options",
             options=request.provider_options,
@@ -371,13 +389,15 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
 
         budget = self._fit_context(kwargs) if self._context_limit is not None else {}
         client = self._client
-        if self._execution_control is not None:
-            remaining = self._execution_control.remaining_seconds()
+        if control is not None:
+            remaining = control.remaining_seconds()
             if remaining is not None:
                 # Each dispatch uses the remaining run budget, with no hidden SDK retries.
                 # The shared underlying client remains owned by this backend's close().
                 client = self._client.with_options(max_retries=0)
                 kwargs["timeout"] = min(kwargs.get("timeout", self._stream_timeout), remaining)
+        if control is not None:
+            control.check()
         if self._stream:
             from ._chat_stream import receive_stream
 
@@ -387,31 +407,36 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                 request,
                 self._event_observer,
                 self._stream_timeout,
-                self._execution_control,
+                control,
             )
             gateway = getattr(raw, "gateway_identity", {})
         else:
-            if self._execution_control is not None:
-                self._execution_control.check()
+            if control is not None:
+                control.check()
             raw_api = getattr(client.chat.completions, "with_raw_response", None)
-            if raw_api is None:
-                raw = client.chat.completions.create(**kwargs)
-                gateway = {}
-            else:
-                try:
-                    wire = raw_api.create(**kwargs)
-                except Exception as error:
+            create = client.chat.completions.create if raw_api is None else raw_api.create
+            _provider_started(create, kwargs)
+            try:
+                wire = create(**kwargs)
+            except Exception as error:
+                if raw_api is not None:
                     self._observe_gateway(
                         request, getattr(getattr(error, "response", None), "headers", None)
                     )
-                    raise
+                _provider_rejected(error)
+                raise
+            # Non-streaming raw responses have already buffered the HTTP body.
+            _provider_finished()
+            if raw_api is None:
+                raw, gateway = wire, {}
+            else:
                 try:
                     gateway = self._observe_gateway(request, wire.headers)
                     raw = wire.parse()
                 finally:
                     wire.http_response.close()
-        if self._execution_control is not None:
-            self._execution_control.check()
+        if control is not None:
+            control.check()
         if budget:
             usage = _object_mapping(getattr(raw, "usage", None))
             if usage.get("prompt_tokens") != budget["prompt_tokens"]:
@@ -511,6 +536,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
         Opt-in endpoints must serve /tokenize with the same model, processor and
         template as chat completions. Unsupported counting fails before generation.
         """
+        control = _generation_control(self._execution_control)
         body = {key: value for key, value in kwargs.items() if key != "extra_body"}
         extra = kwargs.get("extra_body") or {}
         if set(body) & set(extra):
@@ -548,17 +574,23 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
         )
         payload["chat_template_kwargs"] = template
         client, options = self._client, {}
-        if self._execution_control is not None:
-            remaining = self._execution_control.remaining_seconds()
+        if control is not None:
+            remaining = control.remaining_seconds()
             if remaining is not None:
                 client = self._client.with_options(max_retries=0)
                 options["timeout"] = min(self._stream_timeout, remaining)
         # SDK 2.x cannot construct a bare dict, while some SDK 3.x/Python
         # combinations reject parameterized aliases. Preserve the raw JSON with
         # the supported object target and validate its shape and values here.
-        counted = client.post(self._tokenize_url, cast_to=object, body=payload, **options)
-        if self._execution_control is not None:
-            self._execution_control.check()
+        _provider_started()
+        try:
+            counted = client.post(self._tokenize_url, cast_to=object, body=payload, **options)
+        except Exception as error:
+            _provider_rejected(error)
+            raise
+        _provider_finished()
+        if control is not None:
+            control.check()
         if not isinstance(counted, dict):
             raise GenerationError("tokenize must return a JSON object")
         count = counted.get("count")

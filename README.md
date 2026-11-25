@@ -75,6 +75,10 @@ an AlphaApollo domain executor.
 - **Provider adapters.** AlphaCore supports OpenAI-compatible endpoints, Codex
   subscription transport, and a caller-supplied verl token client.
   [Provider adapters](src/alphacore/generation/backends/)
+- **Managed generation.** The opt-in `GenerationDispatcher` shares admission
+  across synchronous, asynchronous and batch calls to OpenAI-compatible and verl
+  backends. Unresolved requests retain capacity until completion is confirmed.
+  [Generation dispatch](docs/generation-dispatch.md)
 - **Local and robotics inference.** The optional Hugging Face actor loads
   weights and runs batched generation on the selected device. The OpenPI client
   connects to a vision-language-action policy, with bounded readiness,
@@ -107,6 +111,9 @@ on the selected backend's PATH. [Tool contracts and registry](src/alphacore/exec
 
 AlphaCore also supplies the following execution mechanisms.
 
+- **Shared resource admission.** A process-local execution owner manages
+  resource limits, conflicting claims, cancellation and physical settlement.
+  It is available in the foundation package. [Execution concurrency](docs/execution-concurrency.md)
 - **Python and workspace execution.** `LocalSubprocessBackend` runs trusted
   Python in a temporary working directory with time and supported host resource
   limits. Sandboxes can use Docker or rootless Podman. AlphaApollo owns the Python

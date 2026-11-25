@@ -1,7 +1,7 @@
 """Generic container mechanisms, without a running container or product import."""
 
-import subprocess
 import json
+import subprocess
 
 import pytest
 
