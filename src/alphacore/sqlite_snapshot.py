@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import tempfile
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 
 
@@ -40,13 +40,11 @@ def coordinated_sqlite_snapshot(databases, *, limit=64 * 1024 * 1024):
             snapshots = {}
             for index, (name, path) in enumerate(normalized.items()):
                 destination = Path(temporary) / f"{index}.sqlite3"
-                source = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
-                target = sqlite3.connect(destination)
-                try:
+                with (
+                    closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source,
+                    closing(sqlite3.connect(destination)) as target,
+                ):
                     source.backup(target)
-                finally:
-                    target.close()
-                    source.close()
                 if destination.stat().st_size > limit:
                     raise ValueError("database snapshot exceeds size limit")
                 snapshots[name] = destination
