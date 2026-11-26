@@ -118,6 +118,36 @@ def test_run_container_resource_caps_emitted() -> None:
     assert argv[argv.index("--pids-limit") + 1] == "64"
 
 
+@pytest.mark.parametrize(
+    ("read_only_root", "memory_bytes", "workspace_bytes", "expected_mount"),
+    [
+        (False, 4096, None, "/workspace:rw,nosuid,nodev,exec,size=4096,mode=0777,tmpcopyup"),
+        (False, 4096, 2048, "/workspace:rw,size=2048,mode=0777"),
+        (True, 4096, None, None),
+        (False, None, None, None),
+    ],
+)
+def test_capability_dropped_workspace_mount(
+    read_only_root, memory_bytes, workspace_bytes, expected_mount
+) -> None:
+    runner = _FakeRunner()
+    run_container(
+        "box",
+        "img",
+        drop_all_capabilities=True,
+        read_only_root=read_only_root,
+        memory_bytes=memory_bytes,
+        workspace_tmpfs_bytes=workspace_bytes,
+        runner=runner,
+    )
+    argv = runner.last
+    mounts = [argv[index + 1] for index, value in enumerate(argv) if value == "--tmpfs"]
+    assert mounts == ([expected_mount] if expected_mount else [])
+    assert argv[argv.index("--cap-drop") + 1] == "all"
+    assert ("--read-only" in argv) is read_only_root
+    assert "-v" not in argv and "--volume" not in argv
+
+
 def test_run_container_rejects_empty_image_and_name() -> None:
     r = _FakeRunner()
     with pytest.raises(PodmanCliError, match="image"):

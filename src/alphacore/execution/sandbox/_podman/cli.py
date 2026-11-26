@@ -76,6 +76,18 @@ def _build_run_argv(
         if not run_as_user.strip():
             raise PodmanCliError("run_as_user must be non-empty when provided")
         argv += ["--user", run_as_user]
+    if (
+        drop_all_capabilities
+        and not read_only_root
+        and workspace_tmpfs_bytes is None
+        and memory_bytes is not None
+    ):
+        # Once capabilities are dropped, mkdir can fail on an unwritable image
+        # root. Have Podman prepare the mount point and preserve image data there.
+        argv += [
+            "--tmpfs",
+            f"{WORKSPACE}:rw,nosuid,nodev,exec,size={int(memory_bytes)},mode=0777,tmpcopyup",
+        ]
     for destination, size, mode, label in (
         (WORKSPACE, workspace_tmpfs_bytes, "0777", "workspace_tmpfs_bytes"),
         ("/tmp", tmp_tmpfs_bytes, "1777", "tmp_tmpfs_bytes"),
@@ -159,6 +171,8 @@ def run_container(
 
     No network unless ``network=True``; never mounts a host path. With that grant,
     ``podman_network_mode`` can explicitly enable slirp4netns host-loopback access.
+    With capabilities dropped and a memory limit, a writable root without an
+    explicit workspace mount gets a memory-bounded, container-only workspace.
     Returns the run result (its stdout is the container id on success). A non-zero
     exit is returned, not raised — the caller decides.
     """
