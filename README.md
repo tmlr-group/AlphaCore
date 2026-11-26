@@ -6,6 +6,8 @@ The `alphacore` Python library provides the runtime mechanisms the three systems
 share. This repository also ships independently installable CLI, browser,
 terminal, and inference gateway packages.
 
+[Cross-repository interface index](docs/public-interfaces.md)
+
 [How it fits together](#how-it-fits-together) · [Shared foundations](#shared-foundations) · [Applications and serving](#applications-and-serving) · [Quick start](#quick-start) · [Repository layout](#repository-layout) · [Development](#development-and-validation) · [Documentation](docs/README.md)
 
 ## How it fits together

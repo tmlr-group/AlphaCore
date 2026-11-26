@@ -5,6 +5,8 @@ Start with the [architecture](../README.md#how-it-fits-together) and
 Use this index to find the contract, operating guide, or compatibility record
 for each AlphaCore capability.
 
+[Cross-repository interface index](public-interfaces.md)
+
 [Install](#install-and-distribute) · [Applications](#applications) · [Foundation](#foundation-contracts) · [Develop](#development-and-troubleshooting) · [Migrate](#migration-and-rollback) · [Evidence](#validation-and-historical-records)
 
 ## Install and distribute
