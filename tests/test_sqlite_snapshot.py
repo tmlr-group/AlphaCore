@@ -36,3 +36,28 @@ def test_oversized_wal_snapshot_is_rejected_before_copying(tmp_path, monkeypatch
         connection.commit()
     finally:
         connection.close()
+
+
+def test_destination_open_failure_closes_source_snapshot(tmp_path, monkeypatch):
+    path = tmp_path / "source.sqlite3"
+    sqlite3.connect(path).close()
+    connect = sqlite3.connect
+    readers = []
+
+    def open_database(database, *args, **kwargs):
+        if database == path:
+            return connect(database, *args, **kwargs)
+        if kwargs.get("uri"):
+            reader = connect(database, *args, **kwargs)
+            readers.append(reader)
+            return reader
+        raise sqlite3.OperationalError("constructed destination failure")
+
+    monkeypatch.setattr(sqlite3, "connect", open_database)
+    with pytest.raises(sqlite3.OperationalError, match="destination failure"):
+        with coordinated_sqlite_snapshot({"source": path}):
+            pytest.fail("destination failure was swallowed")
+
+    (reader,) = readers
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        reader.execute("SELECT 1")
