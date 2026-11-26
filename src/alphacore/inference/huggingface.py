@@ -365,14 +365,26 @@ class HFServerActor:
         try:
             try:
                 async with self._gen_lock:
-                    outs = await loop.run_in_executor(self._exec, self._generate_sync, batch)
+                    # Earlier buckets and weight loads may yield after collection.
+                    # Check cancellation again before submitting physical work.
+                    ready = []
+                    for request in batch:
+                        if request.future.done():
+                            continue
+                        if request.aborted:
+                            request.future.set_result(GenerationOutput([], "aborted"))
+                        else:
+                            ready.append(request)
+                    if not ready:
+                        return
+                    outs = await loop.run_in_executor(self._exec, self._generate_sync, ready)
             except Exception as e:
                 logger.exception("HFServerActor batch generate failed")
                 for r in batch:
                     if not r.future.done():
                         r.future.set_exception(e)
                 return
-            for req, out in zip(batch, outs, strict=True):
+            for req, out in zip(ready, outs, strict=True):
                 if req.aborted:
                     if not req.future.done():
                         req.future.set_result(GenerationOutput(token_ids=[], stop_reason="aborted"))

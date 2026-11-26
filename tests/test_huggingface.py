@@ -448,8 +448,8 @@ def test_scheduler_holds_later_buckets_when_update_opens_mid_tick():
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("abort_running_batch", [False, True])
-def test_cancelled_generation_does_not_abort_reused_request_id(abort_running_batch):
+@pytest.mark.parametrize("cancellation", ["queued", "running", "collected_later_bucket"])
+def test_cancelled_generation_does_not_abort_reused_request_id(cancellation):
     async def run():
         loop = asyncio.get_running_loop()
         first_running = asyncio.Event()
@@ -470,8 +470,9 @@ def test_cancelled_generation_does_not_abort_reused_request_id(abort_running_bat
         actor = HFServerActor.__new__(HFServerActor)
         actor.model = SimpleNamespace(config=SimpleNamespace(eos_token_id=None))
         actor.response_length = 8
-        actor.max_batch_size = 1
-        actor.max_wait_ms = 0
+        later_bucket = cancellation == "collected_later_bucket"
+        actor.max_batch_size = 2 if later_bucket else 1
+        actor.max_wait_ms = 500 if later_bucket else 0
         actor._queue = asyncio.Queue()
         actor._gen_lock = asyncio.Lock()
         actor._in_flight = set()
@@ -481,16 +482,21 @@ def test_cancelled_generation_does_not_abort_reused_request_id(abort_running_bat
         actor._generate_sync = generate_sync
 
         async def generate(token):
-            return await actor.generate("reused-id", prompt_ids=[token], sampling_params={})
+            return await actor.generate(
+                "reused-id", prompt_ids=[token], sampling_params={"max_tokens": token}
+            )
 
         with ThreadPoolExecutor(max_workers=1) as executor:
             actor._exec = executor
-            if not abort_running_batch:
+            if cancellation == "queued":
                 await actor.set_updating(True)
             first = asyncio.create_task(generate(1))
+            collected = asyncio.create_task(generate(3)) if later_bucket else None
             try:
-                if abort_running_batch:
+                if cancellation != "queued":
                     await asyncio.wait_for(first_running.wait(), timeout=2)
+                    if later_bucket:
+                        assert len(actor._in_flight) == 2
                     await actor.abort_all_requests()
                     await actor.resume_generation()
                     retry = asyncio.create_task(generate(2))
@@ -505,8 +511,12 @@ def test_cancelled_generation_does_not_abort_reused_request_id(abort_running_bat
                     await actor.set_updating(False)
 
                 assert await asyncio.wait_for(first, timeout=2) == GenerationOutput([], "aborted")
+                if collected is not None:
+                    assert await asyncio.wait_for(collected, timeout=2) == GenerationOutput(
+                        [], "aborted"
+                    )
                 assert await asyncio.wait_for(retry, timeout=2) == GenerationOutput([2], "length")
-                assert prompts_generated == ([[1], [2]] if abort_running_batch else [[2]])
+                assert prompts_generated == ([[2]] if cancellation == "queued" else [[1], [2]])
                 assert not actor._in_flight
             finally:
                 release_first.set()
