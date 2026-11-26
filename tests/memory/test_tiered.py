@@ -61,10 +61,14 @@ def test_grep_supports_context_count_and_bounded_regex(tmp_path: Path) -> None:
         grep(r"(a+)+", source)
 
 
-def test_tiered_memory_fuses_semantic_lexical_and_procedural_channels() -> None:
+@pytest.mark.parametrize("truthy", [True, False])
+def test_tiered_memory_fuses_semantic_lexical_and_procedural_channels(truthy: bool) -> None:
     procedural = _entry("procedure: isolate the failing invariant first")
 
     class Procedures:
+        def __bool__(self) -> bool:
+            return truthy
+
         def query(self, query: str, *, reader: MemoryScope, top_k: int):
             del query, reader, top_k
             return (procedural,)
@@ -119,3 +123,19 @@ def test_tiered_memory_contamination_gate_fails_closed() -> None:
 
     with pytest.raises(MemoryPolicyError, match="contamination policy"):
         memory.write(_entry("PRIVATE-GOLD must never enter model memory"))
+
+
+def test_tiered_memory_honors_falsey_contamination_gate() -> None:
+    class Reject:
+        def __bool__(self) -> bool:
+            return False
+
+        def __call__(self, entry: MemoryEntry) -> bool:
+            return False
+
+    memory = TieredMemory(entry_gate=Reject())
+    entry = _entry("rejected by the configured policy")
+
+    with pytest.raises(MemoryPolicyError, match="contamination policy"):
+        memory.write(entry)
+    assert memory.snapshot(reader=entry.scope) == ()

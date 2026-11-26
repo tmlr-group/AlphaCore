@@ -23,7 +23,7 @@ class GenerationOutput:
     stop_reason: str
 
 
-@dataclass
+@dataclass(eq=False)
 class _Req:
     """One in-flight request in the batching queue."""
 
@@ -32,6 +32,7 @@ class _Req:
     sp: dict  # normalized sampling params (temperature/top_p/top_k/max_tokens/do_sample/eos/pad)
     prompt_len: int
     future: Any  # asyncio.Future resolving to GenerationOutput
+    aborted: bool = False
 
 
 def _first_eos_index(tokens, eos_ids):
@@ -163,8 +164,7 @@ class HFServerActor:
         self.max_wait_ms = float(max_wait_ms)
         self._queue: asyncio.Queue = asyncio.Queue()
         self._gen_lock = asyncio.Lock()  # serialize model.generate vs load_state_dict
-        self._aborted: set = set()
-        self._in_flight: set = set()  # request IDs currently in a running _run_batch
+        self._in_flight: set[_Req] = set()  # requests collected by the scheduler
         self._updating = False  # weight update in flight: scheduler pauses dequeuing
         self._updating_deadline = 0.0
         self._exec = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hf-gen")
@@ -255,7 +255,6 @@ class HFServerActor:
         try:
             return await fut
         except asyncio.CancelledError:
-            self._aborted.add(str(request_id))
             return GenerationOutput(token_ids=[], stop_reason="aborted")
 
     async def _scheduler_loop(self):
@@ -282,7 +281,7 @@ class HFServerActor:
             batch = None
             try:
                 first = await self._queue.get()
-                self._in_flight.add(first.request_id)
+                self._in_flight.add(first)
                 batch = [first]
                 # loop.time() is SECONDS, so convert ms->s: a bare `+ max_wait_ms`
                 # made the default 5.0 wait 5 SECONDS to fill a batch, not 5 ms.
@@ -295,7 +294,7 @@ class HFServerActor:
                     try:
                         r = await asyncio.wait_for(self._queue.get(), timeout=timeout)
                         batch.append(r)
-                        self._in_flight.add(r.request_id)
+                        self._in_flight.add(r)
                     except asyncio.TimeoutError:
                         break
                 # Drop anything aborted while queued/collecting; resolve + untrack them. (Tracking
@@ -303,12 +302,12 @@ class HFServerActor:
                 # collection missed the dequeued-but-not-yet-running requests.)
                 kept = []
                 for r in batch:
-                    if r.request_id in self._aborted:
+                    if r.aborted or r.future.cancelled():
                         if not r.future.done():
                             r.future.set_result(
                                 GenerationOutput(token_ids=[], stop_reason="aborted")
                             )
-                        self._in_flight.discard(r.request_id)
+                        self._in_flight.discard(r)
                     else:
                         kept.append(r)
                 batch = kept
@@ -320,7 +319,7 @@ class HFServerActor:
                     get_nowait drain can still reach them and the pause can re-examine them."""
                     for r in reqs:
                         self._queue.put_nowait(r)
-                        self._in_flight.discard(r.request_id)
+                        self._in_flight.discard(r)
 
                 # A weight-update bracket may have opened while this tick was parked in
                 # queue.get() or collecting — the loop-top check cannot see those. Running now
@@ -357,7 +356,7 @@ class HFServerActor:
                     for r in batch:
                         if not r.future.done():
                             r.future.set_exception(e)
-                        self._in_flight.discard(r.request_id)
+                        self._in_flight.discard(r)
                 continue
 
     async def _run_batch(self, batch, loop):
@@ -366,22 +365,34 @@ class HFServerActor:
         try:
             try:
                 async with self._gen_lock:
-                    outs = await loop.run_in_executor(self._exec, self._generate_sync, batch)
+                    # Earlier buckets and weight loads may yield after collection.
+                    # Check cancellation again before submitting physical work.
+                    ready = []
+                    for request in batch:
+                        if request.future.done():
+                            continue
+                        if request.aborted:
+                            request.future.set_result(GenerationOutput([], "aborted"))
+                        else:
+                            ready.append(request)
+                    if not ready:
+                        return
+                    outs = await loop.run_in_executor(self._exec, self._generate_sync, ready)
             except Exception as e:
                 logger.exception("HFServerActor batch generate failed")
                 for r in batch:
                     if not r.future.done():
                         r.future.set_exception(e)
                 return
-            for req, out in zip(batch, outs, strict=True):
-                if req.request_id in self._aborted:
+            for req, out in zip(ready, outs, strict=True):
+                if req.aborted:
                     if not req.future.done():
                         req.future.set_result(GenerationOutput(token_ids=[], stop_reason="aborted"))
                 elif not req.future.done():
                     req.future.set_result(out)
         finally:
             for r in batch:
-                self._in_flight.discard(r.request_id)
+                self._in_flight.discard(r)
 
     @staticmethod
     def _bucket_key(sp):
@@ -537,24 +548,15 @@ class HFServerActor:
                 r = self._queue.get_nowait()
             except asyncio.QueueEmpty:
                 break
-            self._aborted.add(r.request_id)
             if not r.future.done():
                 r.future.set_result(GenerationOutput(token_ids=[], stop_reason="aborted"))
-        # Also mark the currently-running batch's requests aborted: they already left
-        # the queue so the drain loop above can't reach them. Adding them to _aborted makes the
-        # in-flight _run_batch return aborted results once its generate finishes (HF generate has no
-        # mid-step cancellation hook).
-        self._aborted |= self._in_flight
+        for request in self._in_flight:
+            request.aborted = True
         return {}
 
     async def resume_generation(self, *args, **kwargs):
-        # verl pairs abort_all_requests -> resume_generation each step (replica.py:277-279). Trim
-        # _aborted to only the still-in-flight ids: a plain .clear() would UN-ABORT an
-        # in-flight batch if its generate (running in the executor thread) hasn't finished by resume
-        # time — the event loop processes resume before the executor completes, so _run_batch's
-        # post-generate check would find _aborted empty and return a normal completion instead of
-        # aborted. Intersection keeps the in-flight aborts, clears the stale ones (leak fix).
-        self._aborted &= self._in_flight
+        # Keep the verl lifecycle hook. New requests are already eligible, even
+        # while an earlier aborted generation finishes in the executor.
         return {}
 
     def get_server_address(self):
