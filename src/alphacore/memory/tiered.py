@@ -68,11 +68,11 @@ class TieredMemory:
     ) -> None:
         self._working = working if working is not None else WorkingMemory()
         self._persistent = persistent
-        self._procedural = procedural or NullProceduralMemory()
+        self._procedural = procedural if procedural is not None else NullProceduralMemory()
         self._default_tiers = _coerce_tiers(default_tiers)
         if entry_gate is not None and not callable(entry_gate):
             raise TypeError("entry_gate must be callable when provided")
-        self._entry_gate = entry_gate or (lambda _entry: True)
+        self._entry_gate = entry_gate if entry_gate is not None else (lambda _entry: True)
         self._mutation = RLock()
 
     def write(self, entry: MemoryEntry, *, expires_on: date | None = None) -> str:
