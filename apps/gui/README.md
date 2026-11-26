@@ -80,11 +80,20 @@ context were visually checked; the latter recorded content width equal to its
 viewport. Reusing the desktop context for a narrow full-page capture produced a
 compositor artifact, so the driver uses an independent narrow context.
 
-Reproduce with `scripts/check_evaluation.py --node NODE --driver
-frontend/evaluation-live.mjs --output NEW_DIRECTORY`, using the isolated Python
-that contains those wheels. The driver verifies installed origins and package
-RECORDs, retains process logs/screenshots/downloads, and confirms graceful app
-shutdown. Evidence labels: `installed-evaluation-browser` and
+Use Node.js with Corepack and an installed Google Chrome. Install the
+browser-test dependencies from the lockfile in `frontend`. From `apps/gui`,
+run the check with the isolated Python interpreter that contains the wheels
+and choose an output directory that does not exist yet.
+
+```bash
+(cd frontend && corepack pnpm install --frozen-lockfile)
+python scripts/check_evaluation.py --node "$(command -v node)" \
+  --driver frontend/evaluation-live.mjs --output NEW_DIRECTORY
+```
+
+The driver verifies installed origins and package RECORDs, retains process
+logs/screenshots/downloads, and confirms graceful app shutdown. Evidence
+labels include `installed-evaluation-browser` and
 `installed-evaluation-browser-narrow`. This does not establish live ROCK or model
 evaluation behavior.
 
