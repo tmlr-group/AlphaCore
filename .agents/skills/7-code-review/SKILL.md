@@ -1,5 +1,5 @@
 ---
-name: code-review
+name: 7-code-review
 description: Review a PR, branch, or working-tree change for behavioral defects, requirement
   coverage, and repository standards. Keep Standards and Spec findings distinct, verify
   actionable claims, and prioritize defects over style preferences.

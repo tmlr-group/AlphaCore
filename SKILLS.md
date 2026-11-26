@@ -2,7 +2,7 @@
 
 AlphaCore maintains the seven shared development workflows for AlphaCore, AlphaApollo, AlphaDiana, and AlphaHebe. The target repository retains its own adopted policy, authorization, and validation commands; moving this bundle does not adopt a new policy in another repository. Read the [repository command appendix](docs/development/repositories.md) and the target Git root's `AGENTS.md`, `DEVELOPMENT.md` when present, and validation instructions. Relative references within the skill bundle resolve here; repository-policy paths always refer to the target Git root.
 
-**Choose one primary skill for the task and continue from the existing state. The numbers are navigation, not a required 0-to-6 sequence.** A small, well-defined fix can start with skill 2 without first creating an issue, opening a PR, or arranging an extra human review. The repository's adopted policy and current server requirements still apply.
+**Choose one primary skill for the task and continue from the existing state.** A small, well-defined fix can start with skill 2 without first creating an issue, opening a PR, or arranging an extra human review. The repository's adopted policy and current server requirements still apply.
 
 ## Choose a skill
 
@@ -11,12 +11,13 @@ AlphaCore maintains the seven shared development workflows for AlphaCore, AlphaA
 | Contribute, but have not chosen a task | [0-propose-action](.agents/skills/0-propose-action/SKILL.md) | Evidence-backed proposals for the developer to choose from |
 | Clarify a chosen direction or create an issue | [1-raise-issue](.agents/skills/1-raise-issue/SKILL.md) | A task with a clear goal, scope, owner, acceptance criteria, and dependencies |
 | Implement, fix, refactor, or finish an existing PR | [2-implement-and-deliver](.agents/skills/2-implement-and-deliver/SKILL.md) | Implementation, verification, and the requested delivery |
-| Review a specific PR, branch, or local diff | [3-review-pr](.agents/skills/3-review-pr/SKILL.md) | Evidence-backed findings and, when authorized, integration |
+| Review a PR through the repository workflow or assess a change for integration | [3-review-pr](.agents/skills/3-review-pr/SKILL.md) | Evidence-backed findings, merge blockers, and authorized integration |
 | Inspect source quality, module structure, or test gaps | [4-check-code-quality](.agents/skills/4-check-code-quality/SKILL.md) | Prioritized findings and, for a systematic review, a per-repository coverage record |
 | Move existing PRs, issues, and branches toward completion | [5-clean-up-backlog](.agents/skills/5-clean-up-backlog/SKILL.md) | Confirmed blockers, owners, next actions, and authorized completion |
 | Run system tests, full benchmarks, replications, or comparisons | [6-run-evaluation](.agents/skills/6-run-evaluation/SKILL.md) | Reproducible execution evidence and conclusions with clear limits |
+| Review a selected PR, branch, commit range, or working-tree diff against both repository standards and requirements | [7-code-review](.agents/skills/7-code-review/SKILL.md) | Separate Standards and Spec findings for the selected scope |
 
-## Use the seven workflows
+## Use the workflows
 
 ### 0-propose-action: propose options and wait for a choice
 
@@ -49,6 +50,8 @@ After publishing to main, complete the quick checks below before reporting deliv
 Example: `$2-implement-and-deliver Fix #123, run the applicable checks, and update the existing PR without merging it.`
 
 ### 3-review-pr: review a specific change
+
+Use this for the repository's review workflow when a PR, branch, or local diff needs findings tied to validation evidence, merge blockers, or merge readiness.
 
 Verify the actual base and head, diff, call paths, and validation evidence. Separate blocking defects and missing required evidence from non-blocking suggestions. After a fix, recheck the affected portions; three full review rounds are not the default.
 
@@ -89,6 +92,12 @@ Preserve run identities, reproducible commands, raw evidence, failures, invalid 
 
 Example: `$6-run-evaluation Run the full benchmark at the specified revision in system-verification mode. Use the approved budget and record coverage, results, and cost.`
 
+### 7-code-review: review standards and spec for a selected change
+
+Use this when the review calls for separate Standards and Spec findings on a PR, branch, commit range, or working-tree diff. Standards covers repository conventions and maintainability. Spec covers requested behavior and scope. For working-tree reviews, use the requested selection of staged, unstaged, or all uncommitted changes.
+
+Example: `$7-code-review Review only my staged changes against the issue requirements. Report Standards and Spec findings separately.`
+
 ## Verify every integration into main
 
 The shared procedure is [_shared/post-merge-checks.md](.agents/skills/_shared/post-merge-checks.md). The workflow performing integration owns these checks: skill 2, or skill 3 or 5 when integration is authorized. No additional skill selection is needed.
@@ -127,6 +136,6 @@ Handoffs carry requirements, issues, code SHAs, PRs, review findings, and experi
 | review-fix-loop | [advanced-review.md](.agents/skills/_shared/advanced-review.md): explicitly requested multi-round hardening, not a default integration gate |
 | New shared procedures | [post-merge-checks.md](.agents/skills/_shared/post-merge-checks.md), [evaluation-protocol.md](.agents/skills/_shared/evaluation-protocol.md) |
 
-Version the seven workflows, shared references, and this guide together so that copying one `SKILL.md` does not leave broken references. AlphaCore is the maintenance source. Consumer entries specify the Core-relative file path and resolve the repository, exact revision, and file hashes from their `.agents/core-skills.json`. On a bundle update, regenerate the inventory from the pinned Git tree and keep the three consumer manifests in sync. Each target repository retains its own validation commands and adopted policy. Development guidance loads independently of scientific submodules and runtime dependency pins.
+Version the seven shared workflows (`0-propose-action` through `6-run-evaluation`), shared references, and this guide together so that copying one `SKILL.md` does not leave broken references. AlphaCore is the maintenance source. Consumer entries for those shared workflows specify the Core-relative file path and resolve the repository, exact revision, and file hashes from their `.agents/core-skills.json`. On a bundle update, regenerate the inventory from the pinned Git tree and keep the three consumer manifests in sync. Each target repository retains its own validation commands and adopted policy. Development guidance loads independently of scientific submodules and runtime dependency pins. `7-code-review` is a standalone skill in AlphaCore.
 
 This adoption does not change server protection, CI, or reviewer schedules, and it does not automatically clean up the remote backlog. See the target repository's adoption record for operational follow-up; Apollo retains `docs/development/rollout.md`. A consumer redirect does not grant new review, messaging, or publication authority.

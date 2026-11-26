@@ -1,5 +1,5 @@
 interface:
-  display_name: "Code Review"
+  display_name: "7 · Code Review"
   short_description: "Review behavior, requirements, and repository standards"
 policy:
   allow_implicit_invocation: true
