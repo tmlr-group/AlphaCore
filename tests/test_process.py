@@ -47,6 +47,33 @@ def test_registry_preserves_owner_schema_and_exact_identity(registry, child):
     assert not record.exists()
 
 
+@pytest.mark.parametrize("operation", ["fsync", "replace"])
+def test_failed_registration_removes_incomplete_record(registry, monkeypatch, operation):
+    def fail(*args):
+        raise OSError("constructed publication failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(process.os, operation, fail)
+        with pytest.raises(OSError, match="publication failure"):
+            process.register_process(registry, psutil.Process(), schema=SCHEMA)
+
+    assert list(registry.iterdir()) == []
+
+
+def test_failed_directory_sync_keeps_published_record(registry, child, monkeypatch):
+    def fail(_):
+        raise OSError("constructed directory sync failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(process, "sync_directory", fail)
+        with pytest.raises(OSError, match="directory sync failure"):
+            process.register_process(registry, psutil.Process(child.pid), schema=SCHEMA)
+
+    (record,) = registry.iterdir()
+    assert process.read_process_record(record, schema=SCHEMA)["pid"] == child.pid
+    assert process.cleanup_processes(registry, schema=SCHEMA)["terminated_pids"] == [child.pid]
+
+
 def test_stale_identity_does_not_signal_reused_pid(registry, child):
     record = process.register_process(registry, psutil.Process(child.pid), schema=SCHEMA)
     payload = json.loads(record.read_text())

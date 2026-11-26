@@ -58,7 +58,11 @@ def sync_directory(path: Path) -> None:
 
 
 def register_process(control_root: Path, process: psutil.Process, *, schema: str) -> Path:
-    """Atomically record a captured process identity before untrusted work begins."""
+    """Atomically record a captured process identity before untrusted work begins.
+
+    If directory synchronization fails after publication, the record remains
+    available to recovery and the synchronization error is propagated.
+    """
     if not isinstance(schema, str) or not schema:
         raise ValueError("Process record schema must be a nonempty string")
     record = {"schema": schema, "pid": process.pid, "created": process.create_time()}
@@ -66,11 +70,15 @@ def register_process(control_root: Path, process: psutil.Process, *, schema: str
     pending = control_root / ("." + token + ".pending")
     destination = control_root / (token + ".json")
     descriptor = os.open(pending, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC, 0o600)
-    with os.fdopen(descriptor, "w") as stream:
-        json.dump(record, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(pending, destination)
+    try:
+        with os.fdopen(descriptor, "w") as stream:
+            json.dump(record, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(pending, destination)
+    except BaseException:
+        pending.unlink(missing_ok=True)
+        raise
     sync_directory(control_root)
     return destination
 
