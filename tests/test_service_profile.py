@@ -99,7 +99,7 @@ def test_binary_private_publish_refuses_substituted_ancestors(tmp_path):
     assert list(original.iterdir()) == []
 
 
-def test_real_health_requires_version_and_does_not_follow_redirects():
+def test_real_health_requires_valid_http_version_and_does_not_follow_redirects():
     paths = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -108,6 +108,9 @@ def test_real_health_requires_version_and_does_not_follow_redirects():
 
         def do_GET(self):
             paths.append(self.path)
+            if self.path == "/malformed":
+                self.wfile.write(b"Service is still starting\r\n")
+                return
             if self.path == "/redirect":
                 self.send_response(302)
                 self.send_header("Location", "/unexpected")
@@ -125,6 +128,7 @@ def test_real_health_requires_version_and_does_not_follow_redirects():
         assert http_health(server.server_port, "/healthy", "4.77.0")
         assert not http_health(server.server_port, "/healthy", "4.76.0")
         assert not http_health(server.server_port, "/redirect", "4.77.0")
+        assert not http_health(server.server_port, "/malformed", "4.77.0")
         assert "/unexpected" not in paths
     finally:
         server.shutdown()

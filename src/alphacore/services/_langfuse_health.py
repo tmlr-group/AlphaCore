@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 
 from alphacore.execution.container_runtime.podman_cli import PodmanError
 
@@ -24,7 +24,7 @@ def http_health(port, path, release=None):
             and value.get("status") == "OK"
             and value.get("version") == release
         )
-    except (OSError, ValueError):
+    except (HTTPException, OSError, ValueError):
         return False
     finally:
         connection.close()
