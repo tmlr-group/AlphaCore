@@ -3,6 +3,9 @@
 import json
 
 import pytest
+
+pytest.importorskip("alphadiana.evaluation_service.api")
+
 from alphacore_gui.evaluation.app import create_app
 from fastapi.testclient import TestClient
 

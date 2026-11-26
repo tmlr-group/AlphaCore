@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Improve · Alpha Workbench</title>
-    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/improve.js"></script>
   </head>
   <body>
@@ -14,8 +14,13 @@
       <p id="improve-status" role="status"></p>
       <button id="improve-refresh" type="button">Refresh</button>
       <form id="improve-select" hidden>
-        <label>Artifact version <select id="improve-version" required></select></label>
-        <label>Reason <input id="improve-reason" required maxlength="4000"></label>
+        <label
+          >Artifact version
+          <select id="improve-version" required></select
+        ></label>
+        <label
+          >Reason <input id="improve-reason" required maxlength="4000"
+        /></label>
         <button type="submit">Record selection</button>
       </form>
       <p id="improve-error" role="alert"></p>

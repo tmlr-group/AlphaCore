@@ -1,6 +1,6 @@
 """Local users' actions on the pool (such as asking for GPUs) over a Unix socket.
 
-The kernel identifies each connecting user (SO_PEERCRED), so no key is needed. The
+The kernel identifies each connecting user, so no key is needed. The
 gateway validates the message and runs the operator's command one action at a time:
 `command + [action, user]` with the message as JSON on stdin. The command decides
 and performs the action and prints one JSON object, which goes back to the user;
@@ -8,6 +8,8 @@ by convention `{"ok": bool, "lines": [...]}` plus any details.
 """
 
 import asyncio
+import ctypes
+import errno
 import json
 import logging
 import math
@@ -15,6 +17,7 @@ import os
 import pwd
 import socket
 import struct
+import sys
 from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
@@ -41,12 +44,31 @@ class ActionSettings:
             raise ValueError("action limits must be positive with default <= max minutes")
 
 
+def _peer_uid(connection: socket.socket) -> int:
+    if sys.platform == "darwin":
+        # Use the Darwin libc API so the xucred layout stays with the OS.
+        getpeereid = ctypes.CDLL(None, use_errno=True).getpeereid
+        getpeereid.argtypes = [
+            ctypes.c_int,
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        getpeereid.restype = ctypes.c_int
+        uid, gid = ctypes.c_uint32(), ctypes.c_uint32()
+        if getpeereid(connection.fileno(), ctypes.byref(uid), ctypes.byref(gid)) != 0:
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error))
+        return uid.value
+    if hasattr(socket, "SO_PEERCRED"):
+        layout = struct.Struct("iII")
+        credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, layout.size)
+        return layout.unpack(credentials)[1]
+    raise OSError(errno.ENOTSUP, "Unix socket peer credentials are unavailable")
+
+
 def peer_user(connection: socket.socket) -> str:
     """The login name of the process on the other end of a Unix socket."""
-    credentials = connection.getsockopt(
-        socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")
-    )
-    _, uid, _ = struct.unpack("3i", credentials)
+    uid = _peer_uid(connection)
     try:
         return pwd.getpwuid(uid).pw_name
     except KeyError:

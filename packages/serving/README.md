@@ -252,7 +252,8 @@ engines; each gateway keeps its own registry and needs no coordination.
   ["/path/pool-tool", "_user"], "default_minutes": 10, "max_minutes": 30,
   "max_gpus": 8, "timeout_seconds": 120}`. The gateway listens on that Unix socket
   (mode 0666, so its directory must be searchable by every user), learns each
-  caller's login from the kernel (`SO_PEERCRED`), checks the message, and runs
+  caller's login from the kernel (`SO_PEERCRED` on Linux, `getpeereid` on macOS),
+  checks the message, and runs
   `command + [action, user]` with the message as JSON on stdin, one action at a time.
   The operator's command decides what to grant, performs it and prints a JSON answer
   (`{"ok": ..., "lines": [...]}`) that `qpool request N --reason R [--min M]`,

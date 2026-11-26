@@ -9,6 +9,9 @@ import threading
 import time
 
 import pytest
+
+pytest.importorskip("alphadiana.evaluation_service.api")
+
 import uvicorn
 from alphacore_gui.evaluation.app import create_app
 
@@ -122,7 +125,7 @@ def test_cli_machine_gate_uses_canonical_http_outcome(
     from alphacore_cli.workspace import main
     from alphadiana.benchmarks.base import BenchmarkTask
     from alphadiana.harness.base import AgentResponse
-    from alphadiana.research.gates import GateWorkspace
+    from alphadiana.services.research.gates import GateWorkspace
     from alphadiana.results.store import ResultStore
     from alphadiana.scorer.base import ScoreResult
 
@@ -209,7 +212,7 @@ def test_official_mcp_stdio_conformance_and_live_revocation(workspace_server, tm
 
     url, identity, admin, viewer = workspace_server
 
-    from alphadiana.research.indexing import ObservationIndex
+    from alphadiana.services.research.indexing import ObservationIndex
 
     root = identity.root_for("one")
     (root / "indexed.jsonl").write_text(

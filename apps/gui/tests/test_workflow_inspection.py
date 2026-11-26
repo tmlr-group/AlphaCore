@@ -33,7 +33,7 @@ def test_dashboard_matches_analysis_and_preserves_attempt_selection(tmp_path):
     from alphacore_gui.evaluation import api
     from alphadiana.evaluation_service.service import DashboardService, DashboardError
     from fastapi.responses import JSONResponse
-    from alphadiana.evaluation_service.data_loader import DataLoader
+    from alphadiana.services.evaluation.data_loader import DataLoader
 
     store = ResultStore(str(tmp_path), "dashboard")
     task = BenchmarkTask("t", "Return 1", "1")

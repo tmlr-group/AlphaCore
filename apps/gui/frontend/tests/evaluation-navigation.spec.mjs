@@ -40,7 +40,10 @@ for (const comparison of [false, true]) {
       if (url.origin !== origin) return route.abort();
       if (url.pathname.startsWith("/api/")) {
         if (url.pathname.endsWith("/workflow")) {
-          return route.fulfill({ status: 404, json: { detail: "No workflow fixture" } });
+          return route.fulfill({
+            status: 404,
+            json: { detail: "No workflow fixture" },
+          });
         }
         if (
           !url.pathname.startsWith(comparison ? "/api/compare" : "/api/runs/")
