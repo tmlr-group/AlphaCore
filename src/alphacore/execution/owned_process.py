@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import IO
 
-PROCESS_GROUP_API_VERSION = 2
+PROCESS_GROUP_API_VERSION = 3
 
 
 class ProcessGroupCleanupError(RuntimeError):
@@ -156,12 +156,67 @@ def _kill_reap_and_confirm(process, cleanup_timeout):
     return returncode
 
 
-def _settle(process, observer, terminate_grace, cleanup_timeout):
+def _group_is_quiescent(group: int, timeout: float) -> bool:
+    """Check for absence or a known zombie-only group during owned grace."""
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        pass  # Darwin can report EPERM for an unreaped zombie-only group.
+
+    try:
+        snapshot = subprocess.run(
+            ["/bin/ps", "-axo", "pgid=,stat="],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return False
+
+    states = []
+    for line in snapshot.stdout.splitlines():
+        fields = line.split()
+        if len(fields) != 2 or not fields[0].isdigit():
+            return False
+        if fields[0] == str(group):
+            states.append(fields[1])
+    return bool(states) and all(state.startswith("Z") for state in states)
+
+
+def _terminate_group_and_wait(process, observer, grace):
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    except PermissionError:
+        if sys.platform != "darwin":
+            raise
+        # Retain ownership and let final settlement establish absence.
+    deadline = time.monotonic() + grace
+    try:
+        observer.wait(grace, process.args)
+    except subprocess.TimeoutExpired:
+        return
+
+    # Leader exit does not make descendants expendable. Only stop waiting
+    # early with positive evidence, while the unreaped leader still pins PGID.
+    while (remaining := deadline - time.monotonic()) > 0:
+        if _group_is_quiescent(process.pid, min(0.1, remaining)):
+            return
+        time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
+
+
+def _settle(process, observer, terminate_grace, cleanup_timeout, terminate_group):
     if observer.lost or process.returncode is not None:
         raise _OwnershipLost("Cannot signal a child after ownership was lost or it was reaped")
     observation_error = None
     try:
-        if not observer.exited and terminate_grace:
+        if terminate_grace and terminate_group:
+            _terminate_group_and_wait(process, observer, terminate_grace)
+        elif terminate_grace and not observer.exited:
             # Popen.terminate/kill/send_signal call poll(), which may reap. Raw
             # signalling is safe here because the sole owner still holds the PID.
             try:
@@ -194,7 +249,9 @@ def run_process_group(
     timeout: float | None = None,
     terminate_grace: float = 0.1,
     cleanup_timeout: float = 10.0,
+    terminate_group: bool = False,
     on_spawn: Callable[[int], None] | None = None,
+    on_exit: Callable[[], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     cwd: str | os.PathLike | None = None,
     env: Mapping[str, str] | None = None,
@@ -207,16 +264,21 @@ def run_process_group(
     ``cancelled`` is polled while waiting. A true result raises InterruptedError
     after owned cleanup, using the same settlement path as a timeout.
 
-    The child starts a new session. ``on_spawn(pid)`` may record its identity but
-    must not reap it. This function must be the sole child reaper; custom SIGCHLD
-    handlers and concurrent waitpid calls are unsupported. PIPE capture is not
-    supported: callers own their log files. Detached descendants require their
-    separate owner/cleanup protocol.
+    The child starts a new session. ``on_spawn(pid)`` may record its identity.
+    ``on_exit()`` runs after observing the leader's exit and before settlement.
+    It is not called if the operation times out or is cancelled. Callbacks must
+    not reap the child. This function must be the sole child reaper; custom
+    SIGCHLD handlers and concurrent waitpid calls are unsupported. PIPE capture
+    is not supported: callers own their log files. Detached descendants require
+    their separate owner/cleanup protocol.
 
     ``timeout`` starts after the callback, as with Popen.wait after recording
-    process metadata. Normal/nonzero exits skip termination grace. On timeout or
-    callback failure, TERM goes to the leader, allowing its cleanup for at most
-    ``terminate_grace`` seconds. Then KILL goes to the entire still-owned group.
+    process metadata. By default, normal/nonzero exits skip termination grace.
+    On timeout or callback failure, TERM goes to a live leader, allowing its
+    cleanup for at most ``terminate_grace`` seconds. With ``terminate_group=True``
+    and positive grace, TERM goes to the entire group even if the leader has
+    already exited. Grace can end early when the group has no live members.
+    KILL then goes to the entire still-owned group.
     Cleanup/reaping/absence checks have an additional ``cleanup_timeout`` bound.
     No signal is sent after reaping. The original error is reraised after clean
     settlement; a cleanup failure is raised with the original error chained.
@@ -224,11 +286,15 @@ def run_process_group(
     timeout = _bound("timeout", timeout, optional=True)
     terminate_grace = _bound("terminate_grace", terminate_grace)
     cleanup_timeout = _bound("cleanup_timeout", cleanup_timeout, positive=True)
+    if not isinstance(terminate_group, bool):
+        raise ValueError("terminate_group must be a bool")
     if isinstance(args, (str, bytes)) or not args:
         raise ValueError("args must be a nonempty argv sequence")
     command = [os.fspath(value) for value in args]
     if on_spawn is not None and not callable(on_spawn):
         raise ValueError("on_spawn must be callable")
+    if on_exit is not None and not callable(on_exit):
+        raise ValueError("on_exit must be callable")
     for name, value in (("stdin", stdin), ("stdout", stdout), ("stderr", stderr)):
         _stream(name, value)
     if signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL:
@@ -254,10 +320,14 @@ def run_process_group(
             if on_spawn is not None:
                 on_spawn(process.pid)
             observer.wait(timeout, command, cancelled)
+            if on_exit is not None:
+                on_exit()
         except BaseException as error:
             operation_error = error
         try:
-            returncode = _settle(process, observer, terminate_grace, cleanup_timeout)
+            returncode = _settle(
+                process, observer, terminate_grace, cleanup_timeout, terminate_group
+            )
         except BaseException as error:
             failure = ProcessGroupCleanupError(
                 f"Unable to settle owned process group {process.pid}: {error}"
