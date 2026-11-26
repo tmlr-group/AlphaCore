@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -11,7 +13,7 @@ import pytest
 
 pytest.importorskip("torch")
 
-from alphacore.inference.huggingface import HFServerActor, _Req
+from alphacore.inference.huggingface import GenerationOutput, HFServerActor, _Req
 
 
 def _mock_actor(response_length=64, eos=99):
@@ -259,7 +261,6 @@ def test_scheduler_loop_fails_futures_on_bucketing_error():
             max_wait_ms=5.0,
             _updating=False,
             _updating_deadline=0.0,
-            _aborted=set(),
             _in_flight=set(),
             _queue=asyncio.Queue(),
             _bucket_key=HFServerActor._bucket_key,  # real: returns a tuple containing the dict
@@ -287,7 +288,7 @@ def test_scheduler_loop_fails_futures_on_bucketing_error():
             assert isinstance(fut.exception(), TypeError), (
                 f"expected TypeError from bucketing, got {type(fut.exception())}"
             )
-            assert "r1" not in actor._in_flight, "in-flight id should be discarded in the except"
+            assert not actor._in_flight, "in-flight request should be discarded in the except"
         finally:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -354,7 +355,6 @@ def test_scheduler_holds_requests_arriving_during_weight_update():
             max_wait_ms=5.0,
             _updating=False,
             _updating_deadline=0.0,
-            _aborted=set(),
             _in_flight=set(),
             _queue=asyncio.Queue(),
             _bucket_key=HFServerActor._bucket_key,
@@ -416,7 +416,6 @@ def test_scheduler_holds_later_buckets_when_update_opens_mid_tick():
             max_wait_ms=5.0,
             _updating=False,
             _updating_deadline=0.0,
-            _aborted=set(),
             _in_flight=set(),
             _queue=asyncio.Queue(),
             _bucket_key=HFServerActor._bucket_key,
@@ -445,6 +444,75 @@ def test_scheduler_holds_later_buckets_when_update_opens_mid_tick():
             assert ["b"] in ran
         finally:
             task.cancel()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("abort_running_batch", [False, True])
+def test_cancelled_generation_does_not_abort_reused_request_id(abort_running_batch):
+    async def run():
+        loop = asyncio.get_running_loop()
+        first_running = asyncio.Event()
+        release_first = Event()
+        prompts_generated = []
+
+        def generate_sync(batch):
+            outputs = []
+            for request in batch:
+                prompts_generated.append(request.prompt_ids)
+                if request.prompt_ids == [1]:
+                    loop.call_soon_threadsafe(first_running.set)
+                    if not release_first.wait(5):
+                        raise TimeoutError("test did not release the first batch")
+                outputs.append(GenerationOutput(request.prompt_ids, "length"))
+            return outputs
+
+        actor = HFServerActor.__new__(HFServerActor)
+        actor.model = SimpleNamespace(config=SimpleNamespace(eos_token_id=None))
+        actor.response_length = 8
+        actor.max_batch_size = 1
+        actor.max_wait_ms = 0
+        actor._queue = asyncio.Queue()
+        actor._gen_lock = asyncio.Lock()
+        actor._in_flight = set()
+        actor._updating = False
+        actor._updating_deadline = 0.0
+        actor._scheduler_task = None
+        actor._generate_sync = generate_sync
+
+        async def generate(token):
+            return await actor.generate("reused-id", prompt_ids=[token], sampling_params={})
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            actor._exec = executor
+            if not abort_running_batch:
+                await actor.set_updating(True)
+            first = asyncio.create_task(generate(1))
+            try:
+                if abort_running_batch:
+                    await asyncio.wait_for(first_running.wait(), timeout=2)
+                    await actor.abort_all_requests()
+                    await actor.resume_generation()
+                    retry = asyncio.create_task(generate(2))
+                    await asyncio.sleep(0)
+                    assert actor._queue.qsize() == 1
+                    release_first.set()
+                else:
+                    await asyncio.sleep(0)
+                    assert actor._queue.qsize() == 1
+                    first.cancel()
+                    retry = asyncio.create_task(generate(2))
+                    await actor.set_updating(False)
+
+                assert await asyncio.wait_for(first, timeout=2) == GenerationOutput([], "aborted")
+                assert await asyncio.wait_for(retry, timeout=2) == GenerationOutput([2], "length")
+                assert prompts_generated == ([[1], [2]] if abort_running_batch else [[2]])
+                assert not actor._in_flight
+            finally:
+                release_first.set()
+                actor._scheduler_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await actor._scheduler_task
 
     asyncio.run(run())
 
