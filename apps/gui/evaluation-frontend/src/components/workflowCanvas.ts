@@ -1,5 +1,5 @@
 import type { GraphNode, Edge } from './graphView';
-import { interactionRounds } from './interactionRounds.ts';
+import { interactionRounds } from './roundGrouping.ts';
 
 export const NODE_WIDTH = 164;
 export const NODE_HEIGHT = 82;

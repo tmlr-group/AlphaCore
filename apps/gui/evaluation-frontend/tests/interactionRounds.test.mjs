@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {interactionRounds} from '../src/components/interactionRounds.ts';
+import {interactionRounds} from '../src/components/roundGrouping.ts';
 const n=(id,kind)=>({id,kind,type:'behavior',label:id});
 const d=id=>({id,type:'data',kind:'message',label:id});
 const e=(source,target,kind,derivation)=>({source,target,kind,derivation});
