@@ -110,6 +110,11 @@ def test_no_reaping_poll_or_signal_after_final_wait(monkeypatch, tmp_path, termi
             reaped.append(self.pid)
             return result
 
+    def spawn(*args, **kwargs):
+        if kwargs.get("start_new_session"):
+            return Process(*args, **kwargs)
+        return real_popen(*args, **kwargs)
+
     def kill(pid, sig):
         assert pid not in reaped
         signals.append((pid, sig))
@@ -120,7 +125,7 @@ def test_no_reaping_poll_or_signal_after_final_wait(monkeypatch, tmp_path, termi
         signals.append((group, sig))
         return real_killpg(group, sig)
 
-    monkeypatch.setattr(owned_process.subprocess, "Popen", Process)
+    monkeypatch.setattr(owned_process.subprocess, "Popen", spawn)
     monkeypatch.setattr(owned_process.os, "kill", kill)
     monkeypatch.setattr(owned_process.os, "killpg", killpg)
     argv, _ = _family(tmp_path, 7)
@@ -157,6 +162,7 @@ def test_group_term_grace_survives_leader_exit(monkeypatch, tmp_path, leader_exi
         " time.sleep(0.005)\n" + ("raise SystemExit(7)" if leader_exits_first else "time.sleep(5)")
     )
     groups = []
+    exits = []
 
     def acknowledge(pg_id):
         groups.append(pg_id)
@@ -164,6 +170,11 @@ def test_group_term_grace_survives_leader_exit(monkeypatch, tmp_path, leader_exi
         while not ready.exists():
             assert time.monotonic() < deadline
             time.sleep(0.005)
+
+    def on_exit():
+        assert ready.is_file()
+        assert not cleaned.exists()
+        exits.append(True)
 
     if not leader_exits_first:
         # A missing process inventory must not shorten descendant grace.
@@ -180,6 +191,7 @@ def test_group_term_grace_survives_leader_exit(monkeypatch, tmp_path, leader_exi
             terminate_grace=0.75,
             cleanup_timeout=3,
             on_spawn=acknowledge,
+            on_exit=on_exit,
         )
 
     if leader_exits_first:
@@ -187,8 +199,22 @@ def test_group_term_grace_survives_leader_exit(monkeypatch, tmp_path, leader_exi
     else:
         with pytest.raises(subprocess.TimeoutExpired):
             run()
+    assert exits == ([True] if leader_exits_first else [])
     assert cleaned.read_text() == "cleaned"
     _gone(groups[0])
+
+
+def test_exit_callback_failure_preserves_error_and_settles_group(tmp_path):
+    argv, state = _family(tmp_path, 7)
+    error = OSError("exit notification failed")
+
+    def on_exit():
+        raise error
+
+    with pytest.raises(OSError) as caught:
+        owned_process.run_process_group(argv, timeout=3, on_exit=on_exit, cleanup_timeout=3)
+    assert caught.value is error
+    _gone(json.loads(state.read_text())["group"])
 
 
 @pytest.mark.parametrize(
@@ -256,6 +282,7 @@ def test_actual_kqueue_fallback_handles_already_exited_leader(monkeypatch):
         {"stdout": subprocess.PIPE},
         {"stderr": subprocess.PIPE},
         {"on_spawn": 1},
+        {"on_exit": 1},
     ],
 )
 def test_invalid_arguments_refuse_before_spawn(monkeypatch, kwargs):
@@ -402,11 +429,16 @@ def test_one_shot_alarm_during_leader_grace_still_settles_group(monkeypatch, tmp
 
 def test_cancellation_reaps_owned_leader_before_returning():
     spawned = []
+
+    def on_exit():
+        pytest.fail("A cancelled operation must not report natural leader exit")
+
     with pytest.raises(InterruptedError, match="cancelled"):
         owned_process.run_process_group(
             [sys.executable, "-c", "import time; time.sleep(120)"],
             timeout=5,
             on_spawn=spawned.append,
+            on_exit=on_exit,
             cancelled=lambda: bool(spawned),
         )
     assert len(spawned) == 1

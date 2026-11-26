@@ -251,6 +251,7 @@ def run_process_group(
     cleanup_timeout: float = 10.0,
     terminate_group: bool = False,
     on_spawn: Callable[[int], None] | None = None,
+    on_exit: Callable[[], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     cwd: str | os.PathLike | None = None,
     env: Mapping[str, str] | None = None,
@@ -263,11 +264,13 @@ def run_process_group(
     ``cancelled`` is polled while waiting. A true result raises InterruptedError
     after owned cleanup, using the same settlement path as a timeout.
 
-    The child starts a new session. ``on_spawn(pid)`` may record its identity but
-    must not reap it. This function must be the sole child reaper; custom SIGCHLD
-    handlers and concurrent waitpid calls are unsupported. PIPE capture is not
-    supported: callers own their log files. Detached descendants require their
-    separate owner/cleanup protocol.
+    The child starts a new session. ``on_spawn(pid)`` may record its identity.
+    ``on_exit()`` runs after observing the leader's exit and before settlement.
+    It is not called if the operation times out or is cancelled. Callbacks must
+    not reap the child. This function must be the sole child reaper; custom
+    SIGCHLD handlers and concurrent waitpid calls are unsupported. PIPE capture
+    is not supported: callers own their log files. Detached descendants require
+    their separate owner/cleanup protocol.
 
     ``timeout`` starts after the callback, as with Popen.wait after recording
     process metadata. By default, normal/nonzero exits skip termination grace.
@@ -290,6 +293,8 @@ def run_process_group(
     command = [os.fspath(value) for value in args]
     if on_spawn is not None and not callable(on_spawn):
         raise ValueError("on_spawn must be callable")
+    if on_exit is not None and not callable(on_exit):
+        raise ValueError("on_exit must be callable")
     for name, value in (("stdin", stdin), ("stdout", stdout), ("stderr", stderr)):
         _stream(name, value)
     if signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL:
@@ -315,6 +320,8 @@ def run_process_group(
             if on_spawn is not None:
                 on_spawn(process.pid)
             observer.wait(timeout, command, cancelled)
+            if on_exit is not None:
+                on_exit()
         except BaseException as error:
             operation_error = error
         try:

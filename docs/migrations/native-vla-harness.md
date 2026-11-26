@@ -5,9 +5,9 @@ Core owns reusable mechanisms; Apollo owns benchmark/model behavior and Diana ow
 `alphacore.execution.owned_process.run_process_group` accepts an optional
 `cancelled` callback. Cancellation raises `InterruptedError` after the owned
 process group has been settled. Consumers requiring cancellation check
-`PROCESS_GROUP_API_VERSION >= 2`. Consumers requesting the opt-in whole-group
-termination grace with `terminate_group=True` check `PROCESS_GROUP_API_VERSION
->= 3`. Existing calls keep leader-only termination grace.
+`PROCESS_GROUP_API_VERSION >= 2`. Consumers requesting whole-group TERM grace or
+the `on_exit` callback check `PROCESS_GROUP_API_VERSION >= 3`. Existing calls
+keep leader-only termination grace.
 
 The OpenPI and RoboDojo CLI entry points expose batch limit, collection window,
 pending limit, request timeout, native harness endpoint and statistics output.
