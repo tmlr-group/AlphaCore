@@ -266,5 +266,8 @@ class BoundedOpenPIClient:
 
     def _open_client(self) -> Any:
         if self._closed or self._client is None:
-            raise RuntimeError("OpenPIClientPolicy is closed")
+            raise RuntimeError("BoundedOpenPIClient is closed")
         return self._client
+
+
+__all__ = ["BoundedOpenPIClient"]

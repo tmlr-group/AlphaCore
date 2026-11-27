@@ -11,6 +11,7 @@
 _WORKSPACE_WORKER = r"""
 import base64
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -30,6 +31,7 @@ CONTENT_MAX_BYTES = MAX_BYTES - 512
 GREP_MAX_LINE_LENGTH = 500
 CONTROL_PREFIX = "__ALPHAAPOLLO_TOOL_ERROR__"
 ARTIFACT_PREFIX = "__ALPHAAPOLLO_TOOL_ARTIFACT__"
+READ_PAGE_PREFIX = "__ALPHAAPOLLO_READ_PAGE__"
 ARTIFACT_PLACEHOLDER = "__ALPHAAPOLLO_TOOL_ARTIFACT_ID__"
 CAPTURE_ARTIFACT = False
 
@@ -252,6 +254,9 @@ def tool_read(args):
         fail("not_a_file", "path is not a regular file")
     text = read_text(path)
     lines = text.split("\n")
+    ends_with_newline = text.endswith("\n")
+    if ends_with_newline:
+        lines.pop()
     offset = positive_int(args, "offset", 1)
     if offset > len(lines):
         fail("offset_out_of_range", f"offset {offset} is beyond end of file ({len(lines)} lines)")
@@ -260,12 +265,22 @@ def tool_read(args):
         limit = positive_int(args, "limit", 1)
     start = offset - 1
     selected = lines[start:] if limit is None else lines[start : start + limit]
+    eof_newline = ends_with_newline and start + len(selected) == len(lines)
     selected_text = "\n".join(selected)
-    output, truncated, truncated_by, _, _, output_lines = truncate_head(selected_text)
+    output, truncated, truncated_by, _, _, output_lines = truncate_head(
+        selected_text, max_bytes=CONTENT_MAX_BYTES - int(eof_newline)
+    )
+    if eof_newline:
+        selected_text += "\n"
+        if not truncated:
+            output += "\n"
     notices = []
     if truncated:
         if output_lines == 0:
-            notices.append(f"Line {offset} exceeds the {MAX_BYTES // 1024}KB output limit")
+            output = selected[0].encode("utf-8")[:CONTENT_MAX_BYTES].decode("utf-8", "ignore")
+            notices.append(f"Line {offset} is partially shown ({MAX_BYTES // 1024}KB limit)")
+            if offset < len(lines):
+                notices.append(f"Use offset={offset + 1} for following lines")
         else:
             end = offset + output_lines - 1
             detail = f"Showing lines {offset}-{end} of {len(lines)}"
@@ -278,6 +293,15 @@ def tool_read(args):
             f"{remaining} more lines in file. "
             f"Use offset={start + len(selected) + 1} to continue"
         )
+    encoded = output.encode("utf-8")
+    page = {
+        "offset": offset,
+        "total_lines": len(lines),
+        "shown_lines": output_lines,
+        "text_bytes": len(encoded),
+        "text_sha256": hashlib.sha256(encoded).hexdigest(),
+    }
+    print(READ_PAGE_PREFIX + json.dumps(page, separators=(",", ":")), file=sys.stderr)
     emit_result(selected_text, output, notices, truncated=truncated)
 
 
@@ -326,7 +350,13 @@ def tool_edit(args):
             match_starts.append(match_start)
             cursor = match_start + 1
         if not match_starts:
-            fail("edit_no_match", f"edits[{index}].oldText did not match the file")
+            message = f"edits[{index}].oldText did not match the file"
+            if normalized_new:
+                first = normalized_content.find(normalized_new)
+                if first >= 0 and normalized_content.find(normalized_new, first + 1) == -1:
+                    line = normalized_content.count("\n", 0, first) + 1
+                    message += f". Its newText already occurs once, starting on line {line}."
+            fail("edit_no_match", message)
         if len(match_starts) != 1:
             fail(
                 "edit_not_unique",

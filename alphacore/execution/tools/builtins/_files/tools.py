@@ -7,13 +7,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, ClassVar
 
 from alphacore.execution.artifacts import ArtifactWriter
 from alphacore.execution.sandbox.base import CancellationToken, OutputSink, SandboxBackend
@@ -28,6 +29,7 @@ from alphacore.execution.tools.schemas import CostProgressRecord, ToolCallRecord
 
 _CONTROL_PREFIX = "__ALPHAAPOLLO_TOOL_ERROR__"
 _ARTIFACT_PREFIX = "__ALPHAAPOLLO_TOOL_ARTIFACT__"
+_READ_PAGE_PREFIX = "__ALPHAAPOLLO_READ_PAGE__"
 _ARTIFACT_PLACEHOLDER = "__ALPHAAPOLLO_TOOL_ARTIFACT_ID__"
 logger = logging.getLogger(__name__)
 
@@ -82,6 +84,7 @@ class WorkspaceTool:
             self.tool_id,
             backend=backend,
             artifact_store=artifact_store,
+            read_offset=request.arguments.get("offset", 1) if self.tool_id == "read" else None,
         )
 
 
@@ -91,10 +94,12 @@ def _normalize_workspace_record(
     *,
     backend: SandboxBackend,
     artifact_store: ArtifactWriter | None,
+    read_offset: int | None = None,
 ) -> ToolCallRecord:
     stderr_lines = record.stderr.splitlines()
     error_metadata: dict[str, str] | None = None
     artifact_path: str | None = None
+    read_page: dict[str, int] | None = None
     visible_lines: list[str] = []
     for line in stderr_lines:
         if record.exit_code == 2 and line.startswith(_CONTROL_PREFIX) and error_metadata is None:
@@ -125,6 +130,33 @@ def _normalize_workspace_record(
             ):
                 artifact_path = candidate_path
                 continue
+        if (
+            tool_id == "read"
+            and record.exit_code == 0
+            and line.startswith(_READ_PAGE_PREFIX)
+            and read_page is None
+        ):
+            try:
+                page = json.loads(line[len(_READ_PAGE_PREFIX) :])
+            except json.JSONDecodeError:
+                page = None
+            fields = {"offset", "total_lines", "shown_lines", "text_bytes"}
+            if isinstance(page, dict) and set(page) == fields | {"text_sha256"}:
+                expected = page.pop("text_sha256")
+                if (
+                    all(type(value) is int and value >= 0 for value in page.values())
+                    and 0 < page["offset"] == read_offset <= page["total_lines"]
+                    and page["offset"] + page["shown_lines"] <= page["total_lines"] + 1
+                    and "stdout" not in ((record.sandbox or {}).get("output_truncation") or {})
+                ):
+                    stdout = record.stdout.encode("utf-8")
+                    body = stdout[: page["text_bytes"]]
+                    if (
+                        len(body) == page["text_bytes"]
+                        and hashlib.sha256(body).hexdigest() == expected
+                    ):
+                        read_page = page
+                continue
         visible_lines.append(line)
 
     update: dict[str, Any] = {"tool_id": tool_id}
@@ -144,6 +176,11 @@ def _normalize_workspace_record(
             backend=backend,
             artifact_store=artifact_store,
         )
+    if read_page is not None:
+        sandbox = dict(record.sandbox or {})
+        sandbox["workspace_read_page"] = read_page
+        update["sandbox"] = sandbox
+        update["stderr"] = "\n".join(visible_lines)
     return record.model_copy(update=update)
 
 
@@ -187,12 +224,20 @@ def _attach_workspace_artifact(
                     type(exc).__name__,
                 )
     replacement = artifact_id or "unavailable"
-    update["stdout"] = record.stdout.replace(_ARTIFACT_PLACEHOLDER, replacement)
+    if tool_id == "read":
+        marker = f"Full output artifact: {_ARTIFACT_PLACEHOLDER}]"
+        if record.stdout.endswith(marker):
+            update["stdout"] = (
+                record.stdout.removesuffix(marker) + f"Full output artifact: {replacement}]"
+            )
+    else:
+        update["stdout"] = record.stdout.replace(_ARTIFACT_PLACEHOLDER, replacement)
 
 
 @dataclass(frozen=True, slots=True)
 class ReadTool(WorkspaceTool):
     tool_id: str = "read"
+    supports_read_page_metadata: ClassVar[bool] = True
 
     def validate_request(self, request: ToolRequest) -> str | None:
         return (

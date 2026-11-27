@@ -46,8 +46,9 @@ contracts for tool environments and records for Bio workloads.
 ### Storage and evidence
 
 📦 **Keep outputs you can verify later.** Save tool output by content hash, write
-run state atomically, or take a workspace or SQLite snapshot.
-[Storage contract](docs/storage-boundary.md) · [Artifact store](alphacore/artifacts/store.py)
+run state atomically, or take a workspace or SQLite snapshot. Diana indexes run
+observations in its native workspace.
+[Storage contract](docs/storage-boundary.md) · [Artifact store](alphacore/artifacts/store.py) · [Workspace capabilities](docs/native-workspace-capabilities.md)
 
 ### Identity and access
 
@@ -103,8 +104,7 @@ alphacore/
 ├── artifacts/          Types and storage for run outputs
 ├── interfaces/         Separate CLI, GUI and TUI projects
 ├── serving/            Separate HTTP inference gateway project
-├── inference/          Legacy Hugging Face import path
-└── services/           Optional observation service operations
+└── inference/          Legacy Hugging Face import path
 release/                Approved wheel manifests and registry descriptors
 scripts/                Build and verify wheels
 tests/                  Foundation tests

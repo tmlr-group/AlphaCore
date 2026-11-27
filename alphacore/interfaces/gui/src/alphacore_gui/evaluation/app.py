@@ -16,7 +16,6 @@ from alphacore.access import AccessDenied, AccessStore
 from alphacore.callouts import CalloutTargets
 from alphacore.generation.connections import ProviderGrants
 from alphacore.objectstores import ObjectStoreTargets
-from alphacore.observation_targets import ObservationTargets
 
 from .providers import load_diana
 
@@ -37,8 +36,6 @@ def create_app(
     object_targets=None,
     export_interval=0,
     export_token_ref="DIANA_EXPORT_TOKEN",
-    engine_status=None,
-    observation_targets=None,
     observation_interval=0,
     observation_token_ref="DIANA_OBSERVATION_TOKEN",
     evaluation_interval=0,
@@ -111,8 +108,6 @@ def create_app(
             object_targets,
             export_interval,
             export_token_ref,
-            engine_status,
-            observation_targets,
             observation_interval,
             observation_token_ref,
             evaluation_interval,
@@ -144,8 +139,6 @@ def _create_application(
     object_targets,
     export_interval,
     export_token_ref,
-    engine_status,
-    observation_targets,
     observation_interval,
     observation_token_ref,
     evaluation_interval,
@@ -167,22 +160,14 @@ def _create_application(
     if workspace_policy is not None and (
         not isinstance(workspace_policy, dict)
         or not {"providers", "callouts"} <= workspace_policy.keys()
-        or set(workspace_policy) - {"providers", "callouts", "objects", "observations"}
+        or set(workspace_policy) - {"providers", "callouts", "objects"}
         or not isinstance(workspace_policy["providers"], dict)
         or not isinstance(workspace_policy["callouts"], dict)
         or not isinstance(workspace_policy.get("objects", {}), dict)
-        or not isinstance(workspace_policy.get("observations", {}), dict)
     ):
         raise ValueError("workspace policy requires providers and callouts mappings")
     policy = workspace_policy or {"providers": {}, "callouts": {}}
     ObjectStoreTargets(object_targets)
-    ObservationTargets(observation_targets)
-    if any(
-        not isinstance(ids, list)
-        or any(not isinstance(name, str) or name not in (observation_targets or {}) for name in ids)
-        for ids in policy.get("observations", {}).values()
-    ):
-        raise ValueError("workspace observation grants must name configured destinations")
     if any(
         not isinstance(ids, list)
         or any(not isinstance(name, str) or name not in (object_targets or {}) for name in ids)
@@ -239,15 +224,6 @@ def _create_application(
                         },
                         resolve_credential=lambda name: dashboard.resolve_env_ref("$" + name),
                     )
-                    observations = ObservationTargets(
-                        {
-                            name: target
-                            for name, target in (observation_targets or {}).items()
-                            if access is None
-                            or name in policy.get("observations", {}).get(actor.workspace_id, [])
-                        },
-                        resolve_credential=lambda name: dashboard.resolve_env_ref("$" + name),
-                    )
 
                     def resolve_provider(name):
                         return (
@@ -261,11 +237,6 @@ def _create_application(
                         workspace_id=actor.workspace_id,
                         dashboard=dashboard,
                         resolve_credential=resolve_provider,
-                        **(
-                            {"engine_status": engine_status}
-                            if engine_status is not None and actor.workspace_id == workspace_id
-                            else {}
-                        ),
                         targets=targets,
                         **(
                             {
@@ -287,7 +258,6 @@ def _create_application(
                         object_targets=objects,
                         **(
                             {
-                                "observation_targets": observations,
                                 "observation_interval": observation_interval
                                 if actor.workspace_id == workspace_id
                                 else 0,
@@ -300,7 +270,7 @@ def _create_application(
                                 if access
                                 else None,
                             }
-                            if observation_targets or observation_interval
+                            if observation_interval
                             else {}
                         ),
                         export_interval=export_interval

@@ -6,6 +6,7 @@ import logging
 import math
 import secrets
 from dataclasses import dataclass
+from uuid import uuid4
 
 import httpx
 from starlette.applications import Starlette
@@ -197,6 +198,7 @@ def create_app(
 
     async def generate(request: Request):
         # One metadata line per request (never payloads); streams log when they end.
+        request_id = uuid4().hex
         record = {"tenant": None, "replica": None, "streamed": False}
         started = asyncio.get_running_loop().time()
 
@@ -206,8 +208,9 @@ def create_app(
                 failed = status != "client-disconnected" and not str(status).startswith("2")
                 request.app.state.usage.record(record["tenant"], failed)
             log.info(
-                "request %s tenant=%s replica=%s status=%s seconds=%.2f",
+                "request %s id=%s tenant=%s replica=%s status=%s seconds=%.2f",
                 request.path_params["operation"],
+                request_id,
                 record["tenant"],
                 record["replica"],
                 status,
@@ -220,6 +223,7 @@ def create_app(
         except asyncio.CancelledError:
             access("client-disconnected")
             raise
+        response.headers["x-request-id"] = request_id
         if not record["streamed"]:
             access(response.status_code)
         return response

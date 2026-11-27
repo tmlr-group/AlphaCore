@@ -47,23 +47,13 @@ def authenticated(tmp_path):
         configs_dir=tmp_path / "configs",
         identity_dir=identity.directory,
         workspace_id="alpha",
-        engine_status=lambda: {"ready": True, "release": "fixture-alpha-only"},
         object_targets={
             "archive": {"url": "http://127.0.0.1:9/objects", "credential_ref": "EXPORT_KEY"}
-        },
-        observation_targets={
-            "local-index": {
-                "base_url": "http://127.0.0.1:9",
-                "project_id": "alpha-project",
-                "public_key_ref": "OBS_PUBLIC",
-                "secret_key_ref": "OBS_SECRET",
-            }
         },
         workspace_policy={
             "providers": {},
             "callouts": {},
             "objects": {"alpha": ["archive"]},
-            "observations": {"alpha": ["local-index"]},
         },
     )
     with TestClient(app, base_url="http://127.0.0.1:8000") as client:
@@ -82,32 +72,37 @@ def operation(client, tokens, name, arguments=None, role="admin", workspace="alp
     )
 
 
-def test_engine_status_is_scoped_read_only_and_cannot_start_services(authenticated):
+def test_observation_index_keeps_scope_and_admission(authenticated):
     client, _, tokens = authenticated
-    alpha = operation(client, tokens, "engine.status", role="viewer")
-    assert alpha.status_code == 200 and alpha.json()["release"] == "fixture-alpha-only"
-    bravo = operation(client, tokens, "engine.status", workspace="bravo")
-    assert bravo.status_code == 200 and bravo.json() == {"configured": False, "autostart": False}
-    assert operation(client, tokens, "engine.start").status_code == 422
-    doctor = operation(client, tokens, "governance.doctor", role="viewer")
-    assert doctor.json()["engine"] == alpha.json()
-
-
-def test_observation_destinations_are_workspace_scoped_and_admin_admitted(authenticated):
-    client, _, tokens = authenticated
-    alpha = operation(client, tokens, "mirror.destinations", role="viewer")
-    assert alpha.status_code == 200 and alpha.json()[0]["project_id"] == "alpha-project"
-    assert operation(client, tokens, "mirror.destinations", workspace="bravo").json() == []
-    arguments = {
-        "source": {"kind": "run", "id": "saved"},
-        "destination": "local-index",
+    for workspace in ("alpha", "bravo"):
+        report = operation(client, tokens, "governance.doctor", workspace=workspace)
+        assert report.status_code == 200
+        assert report.json()["capabilities"]["observation_index"] == "available"
+        assert not report.json()["observations"]["polling_enabled"]
+    args = {
+        "source": {"kind": "run", "id": "alpha"},
+        "destination": "workspace",
         "request_id": "prepare-index",
     }
     for role in ("viewer", "reviewer", "editor"):
-        assert operation(client, tokens, "mirror.prepare", arguments, role=role).status_code == 403
-    assert operation(
-        client, tokens, "mirror.prepare", arguments, workspace="bravo"
-    ).status_code in {404, 422}
+        assert operation(client, tokens, "mirror.prepare", args, role=role).status_code == 403
+    response = operation(client, tokens, "mirror.prepare", args)
+    assert response.status_code == 200
+    stream = response.json()
+    sid = {"stream_id": stream["id"]}
+    collected = operation(
+        client,
+        tokens,
+        "mirror.collect",
+        {**sid, "expected_version": stream["version"], "request_id": "collect"},
+    )
+    assert collected.status_code == 200
+    flushed = operation(client, tokens, "mirror.flush", {**sid, "request_id": "flush"})
+    assert flushed.status_code == 200
+    result = operation(client, tokens, "observation.query", sid, role="viewer")
+    assert result.status_code == 200 and len(result.json()["items"]) == 1
+    assert "PRIVATE-alpha" not in result.text
+    assert operation(client, tokens, "observation.query", sid, workspace="bravo").status_code == 404
 
 
 def test_unauthenticated_and_cross_workspace_reads_fail(authenticated):

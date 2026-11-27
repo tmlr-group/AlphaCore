@@ -354,6 +354,7 @@ __all__ = [
     "match_action_capabilities",
     "require_action_capabilities",
     "vla_action_requirements",
+    "EEF_POSE_NAMED_ARMS_ACTION",
     "ROBOT_EPISODE_CAPABILITY",
     "RobotBackend",
     "RobotEpisode",
@@ -361,6 +362,7 @@ __all__ = [
     "RobotGeometryBackend",
     "RobotInspectionEpisode",
     "RobotProtocolError",
+    "implements_robot_backend",
     "is_robot_episode",
     "is_robot_inspection_episode",
 ]

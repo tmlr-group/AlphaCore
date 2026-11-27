@@ -23,7 +23,7 @@ type Stream = Revision<{
   queued_bytes: number;
   lag_bytes?: number;
   pending_tail_bytes?: number;
-}>;
+}> & { archived?: boolean };
 type Batch = {
   id: string;
   status: string;
@@ -32,9 +32,9 @@ type Batch = {
   scan_complete: boolean;
   last_verified_at?: string;
 };
-type Destination = { id: string; project_id: string };
+type Destination = { id: string };
 
-export default function RemoteIndex({
+export default function ObservationStreams({
   run,
   canManage,
 }: {
@@ -43,7 +43,6 @@ export default function RemoteIndex({
 }) {
   const [streams, setStreams] = useState<Stream[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
-  const [destination, setDestination] = useState("");
   const [kind, setKind] = useState<"run" | "execution">("run");
   const [execution, setExecution] = useState("");
   const [selected, setSelected] = useState("");
@@ -105,9 +104,9 @@ export default function RemoteIndex({
       setBusy(false);
     }
   }
-  const ready = canManage && !busy && !!current;
+  const ready = canManage && !busy && !!current && !current.archived;
   return (
-    <Card title="Remote indexing" size="small">
+    <Card title="Observation streams" size="small">
       <Space orientation="vertical" style={{ width: "100%" }}>
         {error && (
           <Alert
@@ -119,7 +118,7 @@ export default function RemoteIndex({
         )}
         {!destinations.length && (
           <Typography.Text type="secondary">
-            Remote indexing is not configured for this workspace.
+            Observation indexing is unavailable in this workspace.
           </Typography.Text>
         )}
         {canManage && destinations.length > 0 && (
@@ -129,7 +128,7 @@ export default function RemoteIndex({
             styles={{ item: { minWidth: 0, maxWidth: "100%" } }}
           >
             <Select
-              aria-label="Remote index source kind"
+              aria-label="Observation source kind"
               style={{ width: "min(340px, 75vw)", maxWidth: "100%" }}
               value={kind}
               disabled={busy}
@@ -144,7 +143,7 @@ export default function RemoteIndex({
             />
             {kind === "execution" ? (
               <Input
-                aria-label="Remote index execution ID"
+                aria-label="Observation execution ID"
                 value={execution}
                 disabled={busy}
                 onChange={(event) => setExecution(event.target.value)}
@@ -156,28 +155,15 @@ export default function RemoteIndex({
                 {run}
               </Typography.Text>
             )}
-            <Select
-              aria-label="Remote index destination"
-              value={destination || undefined}
-              disabled={busy}
-              placeholder="Admitted destination"
-              onChange={setDestination}
-              style={{ width: "min(240px, 75vw)", maxWidth: "100%" }}
-              options={destinations.map((target) => ({
-                value: target.id,
-                label: target.id,
-              }))}
-            />
             <Button
               disabled={
                 busy ||
-                !destination ||
                 (kind === "execution" && !execution.trim())
               }
               onClick={() =>
                 act("mirror.prepare", {
                   source: { kind, id: kind === "run" ? run : execution.trim() },
-                  destination,
+                  destination: destinations[0].id,
                 })
               }
             >
@@ -191,7 +177,7 @@ export default function RemoteIndex({
           styles={{ item: { minWidth: 0, maxWidth: "100%" } }}
         >
           <Select
-            aria-label="Remote index stream"
+            aria-label="Observation stream"
             value={selected || undefined}
             disabled={busy}
             onChange={setSelected}
@@ -199,14 +185,14 @@ export default function RemoteIndex({
             style={{ width: "min(420px, 78vw)", maxWidth: "100%" }}
             options={streams.map((row) => ({
               value: row.id,
-              label: `${row.content.source.kind}: ${row.content.source.id}`,
+              label: `${row.content.source.kind}: ${row.content.source.id}${row.archived ? " (archived)" : ""}`,
             }))}
           />
           <Button
             disabled={busy}
             onClick={() => setRefresh((value) => value + 1)}
           >
-            Refresh remote index
+            Refresh observation streams
           </Button>
         </Space>
         {current && (
@@ -231,11 +217,9 @@ export default function RemoteIndex({
               </Typography.Text>
             </Space>
             <Typography.Paragraph type="secondary">
-              Remote visibility is separate from job completion. These are
-              source index events; their timestamps do not replace missing
-              execution timing. A lost acknowledgement is reconciled before
-              another publication. Pausing stops new publication; already
-              admitted work retains its receipts.
+              {current.archived
+                ? "Historical index receipts. Create a new stream to index this source in the workspace."
+                : "Indexing records committed source events. Index time and job completion are tracked separately."}
             </Typography.Paragraph>
             <Space wrap>
               <Button
@@ -263,7 +247,7 @@ export default function RemoteIndex({
                 disabled={!ready || current.content.status !== "active"}
                 onClick={() => act("mirror.flush", { stream_id: current.id })}
               >
-                Flush remote index
+                Flush observation index
               </Button>
               <Button
                 disabled={!ready || current.content.status !== "active"}
@@ -277,8 +261,8 @@ export default function RemoteIndex({
                 }
               >
                 {current.content.enabled
-                  ? "Pause remote index"
-                  : "Resume remote index"}
+                  ? "Pause observation index"
+                  : "Resume observation index"}
               </Button>
               <Button
                 disabled={
@@ -288,7 +272,7 @@ export default function RemoteIndex({
                 }
                 onClick={() => act("mirror.purge", { stream_id: current.id })}
               >
-                Purge paused mirror
+                Purge paused index
               </Button>
             </Space>
             <Table<Batch>

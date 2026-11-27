@@ -14,9 +14,8 @@ runtime dependencies.
   and scoped NumPy safe-global allowance. All consumers must forward to this
   implementation to share that lock.
 - `robotics.sources.source(name, default_root=...)` accepts a caller-owned source
-  root. The explicit `ALPHACORE_ROBOTICS_SOURCES` setting takes precedence over
-  the preserved `ALPHAAPOLLO_ROBOTICS_SOURCES` alias. Apollo's compatibility
-  wrapper supplies its original checkout root; Diana supplies its own root.
+  root and honors `ALPHACORE_ROBOTICS_SOURCES` when set. Apollo's wrapper
+  supplies its original checkout root; Diana supplies its own root.
 - `bio.state_model` verifies model/checkpoint/runtime bindings. Public dataset
   mappings and split membership remain Diana-owned; selected recipe YAML stays
   with the application that selects it.
