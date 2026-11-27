@@ -290,12 +290,16 @@ alphacore/interfaces/tui/   Standalone terminal workbench and JSON operation cli
 alphacore/serving/           Optional inference gateway, pool and controller
 tests/                      Foundation contracts, provider checks and live opt-ins
 scripts/                    Build, validate and install first-party wheel sets
-artifacts/                  Selected wheel manifests and transport descriptors
+release/                    Selected wheel manifests and transport descriptors
 docs/                       Contracts, operating guides, migrations and run evidence
 .agents/skills/             Shared development workflows
 .github/                    CI and release automation
 pyproject.toml              Foundation build configuration and optional dependencies
 ```
+
+The CLI, GUI, TUI and serving gateway each have their own build configuration.
+Their source trees are excluded from the foundation distribution and from the
+foundation's editable content inventory.
 
 ## Development and validation
 

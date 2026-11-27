@@ -70,7 +70,7 @@ checkout and the approved wheelhouse for the selected combination. The
 
 Set `ALPHA_CORE_CHECKOUT` to the absolute path of that Core checkout and
 `ALPHA_WHEELHOUSE` to the approved wheel directory. The default is the reviewed
-[mac-metal-20261115-cef5e2ef1d22 manifest](../artifacts/mac-metal-20261115-cef5e2ef1d22.json). Set
+[mac-metal-20261115-cef5e2ef1d22 manifest](../release/mac-metal-20261115-cef5e2ef1d22.json). Set
 `ALPHA_MANIFEST` to an absolute path when your workload specifies a different
 reviewed manifest. Use the selected workload's table to set `alpha_packages`
 and the Bash array `alpha_requirements`. This example selects Core CLI help.
@@ -89,7 +89,7 @@ commands leave the new environment active in that shell.
 
 <!-- quickstart-check: install-wheel-profile -->
 ```bash
-alpha_manifest="${ALPHA_MANIFEST:-$ALPHA_CORE_CHECKOUT/artifacts/mac-metal-20261115-cef5e2ef1d22.json}"
+alpha_manifest="${ALPHA_MANIFEST:-$ALPHA_CORE_CHECKOUT/release/mac-metal-20261115-cef5e2ef1d22.json}"
 quick_root="$(mktemp -d "${TMPDIR:-/tmp}/alpha-quickstart.XXXXXXXX")" &&
 python3 -m venv "$quick_root/env" &&
 . "$quick_root/env/bin/activate" &&
@@ -148,7 +148,7 @@ python3 scripts/check_quickstarts.py \
   --diana ../AlphaDiana-dev \
   --apollo ../AlphaApollo-v3-dev \
   --hebe ../AlphaHebe-dev \
-  --manifest artifacts/mac-metal-20261115-cef5e2ef1d22.json \
+  --manifest release/mac-metal-20261115-cef5e2ef1d22.json \
   --wheelhouse /absolute/path/to/approved/wheels \
   --output /absolute/path/to/new-quickstart-evidence \
   --offline
