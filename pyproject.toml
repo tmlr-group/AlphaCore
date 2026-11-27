@@ -51,6 +51,8 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py310"
 line-length = 100
+# The nested applications are separate projects and can be linted explicitly.
+extend-exclude = ["alphacore/interfaces", "alphacore/serving"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
