@@ -419,23 +419,30 @@ def test_each_request_logs_one_metadata_line(caplog):
                 transport=httpx.ASGITransport(app), base_url="http://gateway"
             ) as client:
                 headers = {"authorization": "Bearer k"}
-                await client.post(
+                nonstreamed = await client.post(
                     "/v1/chat/completions", headers=headers, json={"model": "logical"}
                 )
-                await client.post(
+                streamed = await client.post(
                     "/v1/chat/completions",
                     headers=headers,
                     json={"model": "logical", "stream": True},
                 )
-                await client.post("/v1/chat/completions", json={"model": "logical"})
+                unauthorized = await client.post("/v1/chat/completions", json={"model": "logical"})
+                return nonstreamed, streamed, unauthorized
 
     with caplog.at_level("INFO", logger="alphacore_serving.gateway"):
-        run(check())
+        responses = run(check())
+    request_ids = [response.headers["x-request-id"] for response in responses]
+    assert len(set(request_ids)) == 3
     lines = [record.getMessage() for record in caplog.records]
     assert len(lines) == 3
-    assert lines[0].startswith("request chat/completions tenant=a replica=r1 status=200")
-    assert lines[1].startswith("request chat/completions tenant=a replica=r1 status=200")
-    assert lines[2].startswith("request chat/completions tenant=None replica=None status=401")
+    metadata = (
+        "tenant=a replica=r1 status=200",
+        "tenant=a replica=r1 status=200",
+        "tenant=None replica=None status=401",
+    )
+    for line, request_id, expected in zip(lines, request_ids, metadata, strict=True):
+        assert line.startswith(f"request chat/completions id={request_id} {expected}")
     assert all("logical" not in line for line in lines)
 
 

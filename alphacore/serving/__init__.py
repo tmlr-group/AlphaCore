@@ -1,6 +1,4 @@
 """Source directory for the independently installed inference gateway."""
 
-raise ModuleNotFoundError(
-    "Install alphacore-serving and import alphacore_serving.",
-    name=__name__,
-)
+# The project installs as alphacore_serving.
+__path__ = []

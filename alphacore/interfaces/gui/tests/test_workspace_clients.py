@@ -125,9 +125,9 @@ def test_cli_machine_gate_uses_canonical_http_outcome(
     from alphacore_cli.workspace import main
     from alphadiana.benchmarks.base import BenchmarkTask
     from alphadiana.harness.base import AgentResponse
-    from alphadiana.services.research.gates import GateWorkspace
     from alphadiana.results.store import ResultStore
     from alphadiana.scorer.base import ScoreResult
+    from alphadiana.services.research.gates import GateWorkspace
 
     url, authority, admin, viewer = workspace_server
     root = authority.root_for("one")
@@ -210,9 +210,7 @@ def test_official_mcp_stdio_conformance_and_live_revocation(workspace_server, tm
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
-    url, identity, admin, viewer = workspace_server
-
-    from alphadiana.services.research.indexing import ObservationIndex
+    url, identity, _, viewer = workspace_server
 
     root = identity.root_for("one")
     (root / "indexed.jsonl").write_text(
@@ -227,10 +225,10 @@ def test_official_mcp_stdio_conformance_and_live_revocation(workspace_server, tm
         )
         + "\n"
     )
-    ObservationIndex(root, actor=admin).step(
-        run_id="indexed",
-        expected_version=0,
-        request_id="prepare-index",
+    credentials = identity.login("admin", "admin-fixture-password")
+    WorkspaceClient(url, workspace_id="one", token=credentials["token"]).execute(
+        "index.step",
+        {"run_id": "indexed", "expected_version": 0, "request_id": "prepare-index"},
     )
 
     async def exercise():
