@@ -39,7 +39,7 @@ import SourceIO from "../research/SourceIO";
 import SourcePrices from "../research/SourcePrices";
 import { operation } from "../workspace/client";
 import ObservationIndex from "../research/ObservationIndex";
-import RemoteIndex from "../research/RemoteIndex";
+import ObservationStreams from "../research/ObservationStreams";
 import Discussions from "../research/Discussions";
 import { useWorkspace } from "../workspace/useWorkspace";
 
@@ -379,7 +379,7 @@ export default function ResearchPage() {
               <Row gutter={[16, 16]}>
                 {run && allowed("mirror.streams") && (
                   <Col xs={24}>
-                    <RemoteIndex
+                    <ObservationStreams
                       key={run}
                       run={run}
                       canManage={allowed("mirror.prepare")}

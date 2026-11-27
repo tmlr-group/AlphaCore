@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from alphacore.generation.base import GenerationError
 from alphacore.generation.dispatch import _provider_finished, _provider_rejected, _provider_started
-from alphacore.generation.gateway import gateway_response_identity
+from alphacore.generation.response_identity import response_identity
 
 
 def receive_stream(client, kwargs, request, observer, timeout, control=None):
@@ -47,11 +47,9 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
         except Exception as error:
             _provider_rejected(error)
             raise
-        gateway = gateway_response_identity(
-            getattr(getattr(stream, "response", None), "headers", None)
-        )
-        if gateway:
-            emit("gateway_response_received", gateway=gateway)
+        identity = response_identity(getattr(getattr(stream, "response", None), "headers", None))
+        if identity:
+            emit("provider_response_received", response_identity=identity)
         for chunk in stream:
             if control is not None:
                 control.check()
@@ -157,9 +155,7 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
             id=response_id,
             model=model,
             usage=usage,
-            gateway_identity=gateway_response_identity(
-                getattr(getattr(stream, "response", None), "headers", None)
-            ),
+            response_identity=identity,
             choices=[SimpleNamespace(message=message, finish_reason=finish)],
             stream_timing={
                 "first_text_s": first_text,
@@ -170,11 +166,9 @@ def receive_stream(client, kwargs, request, observer, timeout, control=None):
         )
     except Exception as error:
         if stream is None:
-            gateway = gateway_response_identity(
-                getattr(getattr(error, "response", None), "headers", None)
-            )
-            if gateway:
-                emit("gateway_response_received", gateway=gateway)
+            identity = response_identity(getattr(getattr(error, "response", None), "headers", None))
+            if identity:
+                emit("provider_response_received", response_identity=identity)
         emit("generation_failed")
         raise
     finally:

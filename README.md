@@ -202,11 +202,11 @@ task, simulator or service, action budget and result interpretation.
   and model-visible media limits. [Artifact store](alphacore/artifacts/store.py) ·
   [Artifact records](alphacore/artifacts/schemas.py) · [Media limits](alphacore/media.py)
 
-The [published AlphaCore 0.1.4 build](docs/development/compatibility.md#mac-metal-20261115-cef5e2ef1d22)
-also includes typed observation and trace records, configured HTTP object and
-observation destinations, gateway response identity capture, and an optional
-rootless Podman profile for Langfuse storage. [0.1.4 service guide](https://github.com/tmlr-group/AlphaCore/blob/16435f677648fb8239fe5eb8738fde25d385a419/docs/langfuse-services.md) ·
-[0.1.4 source](https://github.com/tmlr-group/AlphaCore/tree/16435f677648fb8239fe5eb8738fde25d385a419/src/alphacore)
+AlphaCore encodes bounded observation batches. AlphaDiana indexes committed
+run and execution records in its workspace, under the same identity and backup
+authority as its other evidence. AlphaCore serving routes model requests and
+returns a request ID for correlation.
+[Workspace capabilities](docs/native-workspace-capabilities.md)
 
 ### Identity and access
 

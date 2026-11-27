@@ -1,6 +1,6 @@
 """Installed native queue, multimodal IO, prices and evaluator acceptance.
 
-Only constructed sources and a loopback Langfuse profile are used. No models.
+Only constructed local sources are used. No models.
 """
 
 from __future__ import annotations
@@ -25,15 +25,13 @@ def main():
     import httpx
     import uvicorn
     from alphacore_gui.evaluation.app import create_app
-    from alphadiana.review import contracts
+    from alphadiana.results.review import contracts
     from playwright.sync_api import expect, sync_playwright
 
     import alphacore
-    from alphacore.services.langfuse import LangfuseProfile
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--engine-profile", type=Path, required=True)
     parser.add_argument("--installed", action="store_true")
     args = parser.parse_args()
     if args.installed:
@@ -165,25 +163,7 @@ def main():
         for i in range(205)
     )
     (root / "queue.jsonl").write_bytes(queue_raw)
-    keys = LangfuseProfile(args.engine_profile)._values()
-    dotenv = args.output / "server.env"
-    dotenv.write_text(
-        "OBS_PUBLIC=" + keys["public_key"] + "\nOBS_SECRET=" + keys["secret_key"] + "\n"
-    )
-    dotenv.chmod(0o600)
-    app = create_app(
-        results_dir=root,
-        configs_dir=args.output / "configs",
-        dotenv_path=dotenv,
-        observation_targets={
-            "local": {
-                "base_url": "http://127.0.0.1:19300",
-                "project_id": keys["project_id"],
-                "public_key_ref": "OBS_PUBLIC",
-                "secret_key_ref": "OBS_SECRET",
-            }
-        },
-    )
+    app = create_app(results_dir=root, configs_dir=args.output / "configs")
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     sock.listen()
@@ -287,7 +267,9 @@ def main():
         errors = []
         remote_requests = []
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
+            browser = playwright.chromium.launch(
+                headless=True, channel="chrome", chromium_sandbox=True
+            )
             page = browser.new_page(viewport={"width": 1440, "height": 1000})
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on(
@@ -381,8 +363,6 @@ def main():
             )
             assert operation("pricing.report", {"report_id": frozen_report["id"]}) == frozen_report
             page.goto(f"http://127.0.0.1:{port}/research?run=queue")
-            page.get_by_label("Remote index destination", exact=True).click()
-            page.get_by_text("local", exact=True).last.click()
             page.get_by_role("button", name="Create index stream", exact=True).click()
             expect(
                 page.get_by_role("button", name="Collect source batch", exact=True)
@@ -408,25 +388,25 @@ def main():
                     break
                 time.sleep(0.2)
             else:
-                raise AssertionError("remote queue did not drain")
+                raise AssertionError("observation queue did not drain")
             expect(page.get_by_text("205 / 205 source events verified", exact=True)).to_be_visible()
-            page.get_by_role("button", name="Pause remote index", exact=True).click()
+            page.get_by_role("button", name="Pause observation index", exact=True).click()
             expect(
-                page.get_by_role("button", name="Resume remote index", exact=True)
+                page.get_by_role("button", name="Resume observation index", exact=True)
             ).to_be_visible()
             for i in range(150):
                 with page.expect_response(
                     lambda response: response.url.endswith("/operations/mirror.purge")
                 ):
-                    page.get_by_role("button", name="Purge paused mirror", exact=True).click()
+                    page.get_by_role("button", name="Purge paused index", exact=True).click()
                 if operation("mirror.stream", {"stream_id": sid})["content"]["status"] == "purged":
                     break
                 time.sleep(0.2)
             else:
-                raise AssertionError("owned mirror deletion not visible")
+                raise AssertionError("observation index deletion not visible")
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_function("document.documentElement.scrollWidth <= 391")
-            page.screenshot(path=str(args.output / "remote-mobile.png"), full_page=True)
+            page.screenshot(path=str(args.output / "observation-mobile.png"), full_page=True)
             assert page.evaluate("document.documentElement.scrollWidth") <= 391
             page.goto(f"http://127.0.0.1:{port}/studio?tab=evaluators")
             # Studio tab uses the router's canonical label; open it if needed.
@@ -459,7 +439,7 @@ def main():
             "real_backend": True,
             "models": 0,
             "source_unchanged": True,
-            "remote_queue_visible": 205,
+            "workspace_index_visible": 205,
             "paused_purged": True,
             "large_unicode_download_exact": True,
             "image_audio_video_blob_preview": True,

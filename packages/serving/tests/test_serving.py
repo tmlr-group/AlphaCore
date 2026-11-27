@@ -202,6 +202,7 @@ def test_gateway_auth_model_policy_and_real_payload_passthrough():
                     },
                 )
                 assert response.status_code == 200 and response.json()["model"] == "logical"
+                assert len(response.headers["x-request-id"]) == 32
                 assert seen == [
                     {
                         "model": "model",
