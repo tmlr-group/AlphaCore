@@ -154,13 +154,13 @@ python3 scripts/check_quickstarts.py \
   --offline
 ```
 
-Omitting `--manifest` selects the November 15 manifest shown above. Pass the
-earlier `mac-metal-20261113.json` explicitly to reproduce its check with the
-matching wheelhouse. `--offline` uses uv's populated cache for ordinary
-dependencies. Omit that flag
-to use the configured package index. Each of the five paths creates its own
-temporary virtual environment. Foundation uses the editable Core checkout.
-The CLI, Diana, Apollo and Hebe use the profile's approved wheels.
+Omitting `--manifest` selects the November 15 manifest shown above. For a
+historical run, use the checker and documentation from that run with its
+matching manifest and wheelhouse. `--offline` uses uv's populated cache for
+ordinary dependencies. Omit that flag to use the configured package index.
+Each path creates its own temporary virtual environment. Foundation uses the
+editable Core checkout. The CLI, Diana, Apollo and Hebe use the profile's
+approved wheels.
 
 Pass a Hebe checkout containing the current Quickstart documentation and the
 commit listed in the selected manifest's `packages.alphahebe.source.revision`.
@@ -170,10 +170,10 @@ If the checkout is shallow, fetch the manifest's exact Hebe revision before
 running the checker.
 
 Read `report.json` in the output directory for the five pass/fail results,
-the checkout revisions, Hebe workload revision, document hashes, Python and package versions,
-and the selected manifest hashes. Each case directory retains the extracted
-commands, execution log, environment metadata and the key artifacts used to
-check the result. The four wheel-based paths also retain the manifest and
+checkout revisions, the Hebe workload revision, document hashes, Python and
+package versions, and the selected manifest hashes. Each case directory
+retains the extracted commands, execution log, environment metadata and the
+key artifacts used to check the result. The four wheel-based paths also retain the manifest and
 wheel verification receipt. Temporary environments are cleaned up after the
 check. The command exits nonzero if any path fails.
 
