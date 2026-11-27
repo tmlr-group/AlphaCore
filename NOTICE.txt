@@ -1,5 +1,7 @@
 AlphaCore
 
+Source attributions
+
 The streaming file_sha256 implementation was extracted from AlphaApollo
 common/generation/local.py at a7697092b32cbdef519597c76f1edda128c7b99e
 (Apache License 2.0). AlphaDiana harness/pi/harbor_results.py at
@@ -68,3 +70,32 @@ alphacore/execution/local.py were extracted from AlphaDiana
 7400d50ef8d62fd8d1e5a86874728111a4434580 under Apache License 2.0.
 Evaluation sandbox registration, typed evaluation results, configured API
 version environment variables, and workload policy remain Diana-owned.
+
+Third-party notices
+
+The tail truncation and streaming output accumulation in
+alphacore.execution.output were first adapted to Python in AlphaApollo
+from earendil-works/pi at edbf941dad7f94edcf028f254db311b0efe44b6f.
+The upstream MIT license follows.
+
+MIT License
+
+Copyright (c) 2025 Mario Zechner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
