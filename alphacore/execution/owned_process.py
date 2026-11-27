@@ -47,8 +47,17 @@ def _stream(name: str, value):
     os.fstat(descriptor)
 
 
-class _ExitObserver:
-    """Observe exit without calling a reaping Popen method."""
+class ChildExitObserver:
+    """Observe one exclusively owned child without reaping it.
+
+    Create before spawning when possible, then call ``attach(pid)`` with the
+    unreaped child. ``wait(timeout, args)`` returns on exit or raises
+    ``subprocess.TimeoutExpired``; a zero timeout provides a nonblocking probe.
+    Exit status remains available to the sole reaper after group settlement.
+    Linux uses waitid/WNOWAIT and macOS can use kqueue/NOTE_EXIT. The caller
+    closes this observer and retains responsibility for child/group cleanup.
+    Custom SIGCHLD reapers and concurrent waitpid calls are unsupported.
+    """
 
     def __init__(self):
         self.pid = None
@@ -303,7 +312,7 @@ def run_process_group(
         raise ValueError("cancelled must be callable")
     if cancelled is not None and cancelled():
         raise InterruptedError("Owned process execution cancelled")
-    observer = _ExitObserver()
+    observer = ChildExitObserver()
     try:
         process = subprocess.Popen(
             command,
