@@ -36,7 +36,7 @@ def test_passes_exact_configuration_to_versioned_public_operation(monkeypatch):
     provider = SimpleNamespace(IMPROVEMENT_SERVICE_API_VERSION=1, run_hf_training=operation)
 
     def load(name):
-        assert name == "alphahebe.improvement_service.api"
+        assert name == "alphahebe.api"
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)
