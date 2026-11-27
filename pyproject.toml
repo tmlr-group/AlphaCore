@@ -42,7 +42,7 @@ exclude = [
 alphacore = ["py.typed"]
 "alphacore.artifacts" = ["json/*.json"]
 "alphacore.execution.tools" = ["json/*.json"]
-"alphacore.environments.robotics" = ["versions.json"]
+"alphacore.environments.robotics" = ["README.md", "versions.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
