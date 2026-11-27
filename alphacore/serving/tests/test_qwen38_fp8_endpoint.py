@@ -1,4 +1,4 @@
-"""Regression tests for the macOS FP8 context probe's HTTP error handling."""
+"""Regression tests for the Qwen3.8 FP8 endpoint probe's HTTP error handling."""
 
 import importlib.util
 import io
@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts/measure_macos_fp8.py"
+SCRIPT = Path(__file__).resolve().parents[3] / "alphacore/serving/benchmarks/measure_qwen38_fp8_endpoint.py"
 spec = importlib.util.spec_from_file_location("measure_macos_fp8", SCRIPT)
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)

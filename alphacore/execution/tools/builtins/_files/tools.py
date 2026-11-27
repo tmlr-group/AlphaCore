@@ -24,7 +24,7 @@ from alphacore.execution.tools.builtins._files.command import (
     non_empty_string_problem,
     optional_integer_problem,
 )
-from alphacore.execution.tools.builtins._shell.bash import BashTool
+from alphacore.execution.tools.builtins.bash import BashTool
 from alphacore.execution.tools.schemas import CostProgressRecord, ToolCallRecord
 
 _CONTROL_PREFIX = "__ALPHAAPOLLO_TOOL_ERROR__"

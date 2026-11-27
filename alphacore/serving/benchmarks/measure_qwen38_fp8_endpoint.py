@@ -1,4 +1,4 @@
-"""Measure the local FP8 endpoint and check retrieval near its context limit."""
+"""Measure the Qwen3.8 FP8 HTTP endpoint and its retrieval context limit."""
 
 import argparse
 import json

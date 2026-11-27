@@ -73,7 +73,14 @@ def observation(*, trace_id, span_id, name, start_ns, end_ns, attributes, parent
     }
 
 
-def envelope(observations):
+def envelope(observations, *, service_name="diana.native"):
+    """Encode spans with the application's explicit service identity.
+
+    The historical default preserves existing callers and persisted Diana
+    batches. Applications sharing this encoder should pass their service name.
+    """
+    if not isinstance(service_name, str) or not service_name.strip() or len(service_name) > 512:
+        raise ValueError("OTLP service name requires 1–512 nonblank characters")
     if not isinstance(observations, list) or not 1 <= len(observations) <= 100:
         raise ValueError("OTLP batch requires 1–100 admitted observations")
     ids = [(row["traceId"], row["spanId"]) for row in observations]
@@ -83,9 +90,7 @@ def envelope(observations):
         "resourceSpans": [
             {
                 "resource": {
-                    "attributes": [
-                        {"key": "service.name", "value": {"stringValue": "diana.native"}}
-                    ]
+                    "attributes": [{"key": "service.name", "value": {"stringValue": service_name}}]
                 },
                 "scopeSpans": [
                     {

@@ -33,7 +33,7 @@ AlphaApollo owns prompt and workflow composition, solving and verification
 policy, and local profile recipes. AlphaHebe consumes native generation facts
 through AlphaApollo's optional public runtime port and owns the training
 lifecycle. AlphaCore also provides the OpenPI client and the separately
-installed inference gateway. [OpenPI client](../alphacore/generation/vla/) ·
+installed inference gateway. [OpenPI client](../alphacore/generation/vla) ·
 [Serving package](../alphacore/serving/README.md)
 
 ## Validation
@@ -67,3 +67,11 @@ tokenizer replies that must never dispatch a completion. No SDK pin was changed.
 Evidence: `core-sdk/py310-real-openai-generation` and
 `core-sdk/py313-real-openai-generation`; frozen installed-wheel checks are recorded
 separately with the exact artifact identity.
+
+## Related runtime contracts
+
+[Concurrency and cancellation](execution-concurrency.md),
+[generation dispatch](generation-dispatch.md),
+[process records](process-records.md) and
+[process-group settlement](process-group-settlement.md) describe resource ownership,
+admission, cancellation and cleanup.

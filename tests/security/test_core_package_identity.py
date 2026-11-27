@@ -96,5 +96,5 @@ for module in modules:
     else:
         raise AssertionError(module + ' is a standalone project')
 """
-    repo = Path(__file__).resolve().parents[1]
+    repo = Path(__file__).resolve().parents[2]
     subprocess.run([sys.executable, "-c", code], check=True, cwd=repo)

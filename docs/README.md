@@ -66,14 +66,16 @@ transport.
 
 | Area | Contract | Source |
 | --- | --- | --- |
-| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../alphacore/generation/) · [`generation/huggingface.py`](../alphacore/generation/huggingface.py) |
-| [Tools and execution](../README.md#tools-and-execution) | Tool dispatch, permissions, process identity, and container lifecycle. [Execution boundary](execution-boundary.md) · [Owned processes](process-extraction.md) · [Container runtime](container-runtime.md) · [Podman loopback](refactor/podman-loopback-network.md) | [`execution/`](../alphacore/execution/) · [`process.py`](../alphacore/execution/process_records.py) |
-| [Memory](../README.md#memory) | Scope, retention, providers, and shutdown. [Scoped memory](memory-boundary.md) | [`memory/`](../alphacore/memory/) |
-| [Environments](../README.md#environments) | Initialization, steps, sessions, and tool capabilities. [Shared environment contracts](environment-contracts.md) | [`environments/`](../alphacore/environments/) |
-| [Storage and evidence](../README.md#storage-and-evidence) | Leases, writes, artifact paths, and snapshots. [Owned storage](storage-boundary.md) | [`storage.py`](../alphacore/storage/files.py) · [`artifacts/`](../alphacore/artifacts/) · [`workspace/snapshot.py`](../alphacore/execution/working_directories/snapshot.py) |
-| [Identity and access](../README.md#identity-and-access) | Trusted wheel identities, workspace credentials, and configured HTTP destinations. [Manifest and approval boundary](package-combinations.md#manifest-and-approval-boundary) | [`identity.py`](../alphacore/security/package_verification.py) · [`access.py`](../alphacore/security/accounts_and_permissions.py) · [`callouts.py`](../alphacore/http_targets/event_delivery.py) |
+| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Generation dispatch](generation-dispatch.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../alphacore/generation) · [`generation/huggingface.py`](../alphacore/generation/huggingface.py) |
+| [Tools and execution](../README.md#tools-and-execution) | Tool dispatch, permissions, process identity, and container lifecycle. [Execution boundary](execution-boundary.md) · [Concurrency and cancellation](execution-concurrency.md) · [Process-group settlement](process-group-settlement.md) · [Owned processes](process-records.md) · [Container runtime](container-runtime.md) · [Podman loopback](podman-loopback-network.md) | [`execution/`](../alphacore/execution) · [`process_records.py`](../alphacore/execution/process_records.py) |
+| [Memory](../README.md#memory) | Scope, retention, providers, and shutdown. [Scoped memory](memory-boundary.md) | [`memory/`](../alphacore/memory) |
+| [Environments](../README.md#environments) | Initialization, steps, sessions, and tool capabilities. [Shared environment contracts](environment-contracts.md) | [`environments/`](../alphacore/environments) |
+| [Storage and evidence](../README.md#storage-and-evidence) | Leases, writes, artifact paths, and snapshots. [Owned storage](storage-boundary.md) | [`storage/files.py`](../alphacore/storage/files.py) · [`artifacts/`](../alphacore/artifacts) · [`working_directories/snapshot.py`](../alphacore/execution/working_directories/snapshot.py) |
+| [Identity and access](../README.md#identity-and-access) | Trusted wheel identities, workspace credentials, and configured HTTP destinations. [Manifest and approval boundary](package-combinations.md#manifest-and-approval-boundary) | [`package_verification.py`](../alphacore/security/package_verification.py) · [`accounts_and_permissions.py`](../alphacore/security/accounts_and_permissions.py) · [`event_delivery.py`](../alphacore/http_targets/event_delivery.py) |
 
 For native observation, recovery and inference entry points, see [Workspace capabilities](native-workspace-capabilities.md).
+The [workspace MCP contract](workspace-mcp-contract.md) describes service-owned
+tool annotations and application trace identities.
 
 ## Development and troubleshooting
 
@@ -81,8 +83,8 @@ For native observation, recovery and inference entry points, see [Workspace capa
 | --- | --- |
 | A CLI or UI launches but its backend operation is unavailable | Confirm the installed backend distribution and API version using the owning [application guide](#applications). Check the installed closure against the manifest. |
 | Wheel names look right but validation fails | Check the manifest SHA-256, selected distribution and wheel directory. Follow [local wheel validation](package-combinations.md#validate-local-wheels) for archive, metadata and RECORD checks. |
-| A rootless Podman workload cannot reach a host model service | Review the bounded container profile and its [explicit loopback grant](refactor/podman-loopback-network.md). Backend configuration owns endpoint selection. |
-| A worker disappears without a terminal result | Read the owning backend's recovery contract and AlphaCore's [owned-process boundary](process-extraction.md). Confirm the ownership records and observed process identity before acting. |
+| A rootless Podman workload cannot reach a host model service | Review the bounded container profile and its [explicit loopback grant](podman-loopback-network.md). Backend configuration owns endpoint selection. |
+| A worker disappears without a terminal result | Read the owning backend's recovery contract and AlphaCore's [owned-process boundary](process-records.md). Confirm the ownership records and observed process identity before acting. |
 | You changed a public mechanism or a packaged schema | Run the affected foundation tests, the [wheel check](../README.md#development-and-validation) and the matching consumer contract. |
 
 Use [development skills](../SKILLS.md) to select the contribution workflow and
@@ -94,9 +96,9 @@ its own fixture. Keep those measurements with their environment and workload.
 
 - [Canonical client migration](migrations/canonical-only-clients.md) lists removed
   imports and commands with their current owners.
-- The [four-repository migration map](refactor/migration-map.md) traces the
+- The [four-repository migration map](migrations/shared-components.md) traces the
   execution, evaluation, interaction and training ownership moves.
-- [Upgrade and rollback](refactor/upgrade-and-rollback.md) explains how to prepare
+- [Upgrade and rollback](migrations/upgrade-and-rollback.md) explains how to prepare
   a replacement environment, check state compatibility, and restore an earlier
   verified combination with its matching state.
 
@@ -105,7 +107,7 @@ its own fixture. Keep those measurements with their environment and workload.
 | Record | Scope |
 | --- | --- |
 | [Compatibility register](development/compatibility.md) | Canonical index of measured wheel combinations and limitations. |
-| [Structural validation](validation/) | Revision-bound Mac structure and canonical-only results. |
+| [Structural validation](validation) | Revision-bound Mac structure and canonical-only results. |
 | [Foundation acceptance](foundation-acceptance.md) and [installed applications](local-application-acceptance.md) | Earlier extraction and application qualification at the recorded candidates. |
 | [macOS FP8 measurements](macos-fp8-validation.md) | One model/profile's throughput, context limits and platform scope. |
-| [Refactor records](refactor/README.md) | Historical AlphaCore and consumer delivery checkpoints, platform qualification, and still-relevant operating references. |
+| [Historical record index](history/README.md) | Revision-bound delivery checkpoints, platform qualification and retained receipts. |

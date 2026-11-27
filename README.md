@@ -28,7 +28,7 @@ and cleanup of owned processes.
 
 Apollo checks tool grants and supplies the workspace, sandbox and limits. Core's
 `BashTool` runs the authorized command through that sandbox.
-[Bash executor](alphacore/execution/tools/builtins/_shell/bash.py)
+[Bash executor](alphacore/execution/tools/builtins/bash.py)
 
 ### Memory
 

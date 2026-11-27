@@ -363,3 +363,16 @@ fairness, KV/preemption and startup/drain/resource comparisons belong to Diana.
 Four tiny requests to one engine are not that comparison, physical replica
 scaling evidence or an autoscaling qualification. Linux and NVIDIA tests were
 explicitly excluded from this task; historical #19 remains tied to its host.
+
+## Non-reaping process observation
+
+Serving owns its asynchronous `ProcessResource` allocate/release/supervisor
+lifecycle and ships its exit observer with the standalone serving wheel. Core
+exposes `ChildExitObserver` for its foundation callers. The serving implementation
+retains this small platform mechanism so the current serving distribution can
+install with its declared HTTP/process dependencies. Sharing the Core observer
+requires a versioned foundation dependency that guarantees that API.
+
+Changes to this mechanism require Linux and macOS exit, cancellation, release
+retry and leader/descendant cleanup checks. The synchronous Core process-group
+runner and asynchronous Serving resource have distinct lifecycle contracts.

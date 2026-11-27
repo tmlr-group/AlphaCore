@@ -7,6 +7,7 @@ from importlib import import_module
 import pytest
 
 MODULES = [
+    ("execution.tools.builtins._shell.bash", "execution.tools.builtins.bash"),
     ("access", "security.accounts_and_permissions"),
     ("identity", "security.package_verification"),
     ("immutable", "readonly_mapping"),

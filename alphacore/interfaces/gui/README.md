@@ -160,4 +160,4 @@ provider modules are not loaded. Optional provider extras declare the supported
 version ranges without making the base GUI depend on a business package.
 See [the migration map](../../../docs/migrations/canonical-only-clients.md).
 
-Saved workflow inspection, search and source-bound links are documented in [workflow-inspector.md](workflow-inspector.md).
+Saved workflow inspection, search and source-bound links are documented in the [workflow inspection guide](docs/workflow-inspection.md).

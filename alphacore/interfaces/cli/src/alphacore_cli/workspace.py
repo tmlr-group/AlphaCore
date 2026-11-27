@@ -35,7 +35,11 @@ def main(argv=None):
             from alphacore.workspace_client.mcp_server import serve
 
             asyncio.run(
-                serve(client, operations=args.operations.split(",") if args.operations else None)
+                serve(
+                    client,
+                    operations=args.operations.split(",") if args.operations else None,
+                    server_name="diana-native-workspace",
+                )
             )
             return 0
         if args.command == "capabilities":

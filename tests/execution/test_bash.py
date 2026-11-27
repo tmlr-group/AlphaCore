@@ -5,7 +5,7 @@ import pytest
 from alphacore.artifacts.store import ArtifactStore
 from alphacore.execution.sandbox.base import SandboxBackend
 from alphacore.execution.tools.base import ToolRequest
-from alphacore.execution.tools.builtins._shell.bash import BashTool
+from alphacore.execution.tools.builtins.bash import BashTool
 from alphacore.execution.tools.schemas import ToolCallRecord
 
 
