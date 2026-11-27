@@ -52,9 +52,9 @@ compatible backend and follow its workload guide.
 
 ### Shared inference serving
 
-[Serving](../packages/serving/README.md) covers package installation,
+[Serving](../alphacore/serving/README.md) covers package installation,
 authentication, explicit replica admission, draining and durable controller
-recovery. Its [service mode](../packages/serving/README.md#run-a-shared-pool-as-a-service)
+recovery. Its [service mode](../alphacore/serving/README.md#run-a-shared-pool-as-a-service)
 runs per-host gateways over shared vLLM engines with load-aware routing, health
 eviction and conversation affinity. The [restart witness](refactor/serving-restart-recovery-mac-20261114.md)
 records the measured Mac topology and cleanup. [qpool](qpool.md) shows every

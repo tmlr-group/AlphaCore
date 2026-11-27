@@ -4,3 +4,4 @@ include docs/getting-started.md
 include docs/public-interfaces.md
 include NOTICE.txt
 prune alphacore/interfaces
+prune alphacore/serving

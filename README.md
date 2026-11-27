@@ -234,7 +234,7 @@ evaluation, and optimization operations require the compatible backend.
 | **Command line** | Install `alphacore-cli`. Start with `alpha --help`. Add the owning backend to run an AlphaApollo workflow (`alpha-workflow`), AlphaDiana evaluation (`alpha-eval`) or AlphaHebe optimization (`alpha-optimize`). [CLI guide](alphacore/interfaces/cli/README.md) |
 | **Browser workbench or evaluation dashboard** | Install `alphacore-gui`. Use `alpha-workbench` with AlphaApollo and a project registry, or `alpha-evaluation-dashboard` with AlphaDiana and config/results paths. A configured AlphaHebe ledger enables Improve. [Browser guide](alphacore/interfaces/gui/README.md) |
 | **Terminal workbench** | Install `alphacore-tui` and run `alpha-tui` against the local browser services, or open an exported AlphaHebe history. `alpha-workbench-op` exposes common service operations as JSON. [Terminal guide](alphacore/interfaces/tui/README.md) |
-| **Inference gateway** | Install `alphacore-serving` to compose the optional OpenAI-compatible ASGI gateway. Configure authentication and model replicas, then manage explicit admission, draining and controller recovery. [Serving guide](packages/serving/README.md) |
+| **Inference gateway** | Install `alphacore-serving` to compose the optional OpenAI-compatible ASGI gateway. Configure authentication and model replicas, then manage explicit admission, draining and controller recovery. [Serving guide](alphacore/serving/README.md) |
 
 The [installation guide](docs/getting-started.md#choose-an-installation)
 records which wheels and extras each path needs. Use the
@@ -287,7 +287,7 @@ alphacore/                  Shared Python foundation, adapters and packaged sche
 alphacore/interfaces/cli/   Standalone CLI dispatch, command formatting and tests
 alphacore/interfaces/gui/   Standalone loopback HTTP services and browser assets
 alphacore/interfaces/tui/   Standalone terminal workbench and JSON operation client
-packages/serving/           Optional inference gateway, pool and controller
+alphacore/serving/           Optional inference gateway, pool and controller
 tests/                      Foundation contracts, provider checks and live opt-ins
 scripts/                    Build, validate and install first-party wheel sets
 artifacts/                  Selected wheel manifests and transport descriptors

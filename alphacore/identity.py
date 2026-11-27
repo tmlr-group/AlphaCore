@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlparse
 from . import __version__
 from .hashing import file_sha256
 
-_CORE_SUBPROJECTS = frozenset({"interfaces"})
+_CORE_SUBPROJECTS = frozenset({"interfaces", "serving"})
 
 
 class PackageIdentityError(ValueError):

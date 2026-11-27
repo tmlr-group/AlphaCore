@@ -7,7 +7,7 @@ whoever asks for GPUs.
 
 The first half of this page is for users. The second half covers what an
 operator configures so that `qpool` works. The configuration reference stays in
-the [serving guide](../packages/serving/README.md#run-a-shared-pool-as-a-service).
+the [serving guide](../alphacore/serving/README.md#run-a-shared-pool-as-a-service).
 
 ## For users
 
@@ -284,7 +284,7 @@ uses only the standard library, so it also runs on its own with Python 3.10 or
 newer. Put it on every user's `PATH` once per host, as root:
 
 ```bash
-install -m 0755 packages/serving/src/alphacore_serving/qpool.py /opt/pool/bin/qpool
+install -m 0755 alphacore/serving/src/alphacore_serving/qpool.py /opt/pool/bin/qpool
 ln -sf /opt/pool/bin/qpool /usr/local/bin/qpool
 ```
 

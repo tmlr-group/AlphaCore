@@ -50,7 +50,7 @@
 - Public-contract or dependency-pin changes also need affected consumer checks.
 - Validate applications in their own packages:
   [CLI](alphacore/interfaces/cli/README.md), [GUI](alphacore/interfaces/gui/README.md),
-  [TUI](alphacore/interfaces/tui/README.md), [serving](packages/serving/README.md).
+  [TUI](alphacore/interfaces/tui/README.md), [serving](alphacore/serving/README.md).
   Packaging/provider changes also need applicable installed-wheel and real-provider
   checks; keep live profiles opt-in and report uncovered platforms.
 - Bind evidence to the candidate and environment; record failures, skips and limits.

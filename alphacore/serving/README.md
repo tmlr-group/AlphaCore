@@ -14,8 +14,8 @@ measurements in [#19](https://github.com/tmlr-group/AlphaCore/issues/19).
 ## Install and compose
 
 ```sh
-python -m pip install ./packages/serving
-python -m pytest -q packages/serving/tests
+python -m pip install ./alphacore/serving
+python -m pytest -q alphacore/serving/tests
 ```
 
 Construct `Pool`, `Controller` and the ASGI app in the same event loop. The
@@ -352,7 +352,7 @@ endpoint after drain/removal/readiness rejoin. Readiness adds two one-token
 warm-ups. It never stops the external engine. Example:
 
 ```sh
-python packages/serving/scripts/check_live_gateway.py \
+python alphacore/serving/scripts/check_live_gateway.py \
   --endpoint http://127.0.0.1:18952/v1 --model qwen3.8-27b-fp8 \
   --revision c3a462cc3d38cf351f3b26cbd763469eeb74ef81 \
   --runtime omlx-0.7.4.dev1 --output live-gateway.json
