@@ -111,6 +111,39 @@ def public_camera_name_map(observation: RobotObservation) -> dict[str, str]:
     return ordered
 
 
+def _declared_image_orientation(metadata: Mapping[str, Any]) -> RobotImageOrientation | None:
+    environment = metadata.get("environment")
+    if not isinstance(environment, Mapping):
+        return None
+    declared_orientation = environment.get("image_orientation")
+    if declared_orientation is None:
+        return None
+    try:
+        return RobotImageOrientation(declared_orientation)
+    except ValueError as exc:
+        raise ValueError(
+            "$.backend_metadata.environment.image_orientation is unsupported: "
+            f"{declared_orientation!r}"
+        ) from exc
+
+
+def _project_proprioception(state: Any) -> PublicRobotProprioception | None:
+    proprio: Mapping[str, Any] = {}
+    if isinstance(state, Mapping):
+        nested = state.get("proprio")
+        proprio = nested if isinstance(nested, Mapping) else state
+    selected = {
+        public_name: next(
+            (proprio[key] for key in private_names if key in proprio),
+            None,
+        )
+        for public_name, private_names in _PROPRIO_ALIASES.items()
+    }
+    if not any(value is not None for value in selected.values()):
+        return None
+    return PublicRobotProprioception(**selected)
+
+
 def to_public_robot_observation(
     observation: RobotObservation,
     *,
@@ -141,18 +174,7 @@ def to_public_robot_observation(
     refs_by_id = {
         ref.id: ref for ref in observation.artifact_refs if (ref.type or "").startswith("image/")
     }
-    orientation: RobotImageOrientation | None = None
-    environment = observation.backend_metadata.get("environment")
-    if isinstance(environment, Mapping):
-        declared_orientation = environment.get("image_orientation")
-        if declared_orientation is not None:
-            try:
-                orientation = RobotImageOrientation(declared_orientation)
-            except ValueError as exc:
-                raise ValueError(
-                    "$.backend_metadata.environment.image_orientation is unsupported: "
-                    f"{declared_orientation!r}"
-                ) from exc
+    orientation = _declared_image_orientation(observation.backend_metadata)
 
     # Build views forward from the role declarations: distinct roles may
     # legitimately reference the same content-addressed artifact (identical
@@ -176,26 +198,9 @@ def to_public_robot_observation(
         )
 
     state = observation.state
-    proprio: Mapping[str, Any] = {}
-    if isinstance(state, Mapping):
-        nested = state.get("proprio")
-        proprio = nested if isinstance(nested, Mapping) else state
-
-    selected = {
-        public_name: next(
-            (proprio[key] for key in private_names if key in proprio),
-            None,
-        )
-        for public_name, private_names in _PROPRIO_ALIASES.items()
-    }
-    public_proprioception = (
-        PublicRobotProprioception(**selected)
-        if any(value is not None for value in selected.values())
-        else None
-    )
     return PublicRobotObservation(
         rgb_views=tuple(views),
-        proprioception=public_proprioception,
+        proprioception=_project_proprioception(state),
         arms={
             name: PublicRobotArmState(**values)
             for name, values in (

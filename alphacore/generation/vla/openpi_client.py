@@ -88,6 +88,120 @@ def _positive_finite_timeout(value: Any, *, name: str) -> float:
     return normalized
 
 
+def _validate_init_options(
+    *,
+    expected: Mapping[str, Any],
+    startup_timeout_s: float,
+    infer_timeout_s: float,
+    startup_probe: Callable[[], None] | None,
+    validate_expected: Callable[[Mapping[str, Any]], dict[str, Any]],
+    validate_metadata: Callable[[Any, Mapping[str, Any]], dict[str, Any]],
+    client_identity: str,
+    client_factory: Callable[..., Any],
+) -> tuple[float, float, dict[str, Any]]:
+    if not callable(validate_expected) or not callable(validate_metadata):
+        raise TypeError("both identity validators must be callable")
+    if not isinstance(client_identity, str) or not client_identity.strip():
+        raise ValueError("client_identity must be a non-empty public implementation name")
+    if not callable(client_factory):
+        raise TypeError("client_factory must be callable")
+    normalized_startup = _positive_finite_timeout(startup_timeout_s, name="startup_timeout_s")
+    normalized_infer = _positive_finite_timeout(infer_timeout_s, name="infer_timeout_s")
+    if startup_probe is not None and not callable(startup_probe):
+        raise TypeError("startup_probe must be callable or None")
+    expected_identity = validate_expected(expected)
+    if not isinstance(expected_identity, Mapping):
+        raise TypeError("validate_expected must return a mapping")
+    return normalized_startup, normalized_infer, dict(expected_identity)
+
+
+def _wait_for_tcp_ready(
+    *,
+    host: str,
+    port: int,
+    startup_timeout_s: float,
+    deadline: float,
+    startup_probe: Callable[[], None] | None,
+) -> None:
+    not_ready = f"OpenPI policy server at {host}:{port} was not ready within {startup_timeout_s}s"
+    while True:
+        if startup_probe is not None:
+            startup_probe()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(not_ready) from None
+        try:
+            attempt_timeout = min(0.1 if startup_probe is not None else 5.0, remaining)
+            with socket.create_connection((host, port), timeout=attempt_timeout):
+                pass
+            return
+        except OSError:
+            # Poll briefly instead of sleeping away the budget: the server
+            # may come up at any moment inside the startup window.
+            time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
+
+
+def _acquire_client(
+    *,
+    host: str,
+    port: int,
+    api_key: str | None,
+    startup_timeout_s: float,
+    deadline: float,
+    startup_probe: Callable[[], None] | None,
+    client_factory: Callable[..., Any],
+) -> Any:
+    handshake_not_ready = (
+        f"OpenPI policy server at {host}:{port} accepted the connection but did not "
+        f"complete its metadata handshake within {startup_timeout_s}s"
+    )
+    # An abandoned handshake may still finish after we gave up; the late
+    # client must close itself, or we close it, so no live socket is
+    # orphaned by a failed construction.
+    gave_up = threading.Event()
+    ownership_lock = threading.Lock()
+    pending_client: Any | None = None
+
+    def construct() -> Any:
+        nonlocal pending_client
+        client = client_factory(
+            host=host, port=port, api_key=api_key, startup_timeout_s=handshake_budget
+        )
+        with ownership_lock:
+            abandoned = gave_up.is_set()
+            if not abandoned:
+                pending_client = client
+        if abandoned:
+            with suppress(Exception):
+                _close_client(client)
+            raise TimeoutError(handshake_not_ready)
+        return client
+
+    handshake_budget = deadline - time.monotonic()
+    if handshake_budget <= 0:
+        gave_up.set()
+        raise TimeoutError(handshake_not_ready) from None
+    try:
+        client = _call_with_deadline(
+            construct,
+            handshake_budget,
+            "OpenPI policy server handshake",
+            progress_probe=startup_probe,
+            deadline=deadline,
+        )
+        with ownership_lock:
+            pending_client = None
+        return client
+    except BaseException:
+        with ownership_lock:
+            gave_up.set()
+            client, pending_client = pending_client, None
+        if client is not None:
+            with suppress(Exception):
+                _close_client(client)
+        raise
+
+
 class BoundedOpenPIClient:
     """``VLAPolicy`` implementation delegating to an OpenPI policy server.
 
@@ -114,96 +228,42 @@ class BoundedOpenPIClient:
         client_factory: Callable[..., Any] = OpenPIConnection,
     ) -> None:
         """Acquire a sequential connection only after explicit caller identity checks."""
-        if not callable(validate_expected) or not callable(validate_metadata):
-            raise TypeError("both identity validators must be callable")
-        if not isinstance(client_identity, str) or not client_identity.strip():
-            raise ValueError("client_identity must be a non-empty public implementation name")
-        if not callable(client_factory):
-            raise TypeError("client_factory must be callable")
+        startup_timeout_s, infer_timeout_s, expected_identity = _validate_init_options(
+            expected=expected,
+            startup_timeout_s=startup_timeout_s,
+            infer_timeout_s=infer_timeout_s,
+            startup_probe=startup_probe,
+            validate_expected=validate_expected,
+            validate_metadata=validate_metadata,
+            client_identity=client_identity,
+            client_factory=client_factory,
+        )
         self._client_identity = client_identity
-        startup_timeout_s = _positive_finite_timeout(startup_timeout_s, name="startup_timeout_s")
-        infer_timeout_s = _positive_finite_timeout(infer_timeout_s, name="infer_timeout_s")
-        if startup_probe is not None and not callable(startup_probe):
-            raise TypeError("startup_probe must be callable or None")
-        expected_identity = validate_expected(expected)
-        if not isinstance(expected_identity, Mapping):
-            raise TypeError("validate_expected must return a mapping")
         self._infer_timeout_s = infer_timeout_s
         self._closed = False
         self._client = None
-        self._expected = dict(expected_identity)
+        self._expected = expected_identity
 
         # startup_timeout_s is the whole startup bound: it covers every TCP
         # attempt and the metadata handshake together, so each attempt gets
         # only the budget still on the clock, never a fixed slice.
-        not_ready = (
-            f"OpenPI policy server at {host}:{port} was not ready within {startup_timeout_s}s"
-        )
         deadline = time.monotonic() + startup_timeout_s
-        while True:
-            if startup_probe is not None:
-                startup_probe()
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError(not_ready) from None
-            try:
-                attempt_timeout = min(0.1 if startup_probe is not None else 5.0, remaining)
-                with socket.create_connection((host, port), timeout=attempt_timeout):
-                    pass
-                break
-            except OSError:
-                # Poll briefly instead of sleeping away the budget: the server
-                # may come up at any moment inside the startup window.
-                time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
-
-        handshake_not_ready = (
-            f"OpenPI policy server at {host}:{port} accepted the connection but did not "
-            f"complete its metadata handshake within {startup_timeout_s}s"
+        _wait_for_tcp_ready(
+            host=host,
+            port=port,
+            startup_timeout_s=startup_timeout_s,
+            deadline=deadline,
+            startup_probe=startup_probe,
         )
-        # An abandoned handshake may still finish after we gave up; the late
-        # client must close itself, or we close it, so no live socket is
-        # orphaned by a failed construction.
-        gave_up = threading.Event()
-        ownership_lock = threading.Lock()
-        pending_client: Any | None = None
-
-        def construct() -> Any:
-            nonlocal pending_client
-            client = client_factory(
-                host=host, port=port, api_key=api_key, startup_timeout_s=handshake_budget
-            )
-            with ownership_lock:
-                abandoned = gave_up.is_set()
-                if not abandoned:
-                    pending_client = client
-            if abandoned:
-                with suppress(Exception):
-                    _close_client(client)
-                raise TimeoutError(handshake_not_ready)
-            return client
-
-        handshake_budget = deadline - time.monotonic()
-        if handshake_budget <= 0:
-            gave_up.set()
-            raise TimeoutError(handshake_not_ready) from None
-        try:
-            self._client = _call_with_deadline(
-                construct,
-                handshake_budget,
-                "OpenPI policy server handshake",
-                progress_probe=startup_probe,
-                deadline=deadline,
-            )
-            with ownership_lock:
-                pending_client = None
-        except BaseException:
-            with ownership_lock:
-                gave_up.set()
-                client, pending_client = pending_client, None
-            if client is not None:
-                with suppress(Exception):
-                    _close_client(client)
-            raise
+        self._client = _acquire_client(
+            host=host,
+            port=port,
+            api_key=api_key,
+            startup_timeout_s=startup_timeout_s,
+            deadline=deadline,
+            startup_probe=startup_probe,
+            client_factory=client_factory,
+        )
 
         try:
             metadata = validate_metadata(self._client.get_server_metadata(), self._expected)
