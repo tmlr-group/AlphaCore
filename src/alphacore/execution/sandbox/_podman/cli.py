@@ -228,21 +228,9 @@ def exec_in(
     host side), so shell metacharacters in ``command`` run inside the container but
     cannot inject into the host podman invocation.
     """
-    if not name or not name.strip():
-        raise PodmanCliError("exec_in requires a non-empty container name")
-    if timeout_seconds is not None and timeout_seconds <= 0:
-        raise PodmanCliError("timeout_seconds must be positive when provided")
-    argv = [PODMAN, "exec", "--workdir", WORKSPACE, name, "bash", "-c", command]
-    logger.debug("podman exec: %s ...", name)
-    if runner is default_runner:
-        return _streaming_podman_exec(
-            name,
-            command,
-            timeout_seconds=timeout_seconds,
-            on_output=None,
-            cancellation=None,
-        )
-    return runner(argv)
+    return _exec_bash(
+        name, command, streaming=False, timeout_seconds=timeout_seconds, runner=runner
+    )
 
 
 def exec_argv(
@@ -282,12 +270,33 @@ def exec_in_streaming(
     runner: Runner = default_runner,
 ) -> PodmanResult:
     """Run a command through the one canonical streaming Podman exec path."""
+    return _exec_bash(
+        name,
+        command,
+        streaming=True,
+        timeout_seconds=timeout_seconds,
+        on_output=on_output,
+        cancellation=cancellation,
+        runner=runner,
+    )
+
+
+def _exec_bash(
+    name: str,
+    command: str,
+    *,
+    streaming: bool,
+    timeout_seconds: float | None,
+    runner: Runner,
+    on_output: OutputSink | None = None,
+    cancellation: CancellationToken | None = None,
+) -> PodmanResult:
     if not name or not name.strip():
-        raise PodmanCliError("exec_in_streaming requires a non-empty container name")
+        operation = "exec_in_streaming" if streaming else "exec_in"
+        raise PodmanCliError(f"{operation} requires a non-empty container name")
     if timeout_seconds is not None and timeout_seconds <= 0:
         raise PodmanCliError("timeout_seconds must be positive when provided")
-    argv = [PODMAN, "exec", "--workdir", WORKSPACE, name, "bash", "-c", command]
-    logger.debug("streaming podman exec: %s ...", name)
+    logger.debug("%spodman exec: %s ...", "streaming " if streaming else "", name)
     if runner is default_runner:
         return _streaming_podman_exec(
             name,
@@ -296,9 +305,11 @@ def exec_in_streaming(
             on_output=on_output,
             cancellation=cancellation,
         )
+    argv = [PODMAN, "exec", "--workdir", WORKSPACE, name, "bash", "-c", command]
     result = runner(argv)
-    _safe_emit(on_output, "stdout", result.stdout)
-    _safe_emit(on_output, "stderr", result.stderr)
+    if streaming:
+        _safe_emit(on_output, "stdout", result.stdout)
+        _safe_emit(on_output, "stderr", result.stderr)
     return result
 
 
