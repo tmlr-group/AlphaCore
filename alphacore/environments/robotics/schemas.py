@@ -1069,6 +1069,7 @@ __all__ = [
     "RobotActionRequirements",
     "ActionCapabilityMatch",
     "EpisodeResetContext",
+    "PublicRobotArmState",
     "PublicRobotObservation",
     "PublicRobotProprioception",
     "PublicRobotResetResult",

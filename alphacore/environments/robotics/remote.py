@@ -98,6 +98,17 @@ class _RpcJsonEncoder(json.JSONEncoder):
         return super().default(value)
 
 
+def _positive_finite_timeout(value: object, message: str) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value <= 0
+    ):
+        raise ValueError(message)
+    return float(value)
+
+
 class HttpRobotRpcTransport:
     """HTTP transport for AlphaApollo's canonical robot RPC contract."""
 
@@ -107,15 +118,10 @@ class HttpRobotRpcTransport:
         normalized = endpoint.strip()
         if not normalized.startswith(("http://", "https://")):
             normalized = f"http://{normalized}"
-        if (
-            isinstance(default_timeout_s, bool)
-            or not isinstance(default_timeout_s, (int, float))
-            or not math.isfinite(default_timeout_s)
-            or default_timeout_s <= 0
-        ):
-            raise ValueError("default_timeout_s must be finite and positive")
         self.endpoint = normalized.rstrip("/")
-        self.default_timeout_s = float(default_timeout_s)
+        self.default_timeout_s = _positive_finite_timeout(
+            default_timeout_s, "default_timeout_s must be finite and positive"
+        )
         self._closed = False
 
     def call(
@@ -130,14 +136,10 @@ class HttpRobotRpcTransport:
             raise RuntimeError("HTTP robot RPC transport is closed")
         if not isinstance(method, str) or not method.strip():
             raise ValueError("method must be non-empty")
-        timeout = self.default_timeout_s if timeout_s is None else timeout_s
-        if (
-            isinstance(timeout, bool)
-            or not isinstance(timeout, (int, float))
-            or not math.isfinite(timeout)
-            or timeout <= 0
-        ):
-            raise ValueError("timeout_s must be finite and positive")
+        timeout = _positive_finite_timeout(
+            self.default_timeout_s if timeout_s is None else timeout_s,
+            "timeout_s must be finite and positive",
+        )
         body = json.dumps(
             {"method": method, "args": list(args), "kwargs": dict(kwargs or {})},
             cls=_RpcJsonEncoder,
@@ -150,7 +152,7 @@ class HttpRobotRpcTransport:
         )
         status: int | None = None
         try:
-            with urllib.request.urlopen(request, timeout=float(timeout)) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
             status = exc.code
@@ -314,15 +316,14 @@ class RemoteBackend:
     ) -> None:
         if not isinstance(transport, RobotRpcTransport):
             raise TypeError("transport must implement RobotRpcTransport")
-        if timeout_s is not None and (
-            isinstance(timeout_s, bool)
-            or not isinstance(timeout_s, (int, float))
-            or not math.isfinite(timeout_s)
-            or timeout_s <= 0
-        ):
-            raise ValueError("timeout_s must be finite and positive when provided")
         self._transport = transport
-        self._timeout_s = None if timeout_s is None else float(timeout_s)
+        self._timeout_s = (
+            None
+            if timeout_s is None
+            else _positive_finite_timeout(
+                timeout_s, "timeout_s must be finite and positive when provided"
+            )
+        )
         self._task: RobotTask | None = None
         self._observation: RobotObservation | None = None
         self._terminated = False

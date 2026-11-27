@@ -27,7 +27,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", required=True)
     parser.add_argument("--workdir")
     parser.add_argument("--no-resume", action="store_true")
-    parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--set", dest="overrides", action="append", default=[], metavar="A.B=VALUE")
     try:
         args = parser.parse_args(arguments)

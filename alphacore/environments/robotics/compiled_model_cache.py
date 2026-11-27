@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
+__all__ = ["CompiledModelCache", "ModelLookup"]
+
 
 @dataclass(frozen=True)
 class ModelLookup:
@@ -71,7 +73,7 @@ class CompiledModelCache:
                     if node.tag not in {"mesh", "texture"}:
                         return None
                     directory = options.get("assetdir", "")
-                    if node.tag in {"mesh", "skin"}:
+                    if node.tag == "mesh":
                         directory = options.get("meshdir", directory)
                     elif node.tag == "texture":
                         directory = options.get("texturedir", directory)

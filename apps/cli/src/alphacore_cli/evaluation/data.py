@@ -16,7 +16,6 @@ _COMMANDS = {
     "prepare-deep-search": "data_prepare_deep_search",
     "robotics-generate-libero-catalog": "data_robotics_generate_libero_catalog",
     "robotics-generate-robocasa-snapshot": "data_robotics_generate_robocasa_snapshot",
-    "robotics-prepare-calvin": "data_robotics_prepare_calvin",
     "robotics-prepare-libero": "data_robotics_prepare_libero",
     "robotics-prepare-liberopro": "data_robotics_prepare_liberopro",
     "robotics-prepare-robocasa": "data_robotics_prepare_robocasa",

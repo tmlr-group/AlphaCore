@@ -16,7 +16,7 @@ def _nonnegative_steps(value):
 
 
 def main(argv=None):
-    api, provider = preparation_provider("robotics.prepare_robodojo")
+    _, provider = preparation_provider("robotics.prepare_robodojo")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-checkout", required=True)
     parser.add_argument("--eval-seed", type=int, choices=(0, 1, 2), default=0)
@@ -34,6 +34,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     result = provider.prepare(**vars(args))
     print(result.root)
+    return 0
 
 
 if __name__ == "__main__":

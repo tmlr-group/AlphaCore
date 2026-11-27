@@ -13,7 +13,7 @@ from .data import preparation_provider
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    api, provider = preparation_provider("robotics.generate_libero_catalog")
+    _, provider = preparation_provider("robotics.generate_libero_catalog")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--benchmark", required=True, choices=("libero", "liberopro"))
     parser.add_argument("--source-root", required=True, type=Path)

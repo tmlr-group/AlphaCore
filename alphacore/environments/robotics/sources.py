@@ -22,12 +22,10 @@ def source(name: str, *, default_root: Path | None = None) -> Path:
     if name not in VERSIONS:
         raise ValueError(f"unknown robotics source: {name!r}")
     configured = os.environ.get("ALPHACORE_ROBOTICS_SOURCES")
-    if configured is None:
-        configured = os.environ.get("ALPHAAPOLLO_ROBOTICS_SOURCES")
     if configured is not None:
         root = Path(configured).expanduser()
         if not configured.strip() or not root.is_absolute():
-            raise ValueError("ALPHAAPOLLO_ROBOTICS_SOURCES must be an absolute source directory")
+            raise ValueError("ALPHACORE_ROBOTICS_SOURCES must be an absolute source directory")
     elif default_root is not None:
         root = default_root
     else:

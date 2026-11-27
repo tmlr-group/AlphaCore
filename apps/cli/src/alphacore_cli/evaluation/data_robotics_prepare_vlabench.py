@@ -30,6 +30,7 @@ def main(argv=None):
         if_exists=args.if_exists,
     )
     print(result.root)
+    return 0
 
 
 if __name__ == "__main__":

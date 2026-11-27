@@ -27,7 +27,7 @@ from .data import preparation_provider
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    api, provider = preparation_provider("robotics.generate_robocasa_snapshot")
+    _, provider = preparation_provider("robotics.generate_robocasa_snapshot")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, default=None)
     parser.add_argument(

@@ -24,24 +24,20 @@ assert not blocked.intersection(sys.modules)
     subprocess.run([sys.executable, "-I", "-c", code], check=True, capture_output=True, text=True)
 
 
-def test_source_roots_preserve_explicit_consumer_and_legacy_configuration(tmp_path, monkeypatch):
+def test_source_roots_preserve_explicit_and_default_configuration(tmp_path, monkeypatch):
     monkeypatch.delenv("ALPHACORE_ROBOTICS_SOURCES", raising=False)
-    monkeypatch.delenv("ALPHAAPOLLO_ROBOTICS_SOURCES", raising=False)
     name = next(iter(VERSIONS))
     assert source(name, default_root=tmp_path) == tmp_path / name
-    monkeypatch.setenv("ALPHAAPOLLO_ROBOTICS_SOURCES", str(tmp_path / "legacy"))
-    assert source(name, default_root=tmp_path) == tmp_path / "legacy" / name
     monkeypatch.setenv("ALPHACORE_ROBOTICS_SOURCES", str(tmp_path / "shared"))
     assert source(name) == tmp_path / "shared" / name
     monkeypatch.setenv("ALPHACORE_ROBOTICS_SOURCES", "relative")
-    with pytest.raises(ValueError, match="absolute"):
+    with pytest.raises(ValueError, match="ALPHACORE_ROBOTICS_SOURCES.*absolute"):
         source(name)
 
 
 @pytest.mark.parametrize("layout", ["checkout", "wheel", "wheel_beside_project"])
 def test_default_source_root_tracks_the_imported_layout(tmp_path, monkeypatch, layout):
     monkeypatch.delenv("ALPHACORE_ROBOTICS_SOURCES", raising=False)
-    monkeypatch.delenv("ALPHAAPOLLO_ROBOTICS_SOURCES", raising=False)
     import_root = tmp_path / "import_root"
     import_root.mkdir()
     relative = "alphacore/environments/robotics/sources.py"
