@@ -3,6 +3,7 @@ import sys
 
 import pytest
 
+from alphacore.environments.robotics import sources
 from alphacore.environments.robotics.sources import VERSIONS, source
 
 
@@ -35,3 +36,25 @@ def test_source_roots_preserve_explicit_consumer_and_legacy_configuration(tmp_pa
     monkeypatch.setenv("ALPHACORE_ROBOTICS_SOURCES", "relative")
     with pytest.raises(ValueError, match="absolute"):
         source(name)
+
+
+@pytest.mark.parametrize("layout", ["checkout", "wheel", "wheel_beside_project"])
+def test_default_source_root_tracks_the_imported_layout(tmp_path, monkeypatch, layout):
+    monkeypatch.delenv("ALPHACORE_ROBOTICS_SOURCES", raising=False)
+    monkeypatch.delenv("ALPHAAPOLLO_ROBOTICS_SOURCES", raising=False)
+    import_root = tmp_path / "import_root"
+    import_root.mkdir()
+    relative = "alphacore/environments/robotics/sources.py"
+    monkeypatch.setattr(sources, "__file__", str(import_root / relative))
+    if layout != "wheel":
+        (import_root / "pyproject.toml").write_text(
+            '[project]\nname = "alphacore"\n', encoding="utf-8"
+        )
+    if layout != "checkout":
+        metadata = import_root / "alphacore-0.1.4.dist-info"
+        metadata.mkdir()
+        (metadata / "METADATA").write_text("Name: alphacore\nVersion: 0.1.4\n", encoding="utf-8")
+        (metadata / "RECORD").write_text(f"{relative},,\n", encoding="utf-8")
+    base = import_root if layout == "checkout" else tmp_path
+    name = next(iter(VERSIONS))
+    assert source(name) == (base / "third_party" / name).resolve()
