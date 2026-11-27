@@ -77,3 +77,18 @@ from alphacore.identity import component_identity
 assert component_identity()['component'] == 'alphacore'
 """
     subprocess.run([sys.executable, "-I", "-c", code], check=True, cwd=Path.home())
+
+
+def test_nested_projects_cannot_be_imported_as_foundation_modules():
+    code = """
+from importlib import import_module
+for project in ('alphacore.interfaces', 'alphacore.serving'):
+    try:
+        import_module(project)
+    except ModuleNotFoundError as error:
+        assert error.name == project
+    else:
+        raise AssertionError(project + ' is a standalone project')
+"""
+    repo = Path(__file__).resolve().parents[1]
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=repo)

@@ -220,4 +220,13 @@ def test_checked_in_manifest_and_validator_are_hash_bound():
     )
     assert manifest["status"] == "approved"
     assert hashlib.sha256(raw).hexdigest() == registry["manifest_sha256"]
-    assert fetch.sha(VALIDATOR.read_bytes()) == registry["validator_sha256"]
+    validator = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "show",
+            f"{manifest['packages']['alphacore']['source']['revision']}:scripts/package_combination.py",
+        ]
+    )
+    assert fetch.sha(validator) == registry["validator_sha256"]
