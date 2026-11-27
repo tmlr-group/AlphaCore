@@ -1,22 +1,19 @@
 # Training and checkpoint command ownership
 
-The Core interaction package exposes `alpha-hf-grpo`, `alpha-native-grpo`,
-`alpha-off-policy`, `alpha-pretrain`, `alpha-checkpoint-map` and
-`alpha-checkpoint-parity`. Install the optional `training` extra for Hydra and
-the separately validated Hebe/native-engine environment for actual training.
+The Core interaction package exposes `alpha-hf-grpo`, `alpha-off-policy`,
+`alpha-pretrain`, `alpha-checkpoint-map` and `alpha-checkpoint-parity`. Install
+the optional `training` extra for Hydra and the separately validated Hebe
+trainer environment for actual training.
 Core base and ordinary command imports require no training libraries.
 
 Commands resolve `alphahebe.improvement_service.api` version 1 and invoke its
 exact callable exports. The service supplies Hydra resource URIs without loading
-a trainer. Older Hebe installations use their existing versioned training ports
-only when the service module is absent; a broken dependency, missing operation,
-or incompatible service version is reported without falling back.
+a trainer. A broken dependency, missing operation, or incompatible service
+version is reported at execution.
 
-HF and native rollout retain their API version 1 behavior. Existing Hydra config names
-are `hf_grpo` and `ppo_trainer_sokoban`; off-policy defaults to `sft` with explicit
-`--config-name dpo` for paired-preference training. Config objects are passed
-unchanged to the owner. Native configuration retains the historical `alphaapollo`
-keys; off-policy uses Hebe's `alphahebe` keys. Do not interchange these namespaces.
+HF GRPO uses `hf_grpo`. Off-policy defaults to `sft` and accepts explicit
+`--config-name dpo` for paired-preference training. Core passes each composed
+configuration unchanged to Hebe.
 
 Megatron keeps its native argument parser. Core contributes the existing
 architecture/dataset/forward selector declarations through an explicit callback;
@@ -34,9 +31,9 @@ argument callbacks, export arguments and absent-result exit behavior. They do
 not execute CUDA training. Installed native CPU/configuration validation is
 recorded separately by the Hebe owner and in final combination acceptance.
 
-Historical bundled Hydra recipe names remain aliases: `ppo_trainer_hf` maps to
-`hf_grpo`, `alphaapollo_on_policy` to `native_on_policy`, and
-`sft_trainer_informal_math` / `dpo_trainer_informal_math` to `sft` / `dpo`. Both
-`--config-name NAME` and `--config-name=NAME` (including `-cn` and `.yaml`) work.
+The bundled Hydra alias `ppo_trainer_hf` maps to `hf_grpo`.
+`sft_trainer_informal_math` and `dpo_trainer_informal_math` map to `sft` and
+`dpo`. Both `--config-name NAME` and `--config-name=NAME` forms work, including
+the `-cn` short option and names ending in `.yaml`.
 Explicit `--config-path` or `--config-dir` disables this translation so caller
 recipes keep their own names. Ordinary Hydra overrides remain unchanged.

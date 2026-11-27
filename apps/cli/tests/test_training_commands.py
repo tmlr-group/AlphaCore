@@ -1,7 +1,6 @@
 """Public training dispatch contracts; these checks never claim GPU training."""
 
 import argparse
-import importlib
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -12,7 +11,7 @@ from alphacore_cli import _hebe_provider
 
 @pytest.mark.parametrize(
     "module_name",
-    ["native_training", "off_policy", "pretraining", "checkpoint_mapping", "checkpoint_parity"],
+    ["off_policy", "pretraining", "checkpoint_mapping", "checkpoint_parity"],
 )
 def test_command_modules_are_import_safe(module_name):
     code = f"""
@@ -28,36 +27,22 @@ importlib.import_module('alphacore_cli.{module_name}')
     subprocess.run([sys.executable, "-I", "-c", code], check=True)
 
 
-@pytest.mark.parametrize(
-    "module_name,version,operation",
-    [
-        ("native_training", "NATIVE_TRAINING_API_VERSION", "run_native_training"),
-        ("off_policy", "OFF_POLICY_TRAINING_API_VERSION", "main_entry"),
-    ],
-)
-def test_training_dispatch_preserves_config_and_rejects_wrong_api(
-    monkeypatch, module_name, version, operation
-):
-    module = importlib.import_module("alphacore_cli." + module_name)
+def test_off_policy_dispatch_preserves_config_and_rejects_wrong_api(monkeypatch):
+    from alphacore_cli import off_policy
+
     config = {"nested": {"model": "explicit-fixture"}}
     received = []
-    selected_version = "IMPROVEMENT_SERVICE_API_VERSION"
-    selected_operation = (
-        operation if module_name != "off_policy" else "run_off_policy"
-    )
     provider = SimpleNamespace(
-        **{selected_version: 1, selected_operation: lambda value: received.append(value) or "done"}
+        IMPROVEMENT_SERVICE_API_VERSION=1,
+        run_off_policy=lambda value: received.append(value) or "done",
     )
 
-    def load(name):
-        return provider
-
-    monkeypatch.setattr(_hebe_provider, "import_module", load)
-    assert module.main_entry(config) == "done"
+    monkeypatch.setattr(_hebe_provider, "import_module", lambda name: provider)
+    assert off_policy.main_entry(config) == "done"
     assert received[0] is config
-    setattr(provider, selected_version, 2)
+    provider.IMPROVEMENT_SERVICE_API_VERSION = 2
     with pytest.raises(RuntimeError, match="version 1"):
-        module.main_entry(config)
+        off_policy.main_entry(config)
     assert len(received) == 1
 
 
