@@ -39,12 +39,12 @@ def test_reference_command_preserves_defaults_and_exact_explicit_values(monkeypa
     from alphacore_cli.improvement import dpo_reference
 
     captured = {}
-    provider = types.ModuleType("alphahebe.improvement_service.api")
+    provider = types.ModuleType("alphahebe.api")
     provider.prepare_reference_cache = lambda **options: captured.update(options)
     provider.IMPROVEMENT_SERVICE_API_VERSION = 1
 
     def load(name):
-        assert name == "alphahebe.improvement_service.api"
+        assert name == "alphahebe.api"
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)
@@ -111,7 +111,7 @@ def test_optimize_command_passes_recipe_location_and_resume_to_domain(
     from alphacore_cli.improvement import optimize
 
     captured = {}
-    provider = types.ModuleType("alphahebe.improvement_service.api")
+    provider = types.ModuleType("alphahebe.api")
 
     def run_file(config_path, output, *, resume):
         captured.update(config_path=config_path, output=output, resume=resume)
@@ -122,7 +122,7 @@ def test_optimize_command_passes_recipe_location_and_resume_to_domain(
     provider.IMPROVEMENT_SERVICE_API_VERSION = 1
 
     def load(name):
-        assert name == "alphahebe.improvement_service.api"
+        assert name == "alphahebe.api"
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)

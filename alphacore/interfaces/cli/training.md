@@ -6,7 +6,7 @@ the optional `training` extra for Hydra and the separately validated Hebe
 trainer environment for actual training.
 Core base and ordinary command imports require no training libraries.
 
-Commands resolve `alphahebe.improvement_service.api` version 1 and invoke its
+Commands resolve `alphahebe.api` version 1 and invoke its
 exact callable exports. The service supplies Hydra resource URIs without loading
 a trainer. A broken dependency, missing operation, or incompatible service
 version is reported at execution.

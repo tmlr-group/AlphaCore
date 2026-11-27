@@ -2,7 +2,7 @@
 
 from importlib import import_module
 
-_SERVICE = "alphahebe.improvement_service.api"
+_SERVICE = "alphahebe.api"
 
 
 def _service():
