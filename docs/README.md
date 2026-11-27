@@ -73,7 +73,7 @@ transport.
 | [Storage and evidence](../README.md#storage-and-evidence) | Leases, writes, artifact paths, and snapshots. [Owned storage](storage-boundary.md) | [`storage.py`](../alphacore/storage.py) · [`artifacts/`](../alphacore/artifacts/) · [`workspace/snapshot.py`](../alphacore/execution/workspace/snapshot.py) |
 | [Identity and access](../README.md#identity-and-access) | Trusted wheel identities, workspace credentials, and configured HTTP destinations. [Manifest and approval boundary](package-combinations.md#manifest-and-approval-boundary) | [`identity.py`](../alphacore/identity.py) · [`access.py`](../alphacore/access.py) · [`callouts.py`](../alphacore/callouts.py) |
 
-For optional native workspace storage, see [Langfuse profiles](langfuse-services.md).
+For native observation, recovery and inference entry points, see [Workspace capabilities](native-workspace-capabilities.md).
 
 ## Development and troubleshooting
 

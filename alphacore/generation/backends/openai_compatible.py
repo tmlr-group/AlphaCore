@@ -67,7 +67,7 @@ from alphacore.generation.dispatch import (
     _provider_rejected,
     _provider_started,
 )
-from alphacore.generation.gateway import gateway_response_identity
+from alphacore.generation.response_identity import response_identity
 
 _STANDARD_REQUEST_KEYS = frozenset(
     {
@@ -409,7 +409,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                 self._stream_timeout,
                 control,
             )
-            gateway = getattr(raw, "gateway_identity", {})
+            identity = getattr(raw, "response_identity", {})
         else:
             if control is not None:
                 control.check()
@@ -420,7 +420,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
                 wire = create(**kwargs)
             except Exception as error:
                 if raw_api is not None:
-                    self._observe_gateway(
+                    self._observe_response_identity(
                         request, getattr(getattr(error, "response", None), "headers", None)
                     )
                 _provider_rejected(error)
@@ -428,10 +428,10 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             # Non-streaming raw responses have already buffered the HTTP body.
             _provider_finished()
             if raw_api is None:
-                raw, gateway = wire, {}
+                raw, identity = wire, {}
             else:
                 try:
-                    gateway = self._observe_gateway(request, wire.headers)
+                    identity = self._observe_response_identity(request, wire.headers)
                     raw = wire.parse()
                 finally:
                     wire.http_response.close()
@@ -498,7 +498,7 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             backend_metadata={
                 "response_id": getattr(raw, "id", None),
                 "model": getattr(raw, "model", None),
-                **({"gateway": gateway} if gateway else {}),
+                **({"response_identity": identity} if identity else {}),
                 **({"context_budget": budget} if budget else {}),
                 **(
                     {"parallel_tool_calls_requested": False}
@@ -513,22 +513,22 @@ class OpenAICompatibleGenerationBackend(GenerationBackend):
             provenance=provenance,
         )
 
-    def _observe_gateway(self, request, headers):
-        gateway = gateway_response_identity(headers)
-        if gateway and self._event_observer is not None:
+    def _observe_response_identity(self, request, headers):
+        identity = response_identity(headers)
+        if identity and self._event_observer is not None:
             try:
                 self._event_observer(
                     {
-                        "kind": "gateway_response_received",
+                        "kind": "provider_response_received",
                         "request_id": request.request_id,
                         "group_id": request.group_id,
                         "sample_id": request.sample_id,
-                        "gateway": gateway,
+                        "response_identity": identity,
                     }
                 )
             except Exception:
                 pass  # Observers cannot change the canonical generation result.
-        return gateway
+        return identity
 
     def _fit_context(self, kwargs: dict[str, Any]) -> dict[str, int]:
         """Count the complete multimodal prompt on vLLM; never trim history.

@@ -35,7 +35,6 @@ where = ["."]
 include = ["alphacore", "alphacore.*"]
 
 [tool.setuptools.package-data]
-"alphacore.services" = ["LICENSE.langfuse", "langfuse-images.json", "langfuse-ai-images.json"]
 alphacore = ["py.typed"]
 "alphacore.artifacts" = ["json/*.json"]
 "alphacore.execution.tools" = ["json/*.json"]
