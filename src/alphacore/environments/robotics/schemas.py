@@ -21,6 +21,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from alphacore.artifacts.schemas import ArtifactRef, require_json_value
+from alphacore.immutable import _freeze_json, _thaw_json
 
 
 def _non_empty(value: object, *, path: str) -> str:
@@ -66,28 +67,10 @@ def simulator_json_value(value: Any, *, path: str) -> Any:
     return value
 
 
-def _freeze_json(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return MappingProxyType({key: _freeze_json(item) for key, item in value.items()})
-    if isinstance(value, (list, tuple)):
-        # Tuples must recurse too: a tuple of dicts would otherwise keep
-        # mutable members inside a "frozen" record.
-        return tuple(_freeze_json(item) for item in value)
-    return value
-
-
 def _freeze_json_value(value: Any, *, path: str) -> Any:
     copied = deepcopy(value)
     require_json_value(copied, path=path)
     return _freeze_json(copied)
-
-
-def _thaw_json(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {key: _thaw_json(item) for key, item in value.items()}
-    if isinstance(value, tuple):
-        return [_thaw_json(item) for item in value]
-    return deepcopy(value)
 
 
 def _freeze_mapping(value: Mapping[str, Any], *, path: str) -> Mapping[str, Any]:

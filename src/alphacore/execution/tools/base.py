@@ -12,10 +12,10 @@ import math
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
-from types import MappingProxyType
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from alphacore.artifacts.schemas import ArtifactRef, require_json_value
+from alphacore.immutable import _freeze_json, _thaw_json
 
 _TOOL_ERROR_STAGES = frozenset({"parse", "catalog", "policy", "acquire"})
 
@@ -181,22 +181,6 @@ class ToolExecutor(Protocol):
 
 PI_SOURCE_COMMIT = "edbf941dad7f94edcf028f254db311b0efe44b6f"
 PI_SOURCE = f"earendil-works/pi@{PI_SOURCE_COMMIT}"
-
-
-def _freeze_json(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return MappingProxyType({key: _freeze_json(item) for key, item in value.items()})
-    if isinstance(value, (list, tuple)):
-        return tuple(_freeze_json(item) for item in value)
-    return value
-
-
-def _thaw_json(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {key: _thaw_json(item) for key, item in value.items()}
-    if isinstance(value, tuple):
-        return [_thaw_json(item) for item in value]
-    return deepcopy(value)
 
 
 @dataclass(frozen=True, slots=True)
