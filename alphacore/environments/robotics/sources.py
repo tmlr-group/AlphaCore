@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from importlib.metadata import distributions
 from pathlib import Path
 
 VERSIONS = json.loads(Path(__file__).with_name("versions.json").read_text(encoding="utf-8"))
@@ -27,12 +28,19 @@ def source(name: str, *, default_root: Path | None = None) -> Path:
         root = Path(configured).expanduser()
         if not configured.strip() or not root.is_absolute():
             raise ValueError("ALPHAAPOLLO_ROBOTICS_SOURCES must be an absolute source directory")
+    elif default_root is not None:
+        root = default_root
     else:
-        root = (
-            default_root
-            if default_root is not None
-            else Path(__file__).resolve().parents[4] / "third_party"
-        )
+        import_root = Path(__file__).resolve().parents[3]
+        # A wheel can be installed alongside an unrelated project's pyproject.
+        # Look for its installation metadata at this import root only.
+        if (import_root / "pyproject.toml").is_file() and not any(
+            item.read_text("RECORD")
+            for item in distributions(name="alphacore", path=[str(import_root)])
+        ):
+            root = import_root / "third_party"
+        else:
+            root = import_root.parent / "third_party"
     return (root / name).resolve()
 
 

@@ -165,36 +165,6 @@ def test_cross_origin_get_cannot_probe_sandbox(tmp_path, fetch_site):
     app.state.service.probe_sandbox.assert_awaited_once_with(sandbox_id="example")
 
 
-def test_launcher_propagates_selected_frontend_port(tmp_path, monkeypatch):
-    launcher = Path(__file__).parents[1] / "src/alphacore_gui/evaluation/run.sh"
-    frontend = tmp_path / "frontend"
-    frontend.mkdir()
-    (frontend / "package.json").write_text("{}")
-    programs = tmp_path / "bin"
-    programs.mkdir()
-    python = programs / "python"
-    python.write_text(
-        "#!/bin/sh\n"
-        'if [ "$1" = "-" ] && [ "$2" = "5173" ]; then exit 1; fi\n'
-        'if [ "$1" = "-m" ]; then printf "%s" "$ALPHADIANA_FRONTEND_PORT" '
-        '> "$DASHBOARD_PORT_RECEIPT"; fi\n'
-    )
-    npm = programs / "npm"
-    npm.write_text("#!/bin/sh\nexit 0\n")
-    for program in (python, npm):
-        program.chmod(0o700)
-    receipt = tmp_path / "port"
-    monkeypatch.setenv("ALPHADIANA_PROJECT_ROOT", str(tmp_path))
-    monkeypatch.setenv("ALPHACORE_GUI_FRONTEND_DIR", str(frontend))
-    monkeypatch.setenv("ALPHADIANA_PYTHON", str(python))
-    monkeypatch.setenv("ALPHADIANA_FRONTEND_PORT", "5173")
-    monkeypatch.setenv("DASHBOARD_PORT_RECEIPT", str(receipt))
-    monkeypatch.setenv("PATH", f"{programs}{os.pathsep}{os.environ['PATH']}")
-    result = subprocess.run(["bash", str(launcher)], capture_output=True, text=True, timeout=15)
-    assert "switched to 5174" in result.stderr
-    assert receipt.read_text() == "5174"
-
-
 def test_unused_default_vite_port_is_not_trusted(tmp_path, monkeypatch):
     monkeypatch.setenv("ALPHADIANA_FRONTEND_PORT", "5174")
     app = create_app(results_dir=tmp_path, configs_dir=tmp_path)

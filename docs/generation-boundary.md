@@ -33,7 +33,7 @@ AlphaApollo owns prompt and workflow composition, solving and verification
 policy, and local profile recipes. AlphaHebe consumes native generation facts
 through AlphaApollo's optional public runtime port and owns the training
 lifecycle. AlphaCore also provides the OpenPI client and the separately
-installed inference gateway. [OpenPI client](../src/alphacore/generation/vla/) ·
+installed inference gateway. [OpenPI client](../alphacore/generation/vla/) ·
 [Serving package](../packages/serving/README.md)
 
 ## Validation

@@ -258,22 +258,31 @@ def test_workspace_must_not_contain_its_snapshot_store(tmp_path, operation):
             snapshotter.restore(tmp_path, "0" * 64)
 
 
-def test_workspace_snapshot_import_requires_only_standard_library():
+def test_workspace_snapshot_import_requires_only_standard_library(tmp_path):
     code = """
 import importlib.abc
 import sys
+from pathlib import Path
 class NoPydantic(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split('.')[0] == 'pydantic':
             raise AssertionError('Workspace snapshots require no Pydantic')
 sys.meta_path.insert(0, NoPydantic())
+import alphacore
 from alphacore.execution.workspace import WorkspaceSnapshotter
+assert Path(alphacore.__file__).resolve().parent == Path(sys.argv[1])
 assert WorkspaceSnapshotter is not None
 """
-    # The subprocess explicitly loads this checkout, not an older installed wheel.
+    # Target this checkout from a working directory outside the package.
+    root = pathlib.Path(__file__).resolve().parents[2]
     environment = dict(os.environ)
-    environment["PYTHONPATH"] = str(pathlib.Path(__file__).resolve().parents[2] / "src")
-    subprocess.run([sys.executable, "-c", code], env=environment, check=True)
+    environment["PYTHONPATH"] = str(root)
+    subprocess.run(
+        [sys.executable, "-c", code, str(root / "alphacore")],
+        cwd=tmp_path,
+        env=environment,
+        check=True,
+    )
 
 
 # ---------------------------------------------------------------------------

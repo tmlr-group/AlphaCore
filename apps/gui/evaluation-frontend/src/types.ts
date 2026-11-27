@@ -113,24 +113,6 @@ export interface JobStatus {
   original_request: Record<string, unknown> | null;
 }
 
-export interface SandboxInfo {
-  sandbox_id: string;
-  status: string;
-  api_base: string;
-  model: string;
-  created_at: string;
-  gateway_ready: boolean;
-}
-
-export interface DeployJob {
-  deploy_id: string;
-  status: 'pending' | 'deploying' | 'completed' | 'failed';
-  sandbox_id: string;
-  api_base: string;
-  error: string;
-  created_at: string;
-}
-
 export interface DeployAndRunRequest {
   model_api_base?: string;
   model_api_key?: string;

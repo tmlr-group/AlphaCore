@@ -76,7 +76,7 @@ an AlphaApollo domain executor.
   selection and admission policy. [Generation contract](docs/generation-boundary.md)
 - **Provider adapters.** AlphaCore supports OpenAI-compatible endpoints, Codex
   subscription transport, and a caller-supplied verl token client.
-  [Provider adapters](src/alphacore/generation/backends/)
+  [Provider adapters](alphacore/generation/backends/)
 - **Managed generation.** The opt-in `GenerationDispatcher` shares admission
   across synchronous, asynchronous and batch calls to OpenAI-compatible and verl
   backends. Unresolved requests retain capacity until completion is confirmed.
@@ -85,7 +85,7 @@ an AlphaApollo domain executor.
   weights and runs batched generation on the selected device. The OpenPI client
   connects to a vision-language-action policy, with bounded readiness,
   inference, and cleanup. [Hugging Face actor](docs/huggingface-extraction.md) ·
-  [OpenPI client](src/alphacore/generation/vla/)
+  [OpenPI client](alphacore/generation/vla/)
 
 ### Tools and execution
 
@@ -103,13 +103,13 @@ workspace, execution backend and limits.
 | `find` | Finds workspace paths by glob. |
 | `ls` | Lists entries in a workspace directory. |
 
-[`BashTool`](src/alphacore/execution/tools/builtins/_shell/bash.py) and the
-[workspace file adapters](src/alphacore/execution/tools/builtins/files.py) give
+[`BashTool`](alphacore/execution/tools/builtins/_shell/bash.py) and the
+[workspace file adapters](alphacore/execution/tools/builtins/files.py) give
 these tools a shared result format. `ToolCatalog` resolves the tool ID and
 validates an explicit schema before a backend is acquired. `ExecutionContext`
 carries caller-owned time and step limits, and `ToolCallRecord` captures the
 result and any artifact references. Workspace file workers require `python`
-on the selected backend's PATH. [Tool contracts and registry](src/alphacore/execution/tools/)
+on the selected backend's PATH. [Tool contracts and registry](alphacore/execution/tools/)
 
 AlphaCore also supplies the following execution mechanisms.
 
@@ -128,11 +128,11 @@ AlphaCore also supplies the following execution mechanisms.
 - **Web and PDF.** Bounded HTTP fetching, URL and redirect checks, HTML text
   extraction and PDF parsing are building blocks for application tools. The
   application supplies web search providers, credentials and the tool catalog.
-  PDF parsing uses the `pdf` extra. [Web transports](src/alphacore/execution/tools/web/)
+  PDF parsing uses the `pdf` extra. [Web transports](alphacore/execution/tools/web/)
 - **MCP.** Register a caller-selected tool catalog with a dispatch bridge and
   result projector. The separate workspace MCP server exposes authorized AlphaDiana
   workspace operations using a configured HTTP client. Both use the `mcp`
-  extra. [Tool MCP bridge](src/alphacore/execution/tools/mcp.py) · [Workspace MCP](src/alphacore/workspace_mcp.py)
+  extra. [Tool MCP bridge](alphacore/execution/tools/mcp.py) · [Workspace MCP](alphacore/workspace_mcp.py)
 
 <a name="tool-execution-in-an-apollo-task"></a>
 
@@ -145,9 +145,9 @@ registered executor.
 
 | Tool | Who grants access | Who implements the executor | Where the work happens |
 | --- | --- | --- | --- |
-| `bash` | AlphaApollo's configured workspace tool grant. | AlphaCore's `BashTool` hands the command to the sandbox backend supplied by AlphaApollo. | The shell command runs in the selected sandbox. [Bash executor](src/alphacore/execution/tools/builtins/_shell/bash.py) |
+| `bash` | AlphaApollo's configured workspace tool grant. | AlphaCore's `BashTool` hands the command to the sandbox backend supplied by AlphaApollo. | The shell command runs in the selected sandbox. [Bash executor](alphacore/execution/tools/builtins/_shell/bash.py) |
 | CGAL (`cgal_surface_remesh`) | AlphaApollo's configured math tool grant. | AlphaApollo's `CgalSurfaceRemeshTool` launches Podman directly with the task workspace mounted. | CGAL remeshes the surface inside the configured container. [CGAL executor](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/domains/math/tools/cgal.py) |
-| `control_arm` | AlphaApollo's configured robotics tool grant for the active episode. | AlphaApollo's `DirectPoseTool` validates the target pose and calls the episode with a typed `RobotAction`. | The selected simulator or robot service applies the action. With AlphaCore's remote backend, AlphaCore sends the `robot.execute` RPC. [Arm executor](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/domains/robotics/tools/control_arm.py) · [Remote backend](src/alphacore/environments/robotics/remote.py) |
+| `control_arm` | AlphaApollo's configured robotics tool grant for the active episode. | AlphaApollo's `DirectPoseTool` validates the target pose and calls the episode with a typed `RobotAction`. | The selected simulator or robot service applies the action. With AlphaCore's remote backend, AlphaCore sends the `robot.execute` RPC. [Arm executor](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/domains/robotics/tools/control_arm.py) · [Remote backend](alphacore/environments/robotics/remote.py) |
 
 ### Memory
 
@@ -169,7 +169,7 @@ Working, tiered, and Mem0 memory support expiry and exact deletion. AlphaApollo 
 its workflow journals, scratchpads, and memory composition. An application can
 provide runtime skill lookup through the read-only `ProceduralMemory` interface.
 The default `NullProceduralMemory` returns no skills. [Memory contract](docs/memory-boundary.md) ·
-[Memory implementation](src/alphacore/memory/)
+[Memory implementation](alphacore/memory/)
 
 ### Environments
 
@@ -182,10 +182,10 @@ task, simulator or service, action budget and result interpretation.
 | **General episode lifecycle** | `BaseEnvironment`, `EnvironmentContext`, `EnvironmentTransition` and `EnvironmentSession` describe initialization, observations, transitions, terminal state and cleanup. `ToolEnvironment` adds bounded invocations, optional preflight and an audit record around a supplied tool executor. |
 | **Robotics episodes** | Shared task, observation, action, reset and transition records. Includes action-capability matching, pose and image geometry, camera/depth handling and episode recording. |
 | **Local MuJoCo and remote robots** | `MujocoScene` and `MujocoEpisode` run an explicit headless scene with bounded simulator steps through `robotics-mujoco`. `RemoteBackend` and `HttpRobotRpcTransport` connect to a configured remote backend. The optional `robotics-media` extra supplies image and video dependencies. |
-| **Robotics benchmark inputs** | Shared source pins cover LIBERO/LIBERO-Pro, RoboCasa/RoboSuite, RoboDojo and VLABench. AlphaCore provides a guarded LIBERO initial-state loader. AlphaApollo owns task execution and simulator configuration. AlphaDiana owns benchmark tasks and scoring. [Source pins](src/alphacore/environments/robotics/versions.json) |
+| **Robotics benchmark inputs** | Shared source pins cover LIBERO/LIBERO-Pro, RoboCasa/RoboSuite, RoboDojo and VLABench. AlphaCore provides a guarded LIBERO initial-state loader. AlphaApollo owns task execution and simulator configuration. AlphaDiana owns benchmark tasks and scoring. [Source pins](alphacore/environments/robotics/versions.json) |
 | **Bio/STATE** | The `bio` extra supplies digest-checked model, checkpoint and runtime bindings and verifies state-inference receipts. AlphaDiana owns dataset mappings and splits. The executing application selects the model, recipe and seed. |
 
-[Environment contracts](docs/environment-contracts.md) · [Robotics source](src/alphacore/environments/robotics/) · [Bio source](src/alphacore/environments/bio/)
+[Environment contracts](docs/environment-contracts.md) · [Robotics source](alphacore/environments/robotics/) · [Bio source](alphacore/environments/bio/)
 
 ### Storage and evidence
 
@@ -193,14 +193,14 @@ task, simulator or service, action budget and result interpretation.
   atomic JSON writes, workspace snapshot and restore, and coordinated SQLite
   snapshots. Applications select authorized roots, record schemas, and
   retention. [Storage contract](docs/storage-boundary.md) ·
-  [Workspace snapshotter](src/alphacore/execution/workspace/snapshot.py) ·
-  [SQLite snapshot helper](src/alphacore/sqlite_snapshot.py)
+  [Workspace snapshotter](alphacore/execution/workspace/snapshot.py) ·
+  [SQLite snapshot helper](alphacore/sqlite_snapshot.py)
 - **Artifacts and shared formats.** In-memory and on-disk stores address
   artifacts by content digest. A tool can keep large output as an artifact and
   return a bounded observation with a reference. AlphaCore also supplies shared
   artifact and tool-call records, JSON codecs, immutable maps, text extraction,
-  and model-visible media limits. [Artifact store](src/alphacore/artifacts/store.py) ·
-  [Artifact records](src/alphacore/artifacts/schemas.py) · [Media limits](src/alphacore/media.py)
+  and model-visible media limits. [Artifact store](alphacore/artifacts/store.py) ·
+  [Artifact records](alphacore/artifacts/schemas.py) · [Media limits](alphacore/media.py)
 
 The [published AlphaCore 0.1.4 build](docs/development/compatibility.md#mac-metal-20261115-cef5e2ef1d22)
 also includes typed observation and trace records, configured HTTP object and
@@ -213,13 +213,13 @@ rootless Podman profile for Langfuse storage. [0.1.4 service guide](https://gith
 - **Package and artifact identity.** AlphaCore computes streaming SHA-256 digests
   and measures installed package files against wheel RECORD metadata. The
   deployment manifest supplies the trusted wheel identities.
-  [Package measurement](src/alphacore/identity.py) ·
+  [Package measurement](alphacore/identity.py) ·
   [Manifest and approval boundary](docs/package-combinations.md#manifest-and-approval-boundary)
 - **Workspace access and callouts.** The local access store manages workspace
   membership, roles, expiring sessions, and revocable service credentials.
   Bounded HTTP callouts use explicitly configured destinations and credential
-  references. [Workspace access](src/alphacore/access.py) ·
-  [HTTP callouts](src/alphacore/callouts.py)
+  references. [Workspace access](alphacore/access.py) ·
+  [HTTP callouts](alphacore/callouts.py)
 
 ## Applications and serving
 
@@ -283,19 +283,17 @@ a base install with no runtime extras.
 ## Repository layout
 
 ```text
-src/alphacore/       Shared Python foundation, adapters and packaged schemas
+alphacore/           Shared Python foundation, adapters and packaged schemas
 apps/cli/            CLI dispatch, command formatting and tests
 apps/gui/            Loopback HTTP services, workbench and dashboard assets
 apps/tui/            Terminal workbench and JSON operation client
 packages/serving/    Optional inference gateway, pool and controller
 tests/               Foundation contracts, provider checks and live opt-ins
 scripts/             Build, validate and install first-party wheel sets
-combinations/        Versioned wheel manifests and exact source identities
-artifacts/           Selected manifest and transport descriptors
+artifacts/           Selected wheel manifests and transport descriptors
 docs/                Contracts, operating guides, migrations and run evidence
 .agents/skills/      Shared development workflows
 .github/             CI and release automation
-third_party/         Source attribution and third-party notices
 pyproject.toml       Foundation build configuration and optional dependencies
 ```
 
@@ -308,8 +306,8 @@ live alongside their packages.
 ```sh
 uv pip install -e '.[dev]'
 python -m pytest tests -q -ra
-ruff check src tests scripts
-ruff format --check src tests scripts
+ruff check alphacore tests scripts
+ruff format --check alphacore tests scripts
 python scripts/check_wheel.py
 ```
 

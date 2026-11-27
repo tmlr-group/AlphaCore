@@ -62,6 +62,28 @@ The original frontend source and npm lock were moved from Diana e5038d3a. Run
 `npm ci`, `npm run lint`, and `npm run build` in `evaluation-frontend`; the build
 writes the wheel's `evaluation/web` assets. Node is unnecessary at runtime.
 
+For frontend development, start the dashboard backend from the repository root
+in an environment with the GUI and Diana installed:
+
+```bash
+ALPHADIANA_FRONTEND_PORT=5173 alpha-evaluation-dashboard \
+  --results-dir ./results --configs-dir ./configs --port 8000
+```
+
+In a second terminal, from the repository root, start Vite:
+
+```bash
+cd apps/gui/evaluation-frontend
+npm ci
+VITE_BACKEND_PORT=8000 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Open `http://127.0.0.1:5173`. Vite proxies `/api` to the dashboard backend.
+If a port is occupied, change the backend's `--port` and `VITE_BACKEND_PORT`
+together, or change Vite's `--port` and `ALPHADIANA_FRONTEND_PORT` together.
+`--strictPort` keeps the Vite port aligned with the dashboard's allowed
+development origin.
+
 The migrated frontend build and ESLint passed. Thirty-seven service, HTTP,
 compatibility, real analysis worker/export, abrupt parent exit and permission
 race cases passed on Python 3.13.18/macOS arm64. The constructed saved records

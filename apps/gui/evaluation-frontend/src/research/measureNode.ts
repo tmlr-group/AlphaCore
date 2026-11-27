@@ -1,5 +1,5 @@
 // Derived from Langfuse, Copyright (c) 2023–2026 ClickHouse, Inc.
-// MIT license; see third_party/langfuse/LICENSE and NOTICE.md.
+// MIT license. See ../../../NOTICE.
 type GraphNodeData = { label: string };
 
 /**

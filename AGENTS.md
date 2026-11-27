@@ -25,7 +25,7 @@
 
 ## Local rules
 
-- Keep `src/alphacore` independent of application providers and optional SDKs;
+- Keep `alphacore` independent of application providers and optional SDKs;
   load optional integrations only when selected.
 - Keep CLI, GUI, TUI and serving separately packaged. Preserve public contracts,
   defaults, identity checks, resource ownership and cleanup when changing mechanisms.
@@ -45,8 +45,8 @@
   representative workflow scenarios.
 - Source changes: run affected tests and static checks; broaden to the relevant
   suite when impact is broad. Foundation commands:
-  `python -m pytest tests -q -ra`, `ruff check src tests scripts`,
-  `ruff format --check src tests scripts`.
+  `python -m pytest tests -q -ra`, `ruff check alphacore tests scripts`,
+  `ruff format --check alphacore tests scripts`.
 - Public-contract or dependency-pin changes also need affected consumer checks.
 - Validate applications in their own packages:
   [CLI](apps/cli/README.md), [GUI](apps/gui/README.md),

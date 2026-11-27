@@ -157,7 +157,6 @@ class OutputAccumulator:
         self._tail_starts_at_line_boundary = True
         self._total_decoded_bytes = 0
         self._completed_lines = 0
-        self._current_line_bytes = 0
         self._has_open_line = False
         self._finished = False
 
@@ -232,12 +231,10 @@ class OutputAccumulator:
 
         newline_count = text.count("\n")
         if newline_count == 0:
-            self._current_line_bytes += encoded_bytes
             self._has_open_line = True
             return
         self._completed_lines += newline_count
         tail = text.rsplit("\n", maxsplit=1)[1]
-        self._current_line_bytes = len(tail.encode("utf-8"))
         self._has_open_line = bool(tail)
 
     def _trim_tail(self) -> None:

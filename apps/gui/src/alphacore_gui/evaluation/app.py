@@ -358,8 +358,8 @@ def _create_application(
     async def domain_error(request, error):
         return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
 
-    # Production serves the SPA on this origin. Only the development
-    # launcher (or an explicit operator setting) enables a second origin.
+    # The packaged SPA uses the dashboard's origin. An explicit frontend
+    # port enables the Vite development origin.
     port = os.environ.get("ALPHADIANA_FRONTEND_PORT")
     origins = [f"http://localhost:{port}", f"http://127.0.0.1:{port}"] if port else []
     app.add_middleware(

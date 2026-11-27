@@ -40,6 +40,10 @@ compatible backend and follow its workload guide.
 - [Alpha workbench and evaluation dashboard](../apps/gui/README.md) covers the
   AlphaApollo Run browser surface, AlphaDiana Evaluate, optional AlphaHebe Improve and the two
   frontend builds. Use a verified provider before opening its service.
+  If the old shell launcher loaded custom settings from Diana's
+  `scripts/.alphadiana_env` or a `ROCK_PORTS_ENV` file, export those settings in
+  the terminal that starts `alpha-evaluation-dashboard`. Pass the existing
+  results and configuration directories to the new command.
 - [Terminal workbench](../apps/tui/README.md) covers local URLs, views, approval
   and recovery actions, read-only history and the `alpha-workbench-op` JSON
   client.
@@ -62,12 +66,12 @@ transport.
 
 | Area | Contract | Source |
 | --- | --- | --- |
-| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../src/alphacore/generation/) · [`inference/`](../src/alphacore/inference/) |
-| [Tools and execution](../README.md#tools-and-execution) | Tool dispatch, permissions, process identity, and container lifecycle. [Execution boundary](execution-boundary.md) · [Owned processes](process-extraction.md) · [Container runtime](container-runtime.md) · [Podman loopback](refactor/podman-loopback-network.md) | [`execution/`](../src/alphacore/execution/) · [`process.py`](../src/alphacore/process.py) |
-| [Memory](../README.md#memory) | Scope, retention, providers, and shutdown. [Scoped memory](memory-boundary.md) | [`memory/`](../src/alphacore/memory/) |
-| [Environments](../README.md#environments) | Initialization, steps, sessions, and tool capabilities. [Shared environment contracts](environment-contracts.md) | [`environments/`](../src/alphacore/environments/) |
-| [Storage and evidence](../README.md#storage-and-evidence) | Leases, writes, artifact paths, and snapshots. [Owned storage](storage-boundary.md) | [`storage.py`](../src/alphacore/storage.py) · [`artifacts/`](../src/alphacore/artifacts/) · [`workspace/snapshot.py`](../src/alphacore/execution/workspace/snapshot.py) |
-| [Identity and access](../README.md#identity-and-access) | Trusted wheel identities, workspace credentials, and configured HTTP destinations. [Manifest and approval boundary](package-combinations.md#manifest-and-approval-boundary) | [`identity.py`](../src/alphacore/identity.py) · [`access.py`](../src/alphacore/access.py) · [`callouts.py`](../src/alphacore/callouts.py) |
+| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../alphacore/generation/) · [`inference/`](../alphacore/inference/) |
+| [Tools and execution](../README.md#tools-and-execution) | Tool dispatch, permissions, process identity, and container lifecycle. [Execution boundary](execution-boundary.md) · [Owned processes](process-extraction.md) · [Container runtime](container-runtime.md) · [Podman loopback](refactor/podman-loopback-network.md) | [`execution/`](../alphacore/execution/) · [`process.py`](../alphacore/process.py) |
+| [Memory](../README.md#memory) | Scope, retention, providers, and shutdown. [Scoped memory](memory-boundary.md) | [`memory/`](../alphacore/memory/) |
+| [Environments](../README.md#environments) | Initialization, steps, sessions, and tool capabilities. [Shared environment contracts](environment-contracts.md) | [`environments/`](../alphacore/environments/) |
+| [Storage and evidence](../README.md#storage-and-evidence) | Leases, writes, artifact paths, and snapshots. [Owned storage](storage-boundary.md) | [`storage.py`](../alphacore/storage.py) · [`artifacts/`](../alphacore/artifacts/) · [`workspace/snapshot.py`](../alphacore/execution/workspace/snapshot.py) |
+| [Identity and access](../README.md#identity-and-access) | Trusted wheel identities, workspace credentials, and configured HTTP destinations. [Manifest and approval boundary](package-combinations.md#manifest-and-approval-boundary) | [`identity.py`](../alphacore/identity.py) · [`access.py`](../alphacore/access.py) · [`callouts.py`](../alphacore/callouts.py) |
 
 For optional native workspace storage, see [Langfuse profiles](langfuse-services.md).
 

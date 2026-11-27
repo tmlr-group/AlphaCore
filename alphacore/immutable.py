@@ -51,4 +51,22 @@ def _freeze(value: object) -> object:
     return value
 
 
+def _freeze_json(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze_json(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        # Tuples must recurse too: a tuple of dicts would otherwise keep
+        # mutable members inside a "frozen" record.
+        return tuple(_freeze_json(item) for item in value)
+    return value
+
+
+def _thaw_json(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _thaw_json(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw_json(item) for item in value]
+    return copy.deepcopy(value)
+
+
 __all__ = ["FrozenMapping", "freeze_mapping"]

@@ -17,10 +17,13 @@ and static assets were extracted from AlphaApollo at
 e520bf3459b5456156febd2e3459f99b1910de87 under Apache License 2.0.
 Domain discovery, projections and media validation remain owned by Apollo.
 
-The native research inspector includes node sizing adapted from Langfuse
-revision be1ddf5d142712e8245d4216452b1b57dfc905dc,
-web/src/features/trace-graph-view/layout/measureNode.ts.
-Copyright (c) 2023-2026 ClickHouse, Inc.
+The native research inspector includes node sizing from
+https://github.com/langfuse/langfuse at revision
+be1ddf5d142712e8245d4216452b1b57dfc905dc, from
+web/src/features/trace-graph-view/layout/measureNode.ts (blob
+80e74156de9fbf208ab0dd075fb37697582c3b00). The adaptation replaces the
+upstream graph type with the local label field. The sizing and truncation
+logic is included in the frontend build.
 
 Copyright (c) 2023-2026 ClickHouse, Inc.
 

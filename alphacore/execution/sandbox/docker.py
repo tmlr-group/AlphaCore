@@ -3,11 +3,7 @@
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 
-"""Docker CLI environment and Docker execution backend.
-
-Legacy imports of ``LocalSubprocessBackend`` and ``SandboxManager`` remain
-available from this module while their implementations live in sibling modules.
-"""
+"""Docker CLI environment and Docker execution backend."""
 
 from __future__ import annotations
 
@@ -416,7 +412,6 @@ class DockerBackend:
         self._instance_id = instance_id or uuid.uuid4().hex[:12]
         self._tool_id = tool_id
         # Thread the selected network policy through to the container runtime.
-        self._network_mode = network_mode
         self._env = CLISandboxEnv(
             image_name=image,
             instance_id=self._instance_id,
