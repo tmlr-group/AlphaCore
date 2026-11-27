@@ -14,7 +14,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from alphacore.artifacts.schemas import ArtifactRef
-from alphacore.execution.artifacts import ArtifactWriter
+from alphacore.execution.artifact_writer import ArtifactWriter
 from alphacore.execution.output import format_truncated_output
 from alphacore.execution.sandbox._podman.cli import (
     copy_in,

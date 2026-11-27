@@ -16,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, ClassVar
 
-from alphacore.execution.artifacts import ArtifactWriter
+from alphacore.execution.artifact_writer import ArtifactWriter
 from alphacore.execution.sandbox.base import CancellationToken, OutputSink, SandboxBackend
 from alphacore.execution.tools.base import ToolRequest
 from alphacore.execution.tools.builtins._files.command import (

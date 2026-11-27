@@ -1,16 +1,11 @@
-"""Structural port for caller-owned durable artifact storage."""
+"""Compatibility import for alphacore.execution.artifact_writer."""
 
-from pathlib import Path
-from typing import Any, Protocol
+import sys
+from typing import TYPE_CHECKING
 
-from alphacore.artifacts.schemas import ArtifactRef
+from alphacore.execution import artifact_writer as _implementation
 
+if TYPE_CHECKING:
+    from alphacore.execution.artifact_writer import *  # noqa: F403
 
-class ArtifactWriter(Protocol):
-    """Persist output without selecting a repository, retention policy or run directory."""
-
-    def put(self, content: bytes, *, type_: str, created_by: str) -> Any: ...
-
-    def put_file(self, path: Path, *, type_: str, created_by: str) -> Any: ...
-
-    def ref(self, artifact: Any) -> ArtifactRef: ...
+sys.modules[__name__] = _implementation

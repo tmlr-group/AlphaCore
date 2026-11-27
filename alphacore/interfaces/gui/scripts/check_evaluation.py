@@ -45,7 +45,7 @@ def main():
     report = {"status": "started", "packages": {}, "server_exits": []}
     server = browser = None
     try:
-        from alphacore.identity import measure_package
+        from alphacore.security.package_verification import measure_package
 
         for name, distribution in (
             ("alphacore", "alphacore"),

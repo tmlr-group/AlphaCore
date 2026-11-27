@@ -15,8 +15,8 @@ pytest.importorskip("alphadiana.evaluation_service.api")
 import uvicorn
 from alphacore_gui.evaluation.app import create_app
 
-from alphacore.access import AccessStore
-from alphacore.workspace import WorkspaceClient, WorkspaceError
+from alphacore.security.accounts_and_permissions import AccessStore
+from alphacore.workspace_client.http_client import WorkspaceClient, WorkspaceError
 
 
 @pytest.fixture

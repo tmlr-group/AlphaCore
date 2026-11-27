@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 
-from alphacore.execution.artifacts import ArtifactWriter
+from alphacore.execution.artifact_writer import ArtifactWriter
 from alphacore.execution.output import format_truncated_output, truncate_tail
 from alphacore.execution.sandbox.base import (
     CancellationToken,

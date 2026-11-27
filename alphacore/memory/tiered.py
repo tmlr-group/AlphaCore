@@ -10,7 +10,6 @@ from enum import Enum
 from threading import RLock
 from typing import Protocol, runtime_checkable
 
-from .grep_stm import MemorySource, grep
 from .interface import (
     MemoryEntry,
     MemoryScope,
@@ -18,6 +17,7 @@ from .interface import (
     _validate_expiration,
     canonical_entry_id,
 )
+from .lexical_search import MemorySource, grep
 from .working_memory import WorkingMemory
 
 _WORD = re.compile(r"\w+", re.UNICODE)

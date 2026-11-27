@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from alphacore.artifacts.schemas import ArtifactRef, require_json_value
-from alphacore.immutable import _freeze_json, _thaw_json
+from alphacore.readonly_mapping import _freeze_json, _thaw_json
 
 _TOOL_ERROR_STAGES = frozenset({"parse", "catalog", "policy", "acquire"})
 

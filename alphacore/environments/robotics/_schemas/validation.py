@@ -13,7 +13,7 @@ from copy import deepcopy
 from typing import Any
 
 from alphacore.artifacts.schemas import ArtifactRef, require_json_value
-from alphacore.immutable import _freeze_json
+from alphacore.readonly_mapping import _freeze_json
 
 
 def _non_empty(value: object, *, path: str) -> str:

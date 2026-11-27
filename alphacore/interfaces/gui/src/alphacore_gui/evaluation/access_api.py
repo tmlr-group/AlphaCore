@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from alphacore.access import AccessDenied, Principal
+from alphacore.security.accounts_and_permissions import AccessDenied, Principal
 
 
 def create_router(access, default_workspace):

@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from alphacore.artifacts.schemas import Artifact, ArtifactRef, ProvenanceRef
-from alphacore.storage import publish_content, sync_directory
+from alphacore.storage.files import publish_content, sync_directory
 
 _SHA256_HEX_LENGTH = 64
 _HEX_CHARS = frozenset("0123456789abcdef")

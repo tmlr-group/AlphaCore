@@ -40,7 +40,7 @@ python -I - "$quick_root/run" <<'PY'
 from pathlib import Path
 import sys
 
-from alphacore.hashing import file_sha256
+from alphacore.storage.hashing import file_sha256
 
 output = Path(sys.argv[1])
 fixture = output / "input.bin"

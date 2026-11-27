@@ -18,7 +18,7 @@ from alphacore.environments.robotics._schemas.validation import (
     _non_empty,
     _require_sequence,
 )
-from alphacore.immutable import _thaw_json
+from alphacore.readonly_mapping import _thaw_json
 
 
 @dataclass(frozen=True, slots=True)

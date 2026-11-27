@@ -44,7 +44,6 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from alphacore.generation.admission import ProfilePolicy
 from alphacore.generation.base import (
     BATCH_EXECUTION_CLIENT_CONCURRENT,
     BATCH_EXECUTION_SEQUENTIAL,
@@ -67,6 +66,7 @@ from alphacore.generation.dispatch import (
     _provider_rejected,
     _provider_started,
 )
+from alphacore.generation.profile_policy import ProfilePolicy
 from alphacore.generation.response_identity import response_identity
 
 _STANDARD_REQUEST_KEYS = frozenset(

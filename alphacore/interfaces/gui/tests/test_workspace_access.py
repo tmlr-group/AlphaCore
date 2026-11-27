@@ -9,7 +9,7 @@ pytest.importorskip("alphadiana.evaluation_service.api")
 from alphacore_gui.evaluation.app import create_app
 from fastapi.testclient import TestClient
 
-from alphacore.access import AccessStore
+from alphacore.security.accounts_and_permissions import AccessStore
 
 
 @pytest.fixture

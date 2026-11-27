@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 const [url, output, mode = "real", planFile] = process.argv.slice(2);
 if (!url || !output || !/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
   throw new Error(
-    "Usage: node live.mjs http://127.0.0.1:PORT EVIDENCE_DIR [real|failure|recovery|wheel]",
+    "Usage: node workbench-live.mjs http://127.0.0.1:PORT EVIDENCE_DIR [real|failure|recovery|wheel]",
   );
 if (
   ![

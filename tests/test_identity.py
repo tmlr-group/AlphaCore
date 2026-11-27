@@ -11,17 +11,18 @@ from alphacore import identity
 def test_identity_measures_effective_content_without_bytecode(tmp_path, monkeypatch):
     package = tmp_path / "alphacore"
     package.mkdir()
-    (package / "identity.py").write_text("first")
+    (package / "security").mkdir()
+    (package / "security/package_verification.py").write_text("first")
     (package / "resource.json").write_text('{"v":1}')
     cache = package / "__pycache__"
     cache.mkdir()
     (cache / "identity.pyc").write_bytes(b"compiled")
-    monkeypatch.setattr(identity, "__file__", str(package / "identity.py"))
+    monkeypatch.setattr(identity, "__file__", str(package / "security/package_verification.py"))
     first = identity.component_identity()
     assert first["revision"] is None
     assert first["dirty"] is None
     assert first["package_origin"] == str(package)
-    assert set(first["files"]) == {"identity.py", "resource.json"}
+    assert set(first["files"]) == {"security/package_verification.py", "resource.json"}
     expected = json.dumps(first["files"], sort_keys=True, separators=(",", ":")).encode()
     assert first["package_sha256"] == hashlib.sha256(expected).hexdigest()
     (cache / "identity.pyc").write_bytes(b"different compiled")
@@ -46,18 +47,22 @@ def test_core_source_identity_omits_nested_application_files(tmp_path, monkeypat
         project = package / relative
         project.parent.mkdir(parents=True)
         project.touch()
-    (package / "identity.py").touch()
-    monkeypatch.setattr(identity, "__file__", str(package / "identity.py"))
+    (package / "security").mkdir()
+    (package / "security/package_verification.py").touch()
+    monkeypatch.setattr(identity, "__file__", str(package / "security/package_verification.py"))
     direct_url = {"url": tmp_path.as_uri(), "dir_info": {"editable": True}}
     distribution = SimpleNamespace(read_text=lambda _: json.dumps(direct_url))
     monkeypatch.setattr(identity.importlib.metadata, "distribution", lambda _: distribution)
 
     source = identity.component_identity()
-    assert set(source["files"]) == {"identity.py"}
+    assert set(source["files"]) == {"security/package_verification.py"}
 
     # A wheel installed into another project can also have a nearby pyproject.
     direct_url.pop("dir_info")
-    assert set(identity.component_identity()["files"]) == {"identity.py", *project_files}
+    assert set(identity.component_identity()["files"]) == {
+        "security/package_verification.py",
+        *project_files,
+    }
 
 
 def test_foundation_imports_without_business_or_ui_packages():

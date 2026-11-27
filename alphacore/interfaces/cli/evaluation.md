@@ -19,7 +19,7 @@ Entrypoints supplied by the distribution are:
 | `alpha-eval-campaign` | `alphacore_cli.evaluation.campaign:main` |
 | `alpha-eval-single` | `alphacore_cli.evaluation.single_rollout:main` |
 | `alpha-measure-build` | `alphacore_cli.evaluation.measurement_data:main` |
-| `alpha-measure-evaluate` | `alphacore_cli.evaluation.measurement_evaluation:main` |
+| `alpha-measure-evaluate` | `alphacore_cli.evaluation.measurement_report:main` |
 | `alpha-measure-calibrate` | `alphacore_cli.evaluation.measurement_calibration:main` |
 | `alpha-bio-perturbhd` | `alphacore_cli.evaluation.bio_perturbhd:main` |
 | `alpha-bio-snapshot` | `alphacore_cli.evaluation.bio_snapshot:main` |

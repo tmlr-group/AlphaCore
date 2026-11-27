@@ -15,6 +15,7 @@ MODULES = (
     "campaign",
     "single_rollout",
     "measurement_data",
+    "measurement_report",
     "measurement_evaluation",
     "measurement_calibration",
     "bio_perturbhd",
@@ -112,14 +113,14 @@ def test_bio_snapshot_preserves_unsupported_status(monkeypatch, capsys):
 
 
 def test_measurement_price_pair_is_checked_before_evaluation(monkeypatch):
-    from alphacore_cli.evaluation import measurement_evaluation
+    from alphacore_cli.evaluation import measurement_report
 
     fake = SimpleNamespace(
         evaluate_from_files=lambda **kwargs: pytest.fail("invalid pricing dispatched")
     )
-    monkeypatch.setattr(measurement_evaluation, "parsed_provider", lambda *args: fake)
+    monkeypatch.setattr(measurement_report, "parsed_provider", lambda *args: fake)
     with pytest.raises(SystemExit) as error:
-        measurement_evaluation.main(
+        measurement_report.main(
             [
                 "--dataset",
                 "unused",
