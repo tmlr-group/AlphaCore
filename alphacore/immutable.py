@@ -11,10 +11,23 @@ from typing import Any
 class FrozenMapping(Mapping[str, Any]):
     """Read-only mapping whose deepcopy is a plain serializable dictionary."""
 
+    __slots__ = ("_data",)
+
     def __init__(self, value: Mapping[str, Any]) -> None:
+        if hasattr(self, "_data"):
+            raise TypeError("frozen mappings do not support reinitialization")
         if any(not isinstance(key, str) for key in value):
             raise TypeError("immutable mapping keys must be strings")
-        self._data = MappingProxyType({key: _freeze(item) for key, item in value.items()})
+        object.__setattr__(
+            self, "_data", MappingProxyType({key: _freeze(item) for key, item in value.items()})
+        )
+
+    @staticmethod
+    def _immutable(*_args: object, **_kwargs: object) -> None:
+        raise TypeError("frozen mappings do not support mutation")
+
+    __setattr__ = _immutable
+    __delattr__ = _immutable
 
     def __getitem__(self, key: str) -> Any:
         return self._data[key]
@@ -24,6 +37,9 @@ class FrozenMapping(Mapping[str, Any]):
 
     def __len__(self) -> int:
         return len(self._data)
+
+    def __copy__(self) -> FrozenMapping:
+        return self
 
     def __deepcopy__(self, memo: dict[int, object]) -> dict[str, Any]:
         return copy.deepcopy(dict(self._data), memo)

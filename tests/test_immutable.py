@@ -35,6 +35,36 @@ def test_dataclass_and_json_wire_keep_existing_container_semantics():
     assert copy.deepcopy(frozen) == {"steps": ({"name": "first", "cost": None},)}
 
 
+@pytest.mark.parametrize("initial", [{}, {"value": 1}])
+@pytest.mark.parametrize("target", ["root", "nested", "copy"])
+def test_reinitialization_cannot_replace_frozen_contents(initial, target):
+    frozen = freeze_mapping({"nested": initial} if target == "nested" else initial)
+    if target == "nested":
+        frozen = frozen["nested"]
+    elif target == "copy":
+        frozen = copy.copy(frozen)
+    before = copy.deepcopy(frozen)
+
+    with pytest.raises(TypeError, match="reinitialization"):
+        frozen.__init__({"overwritten": True})
+
+    assert copy.deepcopy(frozen) == before
+
+
+@pytest.mark.parametrize("initial", [{}, {"value": 1}])
+@pytest.mark.parametrize("delete", [False, True])
+def test_backing_mapping_cannot_be_replaced_or_deleted(initial, delete):
+    frozen = freeze_mapping(initial)
+
+    with pytest.raises(TypeError, match="mutation"):
+        if delete:
+            del frozen._data
+        else:
+            frozen._data = {"overwritten": True}
+
+    assert copy.deepcopy(frozen) == initial
+
+
 @pytest.mark.parametrize("value", [None, [], {1: "invalid"}, {"nested": {1: "invalid"}}])
 def test_invalid_mapping_and_keys_are_rejected(value):
     with pytest.raises(TypeError):
