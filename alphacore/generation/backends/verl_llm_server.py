@@ -18,7 +18,7 @@ Directly reuses verl's own rollout server through a thin adapter -- it does not
 copy or reimplement it. We hand verl's ``LLMServerClient`` prompt token ids and
 get back a verl ``TokenOutput`` (token-in-token-out), then adapt it to the
 neutral :class:`GenerationResponse`. This is the training-path source: the token
-ids and logprobs are exactly what verl's trainer would see (verified on A100-1,
+ids and logprobs are exactly what verl's trainer would see (verified on an A100 GPU,
 and the learning-side DataProto rebuilt from these matches native verl
 byte-for-byte).
 

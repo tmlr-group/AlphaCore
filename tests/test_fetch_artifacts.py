@@ -214,10 +214,10 @@ def test_real_cli_rejects_manifest_change_before_retrieval(bundle, tmp_path):
     assert not output.exists()
 
 
-def test_checked_in_manifest_and_validator_are_hash_bound():
+def test_registry_template_binds_the_selected_manifest_and_validator():
     repo = SCRIPT.parents[1]
     raw, manifest, registry = fetch.load_inputs(
-        repo / "release/combination.json", repo / "release/registry.json"
+        repo / "release/combination.json", repo / "release/registry.example.json"
     )
     assert manifest["status"] == "approved"
     assert hashlib.sha256(raw).hexdigest() == registry["manifest_sha256"]

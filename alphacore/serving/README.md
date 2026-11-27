@@ -6,10 +6,8 @@ It is an independent package: installing or importing base `alphacore` does not
 install the HTTP server, a model engine, Ray, or a GPU dependency. Existing local
 Mac generation clients remain usable without this package.
 
-This is an experimental, single-controller implementation for issue
-[#40](https://github.com/tmlr-group/AlphaCore/issues/40). It does not yet
-qualify the entire shared-serving product or supersede the NVIDIA static-pool
-measurements in [#19](https://github.com/tmlr-group/AlphaCore/issues/19).
+This is an experimental, single-controller implementation. The earlier NVIDIA
+static-pool measurements apply to their recorded configuration.
 
 ## Install and compose
 

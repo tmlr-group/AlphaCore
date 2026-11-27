@@ -70,9 +70,9 @@ wheel's `RECORD`.
 
 | System | What it owns |
 | --- | --- |
-| [AlphaApollo](https://github.com/tmlr-group/AlphaApollo) | Task solving, workflows and tool approvals |
-| [AlphaDiana](https://github.com/tmlr-group/AlphaDiana) | Data preparation, evaluations and scoring |
-| [AlphaHebe](https://github.com/tmlr-group/AlphaHebe) | Workflow and model optimization, candidate selection |
+| AlphaApollo | Task solving, workflows and tool approvals |
+| AlphaDiana | Data preparation, evaluations and scoring |
+| AlphaHebe | Workflow and model optimization, candidate selection |
 
 The systems build on Core and supply their own workload policy.
 [Public interfaces](docs/public-interfaces.md)
