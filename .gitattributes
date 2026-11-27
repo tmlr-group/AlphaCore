@@ -1,0 +1,2 @@
+# The local Claude skills alias is a symlink. Wheel source archives use the actual .agents files.
+.claude/skills export-ignore
