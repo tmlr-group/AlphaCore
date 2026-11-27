@@ -79,7 +79,7 @@ function OutputView({ jobId, outputs }: { jobId: string; outputs: AnalysisOutput
     {skippedEntropyOnly && noSavedLogprobs && <Alert
       type="info" showIcon style={{ marginBottom: 16 }}
       title="Entropy requires token probabilities that these runs did not save"
-      description={<>Available performance and resource results are shown below. To generate entropy figures, start a new run with supported logprob capture. <a href="https://github.com/tmlr-group/AlphaDiana/blob/main/docs/architecture/observability.md" target="_blank" rel="noreferrer">Logprob capture setup</a></>}
+      description="Available performance and resource results are shown below. To generate entropy figures, enable logprob capture in a supported harness and rerun the evaluation."
     />}
     <Tabs items={Object.entries(outputs.report.analyses).map(([name, analysis]) => ({
       key: name,

@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+IMAGE_REPOSITORY = "registry.example.com/project/wheels"
 LEGACY_VALIDATOR = b"# Frozen validator used by the synthetic publisher test.\n"
 spec = importlib.util.spec_from_file_location(
     "publish_artifacts", ROOT / "scripts/publish_artifacts.py"
@@ -82,7 +83,8 @@ def test_cli_defaults_to_manifest_in_selected_core_checkout(tmp_path, monkeypatc
     manifest.touch()
     selected = []
 
-    def stage(repo, repository, manifest_path, build_python, output):
+    def stage(repo, repository, manifest_path, build_python, output, *, image_repository):
+        assert image_repository == IMAGE_REPOSITORY
         selected.append(manifest_path)
         return {"status": "staged", "image": "example", "context": "context"}
 
@@ -92,6 +94,8 @@ def test_cli_defaults_to_manifest_in_selected_core_checkout(tmp_path, monkeypatc
             [
                 "--repository",
                 "tmlr-group/AlphaCore",
+                "--image-repository",
+                IMAGE_REPOSITORY,
                 "--repo",
                 str(tmp_path),
                 "--build-python",
@@ -280,9 +284,15 @@ def test_context_is_deterministic_and_uses_only_own_git_objects(
     for index in range(2):
         output = tmp_path / f"output-{index}"
         report = publisher.stage(
-            repo, f"tmlr-group/{owner}", manifest, Path(sys.executable), output
+            repo,
+            f"tmlr-group/{owner}",
+            manifest,
+            Path(sys.executable),
+            output,
+            image_repository=IMAGE_REPOSITORY,
         )
         assert report["status"] == "staged"
+        assert report["image"] == f"{IMAGE_REPOSITORY}:{data['combination_id']}"
         assert set(report["packages"]) == {
             name
             for name, item in data["packages"].items()
@@ -361,7 +371,14 @@ def test_bad_wheel_never_stages_a_publishable_context(tmp_path, inputs, monkeypa
     fake_backend(monkeypatch, wheels)
     output = tmp_path / "refused"
     with pytest.raises(publisher.InvalidPublication, match="SHA256 mismatch"):
-        publisher.stage(repo, "tmlr-group/AlphaHebe", manifest, Path(sys.executable), output)
+        publisher.stage(
+            repo,
+            "tmlr-group/AlphaHebe",
+            manifest,
+            Path(sys.executable),
+            output,
+            image_repository=IMAGE_REPOSITORY,
+        )
     assert not (output / "context").exists()
     assert json.loads((output / "receipt.json").read_text())["status"] == "failed"
 
@@ -373,12 +390,24 @@ def test_existing_output_and_wrong_workflow_owner_are_refused(tmp_path, inputs, 
     marker = output / "keep"
     marker.write_text("preserve")
     with pytest.raises(publisher.InvalidPublication, match="already exists"):
-        publisher.stage(tmp_path, "tmlr-group/AlphaCore", path, Path(sys.executable), output)
+        publisher.stage(
+            tmp_path,
+            "tmlr-group/AlphaCore",
+            path,
+            Path(sys.executable),
+            output,
+            image_repository=IMAGE_REPOSITORY,
+        )
     assert marker.read_text() == "preserve"
     monkeypatch.setenv("GITHUB_REPOSITORY", "someone/AlphaCore-dev")
     with pytest.raises(publisher.InvalidPublication, match="workflow owner"):
         publisher.stage(
-            tmp_path, "tmlr-group/AlphaCore", path, Path(sys.executable), tmp_path / "new"
+            tmp_path,
+            "tmlr-group/AlphaCore",
+            path,
+            Path(sys.executable),
+            tmp_path / "new",
+            image_repository=IMAGE_REPOSITORY,
         )
 
 
@@ -460,3 +489,29 @@ def test_registry_side_effects_require_explicit_manual_selection():
         step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")
     )
     assert evidence["if"] == "always()"
+
+
+@pytest.mark.parametrize(
+    "image_repository",
+    [
+        "",
+        "https://registry.example.com/wheels",
+        "registry.example.com/wheels:tag",
+        "user:password@registry.example.com/wheels",
+        "registry.example.com/project/wheels/",
+        "registry.example.com/project//wheels",
+    ],
+)
+def test_invalid_image_repository_is_refused_before_building(tmp_path, inputs, image_repository):
+    path, _, _ = inputs
+    output = tmp_path / "refused"
+    with pytest.raises(publisher.InvalidPublication, match="explicit image repository"):
+        publisher.stage(
+            tmp_path,
+            "tmlr-group/AlphaCore",
+            path,
+            Path(sys.executable),
+            output,
+            image_repository=image_repository,
+        )
+    assert not output.exists()
