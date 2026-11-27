@@ -246,16 +246,16 @@ def test_pool_report_keeps_hosts_in_order_and_last_data_of_unreachable_peers():
 
 
 REPORT = {
-    "via": "a100-1",
+    "via": "fixture-node-2",
     "time": "2026-11-17 17:20:05",
     "hosts": [
         {
-            "host": "a800",
+            "host": "fixture-node-1",
             "reachable": False,
             "error": "ConnectTimeout",
             "age_seconds": 135,
             "replicas": [],
-            "tenants": {"xiangyulu": {"active": 34, "queued": 0}},
+            "tenants": {"fixture-account-2": {"active": 34, "queued": 0}},
             "gpus": [
                 {
                     "index": 0,
@@ -264,10 +264,10 @@ REPORT = {
                     "util_avg": 85,
                     "memory_used_mib": 56230,
                     "memory_total_mib": 81920,
-                    "processes": [{"pid": 1, "user": "user", "memory_mib": 56000}],
+                    "processes": [{"pid": 1, "user": "fixture-account-1", "memory_mib": 56000}],
                     "reserved": {
-                        "reason": "RoboDojo tests",
-                        "by": "user",
+                        "reason": "scheduled evaluation",
+                        "by": "fixture-account-1",
                         "since": "2026-11-16T19:40:00",
                     },
                 },
@@ -284,11 +284,11 @@ REPORT = {
             ],
         },
         {
-            "host": "a100-1",
+            "host": "fixture-node-2",
             "reachable": True,
             "replicas": [
                 {
-                    "name": "a100-1-gpu01",
+                    "name": "fixture-node-2-gpu01",
                     "gpus": [0, 1],
                     "state": "ready",
                     "kind": "fixed",
@@ -296,7 +296,7 @@ REPORT = {
                     "waiting": 1,
                 },
                 {
-                    "name": "a100-1-auto-19412",
+                    "name": "fixture-node-2-auto-19412",
                     "gpus": [2, 3],
                     "state": "draining",
                     "kind": "auto",
@@ -304,12 +304,12 @@ REPORT = {
                     "waiting": 0,
                     "note": {
                         "reason": "upgrade vLLM",
-                        "by": "user",
+                        "by": "fixture-account-1",
                         "since": "2026-11-17T17:10:00",
                     },
                 },
             ],
-            "tenants": {"xuanli": {"active": 11, "queued": 2}},
+            "tenants": {"fixture-account-3": {"active": 11, "queued": 2}},
             "gpus": [
                 {
                     "index": 0,
@@ -321,11 +321,11 @@ REPORT = {
                     "processes": [
                         {
                             "pid": 2,
-                            "user": "user",
+                            "user": "fixture-account-1",
                             "memory_mib": 37800,
-                            "replica": "a100-1-gpu01",
+                            "replica": "fixture-node-2-gpu01",
                         },
-                        {"pid": 3, "user": "zongzeli", "memory_mib": 600},
+                        {"pid": 3, "user": "fixture-account-4", "memory_mib": 600},
                     ],
                 },
                 {
@@ -338,9 +338,9 @@ REPORT = {
                     "processes": [
                         {
                             "pid": 4,
-                            "user": "user",
+                            "user": "fixture-account-1",
                             "memory_mib": 37700,
-                            "replica": "a100-1-auto-19412",
+                            "replica": "fixture-node-2-auto-19412",
                         }
                     ],
                 },
@@ -352,8 +352,8 @@ REPORT = {
                     "memory_used_mib": 31000,
                     "memory_total_mib": 40960,
                     "processes": [
-                        {"pid": 5, "user": "xuanli", "memory_mib": 20000},
-                        {"pid": 6, "user": "zongzeli", "memory_mib": 11000},
+                        {"pid": 5, "user": "fixture-account-3", "memory_mib": 20000},
+                        {"pid": 6, "user": "fixture-account-4", "memory_mib": 11000},
                     ],
                     "reserved": {},
                 },
@@ -367,21 +367,28 @@ def test_render_lists_users_replicas_and_what_each_gpu_is_used_for():
     text = qpool.render(REPORT)
     assert "Replicas: 1 draining, 1 ready" in text
     assert "Requests: 9 running and 1 waiting in engines, 2 queued in gateways" in text
-    assert "! a800 is unreachable (ConnectTimeout); showing data from 2m15s ago" in text
+    assert "! fixture-node-1 is unreachable (ConnectTimeout); showing data from 2m15s ago" in text
     users = [line.split() for line in text.splitlines()[7:10]]
-    assert users == [["xiangyulu", "34", "0"], ["xuanli", "11", "2"], ["TOTAL", "45", "2"]]
+    assert users == [
+        ["fixture-account-2", "34", "0"],
+        ["fixture-account-3", "11", "2"],
+        ["TOTAL", "45", "2"],
+    ]
     assert "REPLICA" not in text and "REPLICA" in qpool.render(REPORT, "pool")
-    assert "upgrade vLLM (user, 11-17 17:10)" in qpool.render(REPORT, "pool")
-    assert "── a800 (unreachable; data from 2m15s ago) ─" in text
-    assert "reserved: RoboDojo tests (user, 11-16 19:40)" in text
-    assert "users: user 54.7G" in text
+    assert "upgrade vLLM (fixture-account-1, 11-17 17:10)" in qpool.render(REPORT, "pool")
+    assert "── fixture-node-1 (unreachable; data from 2m15s ago) ─" in text
+    assert "reserved: scheduled evaluation (fixture-account-1, 11-16 19:40)" in text
+    assert "users: fixture-account-1 54.7G" in text
     assert "idle; the pool may start a replica here in 6 min" in text
-    assert "pool a100-1-gpu01 (fixed, ready)" in text
-    assert "also used by: zongzeli 0.6G" in text
-    assert "draining: upgrade vLLM (user, 11-17 17:10)" in text
-    assert "reserved: no reason recorded" in text and "users: xuanli 19.5G, zongzeli 10.7G" in text
-    only = qpool.render(REPORT, "gpu", "a100-1")
-    assert "a800" not in only and "Replicas:" not in only and "a100-1:6" in only
+    assert "pool fixture-node-2-gpu01 (fixed, ready)" in text
+    assert "also used by: fixture-account-4 0.6G" in text
+    assert "draining: upgrade vLLM (fixture-account-1, 11-17 17:10)" in text
+    assert (
+        "reserved: no reason recorded" in text
+        and "users: fixture-account-3 19.5G, fixture-account-4 10.7G" in text
+    )
+    only = qpool.render(REPORT, "gpu", "fixture-node-2")
+    assert "fixture-node-1" not in only and "Replicas:" not in only and "fixture-node-2:6" in only
     assert "unknown host 'x'" in qpool.render(REPORT, "gpu", "x")
 
 
@@ -407,7 +414,7 @@ def test_gateway_serves_pool_status_only_when_enabled():
                 ).json() == REPORT
                 text = await client.get("/pool/status", params={"format": "text", "section": "gpu"})
                 assert text.headers["content-type"].startswith("text/plain")
-                assert "a100-1:6" in text.text and "USER" not in text.text
+                assert "fixture-node-2:6" in text.text and "USER" not in text.text
                 bad = await client.get("/pool/status", params={"format": "text", "section": "x"})
                 assert bad.status_code == 400
                 assert scopes == ["pool", "local", "pool", "pool"]
@@ -442,7 +449,7 @@ def test_qpool_command_prints_text_or_json_and_reports_an_unreachable_gateway(ca
     assert qpool.main(["--url", url]) == 1
     assert "cannot read" in capsys.readouterr().err
     with pytest.raises(SystemExit):
-        qpool.main(["pool", "a800"])
+        qpool.main(["pool", "fixture-node-1"])
 
 
 def test_qpool_colors_only_a_terminal_view():

@@ -1,6 +1,6 @@
 # Saved workflow inspector
 
-Related: [Diana #152](https://github.com/tmlr-group/AlphaDiana/issues/152) and its paired Diana evidence/measurement PR. This is a native GUI slice, not an installed Langfuse server.
+The GUI displays evidence from a saved workflow.
 
 Open a saved run, select Workflow efficiency & information flow, then Information flow. Call tree displays only unambiguous recorded ownership; Workflow canvas defaults to one operation per node; Timeline / Gantt uses comparable recorded intervals. Selection and original event details persist across views. A compact view explicitly identifies omitted events, rather than guessing an equivalent native action.
 
@@ -10,7 +10,7 @@ Close details to retain selection, use Clear selection to remove it, and Show ev
 
 ## Author verification
 
-On A100 CPU, 40 frontend tests, build/lint, 15 source HTTP tests and the same 15 tests over non-editable wheels passed. A real browser reopened saved multi-agent AIME, ordinary OpenCode AIME and Terminal OpenClaw workflows through installed wheels; all three inspection modes fit a 450px page. No model calls or GPU work were started. See the paired Diana workflow-pr-validation.md for exact commands, source bases, populations and limits. Full #152 Bio/live/index/search/media acceptance remains open.
+On A100 CPU, 40 frontend tests, build/lint, 15 source HTTP tests and the same 15 tests over non-editable wheels passed. A real browser reopened saved multi-agent AIME, ordinary OpenCode AIME and Terminal OpenClaw workflows through installed wheels; all three inspection modes fit a 450px page. No model calls or GPU work were started. This check covers saved-run inspection. Bio, live runs, indexing, search and media need separate validation.
 
 The screenshots below come from the installed-wheel browser check, not constructed multi-agent data.
 

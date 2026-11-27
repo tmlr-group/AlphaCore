@@ -1,9 +1,9 @@
 # Shared execution admission, cancellation and settlement
 
 This is the first Core mechanism implementation for
-[Apollo #665](https://github.com/tmlr-group/AlphaApollo/issues/665)
+Apollo #665 (`AlphaApollo-v3-dev issue #665`)
 and the shared prerequisites of
-[Apollo #663](https://github.com/tmlr-group/AlphaApollo/issues/663).
+Apollo #663 (`AlphaApollo-v3-dev issue #663`).
 It does not enable Apollo workflow branches, independent Native trajectories,
 multi-tool turns or Diana episode concurrency by itself. The opt-in
 [generation dispatcher](generation-dispatch.md) binds supported model transports
