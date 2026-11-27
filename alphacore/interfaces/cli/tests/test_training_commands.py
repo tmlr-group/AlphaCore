@@ -88,7 +88,7 @@ def test_mapping_preserves_export_arguments(monkeypatch):
     )
 
     def load(name):
-        assert name == "alphahebe.improvement_service.api"
+        assert name == "alphahebe.api"
         return provider
 
     monkeypatch.setattr(_hebe_provider, "import_module", load)

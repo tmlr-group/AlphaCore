@@ -116,7 +116,9 @@ def test_broken_apollo_dependency_does_not_select_old_service(monkeypatch):
     assert calls == ["alphaapollo.task_service.api"]
 
 
-@pytest.mark.parametrize("missing", ["alphaapollo", "alphaapollo.task_service", "alphaapollo.task_service.api"])
+@pytest.mark.parametrize(
+    "missing", ["alphaapollo", "alphaapollo.task_service", "alphaapollo.task_service.api"]
+)
 def test_missing_canonical_apollo_provider_is_rejected(monkeypatch, missing):
     calls = []
 
@@ -128,3 +130,13 @@ def test_missing_canonical_apollo_provider_is_rejected(monkeypatch, missing):
     with pytest.raises(RuntimeError, match="compatible Apollo"):
         load_apollo()
     assert calls == ["alphaapollo.task_service.api"]
+
+
+def test_hebe_api_is_resolved_before_run_admission(tmp_path):
+    import pytest
+
+    pytest.importorskip("alphahebe")
+    from alphacore_gui.improvement import Improvement
+
+    with pytest.raises(ValueError, match="existing Hebe run repository"):
+        Improvement(tmp_path, "missing-run")

@@ -27,7 +27,7 @@ client and provider wheels from the same approved offline combination.
 | Apollo Bio and robotics serving | `alphaapollo.domains.bio` and `.robotics` serving APIs |
 | Diana dashboard | `alphadiana.evaluation_service.api` |
 | Diana campaign and single rollout | `alphadiana.workflows.campaign_api` and `.single_rollout` |
-| Hebe training, optimization, replay, runs and configuration resources | `alphahebe.improvement_service.api` |
+| Hebe training, optimization, replay, runs and configuration resources | `alphahebe.api` |
 
 Core owns parsing and presentation. Provider callables receive the original
 configuration object and explicit arguments. The selected provider retains

@@ -34,7 +34,7 @@ def test_hf_dispatch_preserves_config_result_and_exception(monkeypatch):
         hf_training.main_entry(config)
     assert error.value is failure
     assert received == [config, config]
-    expected = ["alphahebe.improvement_service.api"]
+    expected = ["alphahebe.api"]
     assert calls == expected * 2
 
 
@@ -51,7 +51,7 @@ def test_canonical_dependency_failure_never_uses_legacy(monkeypatch, missing):
     with pytest.raises(ModuleNotFoundError) as error:
         _hebe_provider.operation("run_off_policy")
     assert error.value is failure
-    assert calls == ["alphahebe.improvement_service.api"]
+    assert calls == ["alphahebe.api"]
 
 
 @pytest.mark.parametrize("version", [None, 2])
@@ -67,7 +67,7 @@ def test_incompatible_service_refuses_operation_and_resource_query(monkeypatch, 
         _hebe_provider.operation("run_off_policy")
     with pytest.raises(RuntimeError, match="API version 1"):
         _hebe_provider.training_config_resource("off_policy")
-    assert calls == ["alphahebe.improvement_service.api"] * 2
+    assert calls == ["alphahebe.api"] * 2
 
 
 def test_missing_canonical_operation_never_selects_legacy(monkeypatch):
@@ -80,14 +80,14 @@ def test_missing_canonical_operation_never_selects_legacy(monkeypatch):
     monkeypatch.setattr(_hebe_provider, "import_module", load)
     with pytest.raises(AttributeError, match="run_off_policy"):
         _hebe_provider.operation("run_off_policy")
-    assert calls == ["alphahebe.improvement_service.api"]
+    assert calls == ["alphahebe.api"]
 
 
 def test_resource_query_keeps_provider_authority_without_loading_trainer(monkeypatch):
     observed = []
 
     def load(name):
-        assert name == "alphahebe.improvement_service.api"
+        assert name == "alphahebe.api"
         return SimpleNamespace(
             IMPROVEMENT_SERVICE_API_VERSION=1,
             training_config_resource=lambda profile: (
@@ -101,7 +101,7 @@ def test_resource_query_keeps_provider_authority_without_loading_trainer(monkeyp
     assert observed == ["hf"]
 
 
-@pytest.mark.parametrize("missing", ["alphahebe", "alphahebe.improvement_service", "alphahebe.improvement_service.api"])
+@pytest.mark.parametrize("missing", ["alphahebe", "alphahebe.api"])
 def test_missing_service_has_no_historical_fallback(monkeypatch, missing):
     calls = []
     failure = ModuleNotFoundError(name=missing)
@@ -114,4 +114,4 @@ def test_missing_service_has_no_historical_fallback(monkeypatch, missing):
     with pytest.raises(ModuleNotFoundError) as error:
         _hebe_provider.operation("run_off_policy")
     assert error.value is failure
-    assert calls == ["alphahebe.improvement_service.api"]
+    assert calls == ["alphahebe.api"]

@@ -2,7 +2,7 @@
 
 The `alphacore_cli.improvement` package owns the argument declarations, command dispatch and terminal output previously embedded in Hebe. Each `main` accepts an optional argument list and imports the operation provider only after parsing, so `--help` works without Hebe or training dependencies.
 
-Operations resolve through `alphahebe.improvement_service.api` version 1.
+Operations resolve through `alphahebe.api` version 1.
 The facade returns the existing callable/class and owns no second job state.
 Missing service modules, dependency failures and incompatible service versions
 produce an error. Install a Hebe provider exposing the declared service version.

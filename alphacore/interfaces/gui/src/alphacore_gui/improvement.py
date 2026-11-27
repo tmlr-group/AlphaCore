@@ -12,7 +12,7 @@ class ImprovementError(ValueError):
 
 class Improvement:
     def __init__(self, root: Path, run_id: str):
-        from alphahebe.improvement_service import api
+        from alphahebe import api
 
         if api.IMPROVEMENT_SERVICE_API_VERSION != 1:
             raise ValueError("Improve requires Hebe improvement service API version 1.")
