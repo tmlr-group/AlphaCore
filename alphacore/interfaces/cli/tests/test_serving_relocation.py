@@ -25,7 +25,6 @@ def test_missing_canonical_owner_is_rejected(monkeypatch, missing):
     assert calls == ["alphaapollo.domains.bio.mcp"]
 
 
-
 @pytest.mark.parametrize("problem", ["dependency", "import", "version"])
 def test_broken_canonical_owner_never_falls_back(monkeypatch, problem):
     calls = []
@@ -40,9 +39,7 @@ def test_broken_canonical_owner_never_falls_back(monkeypatch, problem):
 
     monkeypatch.setattr(_serving.importlib, "import_module", load)
     with pytest.raises(SystemExit) as failure:
-        _serving.provider(
-            argparse.ArgumentParser(), "alphaapollo.domains.bio.mcp"
-        )
+        _serving.provider(argparse.ArgumentParser(), "alphaapollo.domains.bio.mcp")
     assert failure.value.code == 2
     assert calls == ["alphaapollo.domains.bio.mcp"]
 
@@ -53,7 +50,5 @@ def test_existing_canonical_owner_does_not_import_legacy(monkeypatch):
     monkeypatch.setattr(
         _serving.importlib, "import_module", lambda name: calls.append(name) or expected
     )
-    assert (
-        _serving.provider(argparse.ArgumentParser(), "canonical.mcp") is expected
-    )
+    assert _serving.provider(argparse.ArgumentParser(), "canonical.mcp") is expected
     assert calls == ["canonical.mcp"]
