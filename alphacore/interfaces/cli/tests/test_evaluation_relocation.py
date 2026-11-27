@@ -62,7 +62,9 @@ def test_single_rollout_keeps_arguments_and_version_gate(monkeypatch):
     assert calls == ["alphadiana.command_api", "alphadiana.workflows.single_rollout"]
 
 
-@pytest.mark.parametrize("missing", ["alphadiana", "alphadiana.workflows", "alphadiana.workflows.campaign_api"])
+@pytest.mark.parametrize(
+    "missing", ["alphadiana", "alphadiana.workflows", "alphadiana.workflows.campaign_api"]
+)
 def test_absent_canonical_workflow_is_not_replaced(monkeypatch, missing):
     calls = []
 
