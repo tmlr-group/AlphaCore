@@ -336,6 +336,6 @@ their own contribution policies. [Development skills guide](SKILLS.md) ·
 | [`5-clean-up-backlog`](.agents/skills/5-clean-up-backlog/SKILL.md) | Resolve existing work and clarify ownership or blockers. |
 | [`6-run-evaluation`](.agents/skills/6-run-evaluation/SKILL.md) | Run a reproducible system verification or research evaluation. |
 
-[Apache 2.0 license](LICENSE) · [Notices](NOTICE)
+[Apache 2.0 license](LICENSE) · [Notices](NOTICE.txt)
 
 Native VLA process cancellation and serving options: [integration notes](docs/migrations/native-vla-harness.md).
