@@ -1,2 +1,5 @@
+include INSTALL.md
+include docs/README.md
+include docs/getting-started.md
 include docs/public-interfaces.md
 include NOTICE.txt
