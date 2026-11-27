@@ -10,6 +10,7 @@ import hashlib
 import importlib.metadata
 import io
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -19,19 +20,28 @@ from urllib.parse import unquote, urlparse
 from . import __version__
 from .hashing import file_sha256
 
+_CORE_SUBPROJECTS = frozenset({"interfaces"})
+
 
 class PackageIdentityError(ValueError):
     """An installed distribution does not account for the package being run."""
 
 
-def _package_files(package: Path) -> dict[str, str]:
-    return {
-        path.relative_to(package).as_posix(): file_sha256(path)
-        for path in sorted(package.rglob("*"))
-        if path.is_file()
-        and "__pycache__" not in path.relative_to(package).parts
-        and path.suffix not in {".pyc", ".pyo"}
-    }
+def _package_files(
+    package: Path, *, source_projects: frozenset[str] = frozenset()
+) -> dict[str, str]:
+    files = {}
+    for directory, subdirectories, filenames in os.walk(package):
+        parent = Path(directory)
+        excluded = source_projects if parent == package else ()
+        subdirectories[:] = [
+            name for name in subdirectories if name != "__pycache__" and name not in excluded
+        ]
+        for name in filenames:
+            path = parent / name
+            if path.suffix not in {".pyc", ".pyo"} and path.is_file():
+                files[path.relative_to(package).as_posix()] = file_sha256(path)
+    return dict(sorted(files.items()))
 
 
 def _content_digest(files: dict[str, str]) -> str:
@@ -81,13 +91,15 @@ def component_identity() -> dict:
     """Return version, import origin, optional Git state, and effective file hashes.
 
     The content digest covers all shipped package files except Python bytecode.
+    A source project can also contain independently packaged applications.
     Paths are relative and sorted, so identical source and wheel content have the
     same digest. Origin and Git state remain separate evidence. Call when binding
     a run, not on every token or tool invocation; the result is deliberately not
     cached because an editable checkout can change during development.
     """
     package = Path(__file__).resolve().parent
-    files = _package_files(package)
+    projects = _CORE_SUBPROJECTS if (package.parent / "pyproject.toml").is_file() else frozenset()
+    files = _package_files(package, source_projects=projects)
     return {
         "schema_version": 1,
         "component": "alphacore",
@@ -181,7 +193,6 @@ def measure_package(package_module: ModuleType, distribution_name: str) -> dict:
         editable = source.get("dir_info", {}).get("editable", False)
     except (ValueError, TypeError, AttributeError) as error:
         raise PackageIdentityError("Invalid distribution direct_url metadata") from error
-    files = _package_files(package)
     if editable:
         url = urlparse(source.get("url", ""))
         if url.scheme != "file" or url.netloc not in {"", "localhost"}:
@@ -189,9 +200,12 @@ def measure_package(package_module: ModuleType, distribution_name: str) -> dict:
         source_root = Path(unquote(url.path)).resolve()
         if not package.is_relative_to(source_root):
             raise PackageIdentityError("Imported package is outside its distribution source")
+        projects = _CORE_SUBPROJECTS if name == normalized == "alphacore" else frozenset()
+        files = _package_files(package, source_projects=projects)
         install_kind = "source"
         checkout = _checkout_identity(package)
     else:
+        files = _package_files(package)
         _verify_wheel_files(distribution, package, files)
         install_kind = "wheel"
         checkout = {"revision": None, "dirty": None}

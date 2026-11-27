@@ -29,22 +29,22 @@ runtime and any GPU, simulator or provider dependencies have their own profiles.
 
 ### Command line
 
-Read the [AlphaCore CLI guide](../apps/cli/README.md) for package setup, optional
-providers and command families. Follow [improvement commands](../apps/cli/IMPROVEMENT_COMMANDS.md)
+Read the [AlphaCore CLI guide](../alphacore/interfaces/cli/README.md) for package setup, optional
+providers and command families. Follow [improvement commands](../alphacore/interfaces/cli/IMPROVEMENT_COMMANDS.md)
 for AlphaHebe run history, optimization and replay. A provider-free help or parsing
 check covers the command surface. To exercise an execution path, install the
 compatible backend and follow its workload guide.
 
 ### Browser and terminal
 
-- [Alpha workbench and evaluation dashboard](../apps/gui/README.md) covers the
+- [Alpha workbench and evaluation dashboard](../alphacore/interfaces/gui/README.md) covers the
   AlphaApollo Run browser surface, AlphaDiana Evaluate, optional AlphaHebe Improve and the two
   frontend builds. Use a verified provider before opening its service.
   If the old shell launcher loaded custom settings from Diana's
   `scripts/.alphadiana_env` or a `ROCK_PORTS_ENV` file, export those settings in
   the terminal that starts `alpha-evaluation-dashboard`. Pass the existing
   results and configuration directories to the new command.
-- [Terminal workbench](../apps/tui/README.md) covers local URLs, views, approval
+- [Terminal workbench](../alphacore/interfaces/tui/README.md) covers local URLs, views, approval
   and recovery actions, read-only history and the `alpha-workbench-op` JSON
   client.
 - [Installed application acceptance](local-application-acceptance.md) records

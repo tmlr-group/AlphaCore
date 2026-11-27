@@ -33,6 +33,7 @@ dev = ["psutil>=5.9,<8", "pydantic>=2.7,<3", "pyyaml>=6", "numpy>=1.24,<3", "ima
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["alphacore", "alphacore.*"]
+exclude = ["alphacore.interfaces", "alphacore.interfaces.*"]
 
 [tool.setuptools.package-data]
 "alphacore.services" = ["LICENSE.langfuse", "langfuse-images.json", "langfuse-ai-images.json"]

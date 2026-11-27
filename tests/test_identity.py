@@ -37,6 +37,23 @@ def test_non_core_checkout_does_not_supply_wheel_revision(tmp_path):
     assert identity._checkout_identity(package) == {"revision": None, "dirty": None}
 
 
+def test_core_source_identity_omits_nested_application_files(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").touch()
+    package = tmp_path / "alphacore"
+    application = package / "interfaces" / "cli"
+    application.mkdir(parents=True)
+    (application / "pyproject.toml").touch()
+    (package / "identity.py").touch()
+    monkeypatch.setattr(identity, "__file__", str(package / "identity.py"))
+
+    source = identity.component_identity()
+    assert set(source["files"]) == {"identity.py"}
+    assert set(identity._package_files(package)) == {
+        "identity.py",
+        "interfaces/cli/pyproject.toml",
+    }
+
+
 def test_foundation_imports_without_business_or_ui_packages():
     code = """
 import importlib.abc

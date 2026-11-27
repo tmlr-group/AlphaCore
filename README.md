@@ -231,9 +231,9 @@ evaluation, and optimization operations require the compatible backend.
 
 | What you want to run | Install and start |
 | --- | --- |
-| **Command line** | Install `alphacore-cli`. Start with `alpha --help`. Add the owning backend to run an AlphaApollo workflow (`alpha-workflow`), AlphaDiana evaluation (`alpha-eval`) or AlphaHebe optimization (`alpha-optimize`). [CLI guide](apps/cli/README.md) |
-| **Browser workbench or evaluation dashboard** | Install `alphacore-gui`. Use `alpha-workbench` with AlphaApollo and a project registry, or `alpha-evaluation-dashboard` with AlphaDiana and config/results paths. A configured AlphaHebe ledger enables Improve. [Browser guide](apps/gui/README.md) |
-| **Terminal workbench** | Install `alphacore-tui` and run `alpha-tui` against the local browser services, or open an exported AlphaHebe history. `alpha-workbench-op` exposes common service operations as JSON. [Terminal guide](apps/tui/README.md) |
+| **Command line** | Install `alphacore-cli`. Start with `alpha --help`. Add the owning backend to run an AlphaApollo workflow (`alpha-workflow`), AlphaDiana evaluation (`alpha-eval`) or AlphaHebe optimization (`alpha-optimize`). [CLI guide](alphacore/interfaces/cli/README.md) |
+| **Browser workbench or evaluation dashboard** | Install `alphacore-gui`. Use `alpha-workbench` with AlphaApollo and a project registry, or `alpha-evaluation-dashboard` with AlphaDiana and config/results paths. A configured AlphaHebe ledger enables Improve. [Browser guide](alphacore/interfaces/gui/README.md) |
+| **Terminal workbench** | Install `alphacore-tui` and run `alpha-tui` against the local browser services, or open an exported AlphaHebe history. `alpha-workbench-op` exposes common service operations as JSON. [Terminal guide](alphacore/interfaces/tui/README.md) |
 | **Inference gateway** | Install `alphacore-serving` to compose the optional OpenAI-compatible ASGI gateway. Configure authentication and model replicas, then manage explicit admission, draining and controller recovery. [Serving guide](packages/serving/README.md) |
 
 The [installation guide](docs/getting-started.md#choose-an-installation)
@@ -283,18 +283,18 @@ a base install with no runtime extras.
 ## Repository layout
 
 ```text
-alphacore/           Shared Python foundation, adapters and packaged schemas
-apps/cli/            CLI dispatch, command formatting and tests
-apps/gui/            Loopback HTTP services, workbench and dashboard assets
-apps/tui/            Terminal workbench and JSON operation client
-packages/serving/    Optional inference gateway, pool and controller
-tests/               Foundation contracts, provider checks and live opt-ins
-scripts/             Build, validate and install first-party wheel sets
-artifacts/           Selected wheel manifests and transport descriptors
-docs/                Contracts, operating guides, migrations and run evidence
-.agents/skills/      Shared development workflows
-.github/             CI and release automation
-pyproject.toml       Foundation build configuration and optional dependencies
+alphacore/                  Shared Python foundation, adapters and packaged schemas
+alphacore/interfaces/cli/   Standalone CLI dispatch, command formatting and tests
+alphacore/interfaces/gui/   Standalone loopback HTTP services and browser assets
+alphacore/interfaces/tui/   Standalone terminal workbench and JSON operation client
+packages/serving/           Optional inference gateway, pool and controller
+tests/                      Foundation contracts, provider checks and live opt-ins
+scripts/                    Build, validate and install first-party wheel sets
+artifacts/                  Selected wheel manifests and transport descriptors
+docs/                       Contracts, operating guides, migrations and run evidence
+.agents/skills/             Shared development workflows
+.github/                    CI and release automation
+pyproject.toml              Foundation build configuration and optional dependencies
 ```
 
 ## Development and validation
