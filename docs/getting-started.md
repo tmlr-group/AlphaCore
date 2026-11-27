@@ -159,11 +159,18 @@ earlier `mac-metal-20261113.json` explicitly to reproduce its check with the
 matching wheelhouse. `--offline` uses uv's populated cache for ordinary
 dependencies. Omit that flag
 to use the configured package index. Each of the five paths creates its own
-temporary virtual environment. Foundation and Hebe use their editable
-checkouts. The CLI, Diana and Apollo use the profile's approved wheels.
+temporary virtual environment. Foundation uses the editable Core checkout.
+The CLI, Diana, Apollo and Hebe use the profile's approved wheels.
+
+Pass a Hebe checkout containing the current Quickstart documentation and the
+commit listed in the selected manifest's `packages.alphahebe.source.revision`.
+The checker reads the marked commands from that checkout and runs them with
+the matching revision's configs, examples and scripts in a temporary directory.
+If the checkout is shallow, fetch the manifest's exact Hebe revision before
+running the checker.
 
 Read `report.json` in the output directory for the five pass/fail results,
-the checkout revisions and document hashes, Python and package versions,
+the checkout revisions, Hebe workload revision, document hashes, Python and package versions,
 and the selected manifest hashes. Each case directory retains the extracted
 commands, execution log, environment metadata and the key artifacts used to
 check the result. The four wheel-based paths also retain the manifest and
