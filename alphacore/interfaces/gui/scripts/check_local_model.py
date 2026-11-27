@@ -94,11 +94,31 @@ def main():
             port = listener.getsockname()[1]
         base = f"http://127.0.0.1:{port}"
         command = [
-            str(args.server), "--model", str(model), "--alias", profile["served_model"],
-            "--host", "127.0.0.1", "--port", str(port), "--ctx-size",
-            str(profile["context_tokens"]), "--parallel", "1", "--n-gpu-layers", "99",
-            "--threads", "4", "--predict", "128", "--seed", "0", "--timeout", "60",
-            "--no-webui", "--offline",
+            str(args.server),
+            "--model",
+            str(model),
+            "--alias",
+            profile["served_model"],
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--ctx-size",
+            str(profile["context_tokens"]),
+            "--parallel",
+            "1",
+            "--n-gpu-layers",
+            "99",
+            "--threads",
+            "4",
+            "--predict",
+            "128",
+            "--seed",
+            "0",
+            "--timeout",
+            "60",
+            "--no-webui",
+            "--offline",
         ]
         with (output / "server.log").open("w") as log:
             server = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, cwd=output)
@@ -118,23 +138,45 @@ def main():
         with opener.open(base + "/props", timeout=3) as response:
             save(output / "server-properties.json", json.load(response))
         manifest = output / "server-manifest.json"
-        save(manifest, {
-            "pid": server.pid, "backend_version": version.stdout.strip(),
-            "version_stderr": version.stderr, "binary_sha256": digest(args.server),
-            "serving": base, "command": command,
-            "loaded_weights_attestation": None,
-        })
+        save(
+            manifest,
+            {
+                "pid": server.pid,
+                "backend_version": version.stdout.strip(),
+                "version_stderr": version.stderr,
+                "binary_sha256": digest(args.server),
+                "serving": base,
+                "command": command,
+                "loaded_weights_attestation": None,
+            },
+        )
         options["base_url"] = base + "/v1"
         profile.update(artifact_path=str(model), server_manifest=str(manifest))
         recipe["dataset"]["path"] = str(output / "single.jsonl")
         (output / "single.jsonl").write_text('{"id":"local","question":"2 + 3"}\n')
         recipe_path = output / "workflow.yaml"
         recipe_path.write_text(yaml.safe_dump(recipe, sort_keys=False))
-        cli = subprocess.run([
-            sys.executable, "-I", "-m", "alphacore_cli", "run", "--config", str(recipe_path),
-            "--task-id", "installed-local-cli", "--problem", "What is 2 + 3? Reply with only the number.",
-            "--output-dir", str(output / "cli-run"),
-        ], cwd=output, text=True, capture_output=True, timeout=90)
+        cli = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-m",
+                "alphacore_cli",
+                "run",
+                "--config",
+                str(recipe_path),
+                "--task-id",
+                "installed-local-cli",
+                "--problem",
+                "What is 2 + 3? Reply with only the number.",
+                "--output-dir",
+                str(output / "cli-run"),
+            ],
+            cwd=output,
+            text=True,
+            capture_output=True,
+            timeout=90,
+        )
         (output / "cli.stdout").write_text(cli.stdout)
         (output / "cli.stderr").write_text(cli.stderr)
         assert cli.returncode == 0, "CLI failed; inspect cli.stderr"
@@ -145,16 +187,42 @@ def main():
         assert Path(result["trajectory_path"]).is_file()
         report["cli"] = result
         registry = output / "registry.json"
-        save(registry, {"version": 1, "projects": [{
-            "id": "local", "name": "Installed local model", "runs": [], "profiles": [{
-                "id": "qwen", "name": "Local Qwen", "recipe": str(recipe_path),
-                "artifact_path": str(model), "server_manifest": str(manifest),
-            }],
-        }]})
-        command = [sys.executable, "-I", "-m", "alphacore_gui", "--registry", str(registry),
-                   "--state", str(output / "gui-state")]
+        save(
+            registry,
+            {
+                "version": 1,
+                "projects": [
+                    {
+                        "id": "local",
+                        "name": "Installed local model",
+                        "runs": [],
+                        "profiles": [
+                            {
+                                "id": "qwen",
+                                "name": "Local Qwen",
+                                "recipe": str(recipe_path),
+                                "artifact_path": str(model),
+                                "server_manifest": str(manifest),
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        command = [
+            sys.executable,
+            "-I",
+            "-m",
+            "alphacore_gui",
+            "--registry",
+            str(registry),
+            "--state",
+            str(output / "gui-state"),
+        ]
         with (output / "gui.stderr").open("w") as log:
-            gui = subprocess.Popen(command, cwd=output, stdout=subprocess.PIPE, stderr=log, text=True)
+            gui = subprocess.Popen(
+                command, cwd=output, stdout=subprocess.PIPE, stderr=log, text=True
+            )
         report["processes"]["gui"] = {"pid": gui.pid, "command": command}
         with selectors.DefaultSelector() as selector:
             selector.register(gui.stdout, selectors.EVENT_READ)
@@ -162,9 +230,19 @@ def main():
             readiness = json.loads(gui.stdout.readline())
         save(output / "gui-readiness.json", readiness)
         with (output / "browser.log").open("w") as log:
-            browser = subprocess.Popen([
-                str(args.node), str(args.driver), readiness["url"], str(output / "browser"), "wheel"
-            ], cwd=output, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            browser = subprocess.Popen(
+                [
+                    str(args.node),
+                    str(args.driver),
+                    readiness["url"],
+                    str(output / "browser"),
+                    "wheel",
+                ],
+                cwd=output,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
             browser.wait(timeout=200)
         assert browser.returncode == 0, "Browser failed; inspect browser.log"
         browser_report = json.loads((output / "browser" / "browser-report.json").read_text())
