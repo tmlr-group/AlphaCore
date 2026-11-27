@@ -5,7 +5,6 @@ import importlib.util
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+LEGACY_VALIDATOR = b"# Frozen validator used by the synthetic publisher test.\n"
 spec = importlib.util.spec_from_file_location(
     "publish_artifacts", ROOT / "scripts/publish_artifacts.py"
 )
@@ -244,9 +244,11 @@ def fake_backend(monkeypatch, wheels):
             return subprocess.CompletedProcess(command, 0, b"test compiler\n", b"")
         assert command[0] == "git" and command[3] in {"rev-parse", "archive", "show"}
         if command[3] == "show":
-            assert re.fullmatch(r"[a-f0-9]{40}:scripts/package_combination\.py", command[4])
-            # The synthetic repository has no AlphaCore history of its own.
-            command = [*command[:2], str(ROOT), *command[3:]]
+            assert (
+                command[4]
+                == f"{publisher.LEGACY_VALIDATOR_REVISION}:scripts/package_combination.py"
+            )
+            return subprocess.CompletedProcess(command, 0, LEGACY_VALIDATOR, b"")
         return real_run(command, **kwargs)
 
     monkeypatch.setattr(publisher.subprocess, "run", run)
@@ -266,6 +268,9 @@ def test_context_is_deterministic_and_uses_only_own_git_objects(
     # Some supported Python 3.10 patch releases do not accept filter=.
     # Exercise real Git archive staging with that historical method signature.
     monkeypatch.setattr(tarfile.TarFile, "extractall", legacy_extractall)
+    monkeypatch.setattr(
+        publisher, "LEGACY_VALIDATOR_SHA256", hashlib.sha256(LEGACY_VALIDATOR).hexdigest()
+    )
     if moved:
         for name, directory in publisher.MOVED_SUBDIRECTORIES.items():
             inputs[2]["packages"][name]["source"]["subdirectory"] = directory
