@@ -13,7 +13,6 @@ MODULES = [
     ("immutable", "readonly_mapping"),
     ("json_codec", "stable_json"),
     ("media", "model_content.content_limits"),
-    ("observability", "trace_encoding"),
     ("text", "model_content.answer_extraction"),
     ("workspace", "workspace_client.http_client"),
     ("workspace_mcp", "workspace_client.mcp_server"),
@@ -36,6 +35,9 @@ MODULES = [
     ("memory.persistent", "memory.mem0_adapter"),
     ("memory.grep_stm", "memory.lexical_search"),
 ]
+
+# Observation encoding has an explicit legacy-default adapter. Its output and
+# import-order contract are checked separately from identical-module aliases.
 
 
 @pytest.mark.parametrize("old,new", MODULES)

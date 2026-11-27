@@ -30,6 +30,7 @@ CLI supplies its application server name; the shared adapter accepts a
 
 `alphacore.trace_encoding.envelope(spans, service_name="application.name")` encodes
 an application's spans with its explicit OpenTelemetry service name. Diana passes
-`diana.native` at both size-admission and publication boundaries. The historical
-default and instrumentation scope preserve existing callers and saved batches.
-New consumers should supply their own service identity.
+`diana.native` at both size-admission and publication boundaries. The shared
+encoder requires `service_name`. The historical `alphacore.observability` adapter
+supplies its original default for existing callers. The instrumentation scope and
+batch encoding preserve saved data.

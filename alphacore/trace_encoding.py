@@ -73,11 +73,11 @@ def observation(*, trace_id, span_id, name, start_ns, end_ns, attributes, parent
     }
 
 
-def envelope(observations, *, service_name="diana.native"):
+def envelope(observations, *, service_name):
     """Encode spans with the application's explicit service identity.
 
-    The historical default preserves existing callers and persisted Diana
-    batches. Applications sharing this encoder should pass their service name.
+    The caller owns its service identity. The historical observation import
+    supplies its original default through its compatibility adapter.
     """
     if not isinstance(service_name, str) or not service_name.strip() or len(service_name) > 512:
         raise ValueError("OTLP service name requires 1–512 nonblank characters")
