@@ -9,7 +9,10 @@ from urllib.error import HTTPError
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[3] / "alphacore/serving/benchmarks/measure_qwen38_fp8_endpoint.py"
+SCRIPT = (
+    Path(__file__).resolve().parents[3]
+    / "alphacore/serving/benchmarks/measure_qwen38_fp8_endpoint.py"
+)
 spec = importlib.util.spec_from_file_location("measure_macos_fp8", SCRIPT)
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
