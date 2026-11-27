@@ -9,7 +9,7 @@ pytest.importorskip("alphaapollo", reason="Actual dispatch requires optional Apo
 
 
 def test_optimization_dispatch_preserves_paths_and_serializes_result(tmp_path, monkeypatch, capsys):
-    from alphacore_cli.optimization import main
+    from alphacore_cli.workflow_optimization import main
 
     provider = importlib.import_module("alphaapollo.integrations.hebe.main")
     config = tmp_path / "configuration.yaml"
@@ -27,7 +27,7 @@ def test_optimization_dispatch_preserves_paths_and_serializes_result(tmp_path, m
 
 
 def test_optimization_reports_actual_provider_environment_error(tmp_path, monkeypatch, capsys):
-    from alphacore_cli.optimization import main
+    from alphacore_cli.workflow_optimization import main
 
     provider = importlib.import_module("alphaapollo.integrations.hebe.main")
 

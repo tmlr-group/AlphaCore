@@ -29,7 +29,7 @@ def main():
             raise AssertionError(f"{package} must be installed from its candidate wheel: {origin}")
         identities[package] = {"version": installed.version, "origin": str(origin)}
 
-    from alphacore.identity import component_identity
+    from alphacore.security.package_verification import component_identity
 
     identities["foundation"] = component_identity()
     with tempfile.TemporaryDirectory(prefix="alpha-cli-apollo-") as temporary:

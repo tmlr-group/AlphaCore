@@ -101,3 +101,11 @@ adapters and required JAX-GPU provenance policy. The official OpenPI client is a
 caller-provisioned optional dependency; no model runtime is installed by Core.
 Ten source provider cases passed with real loopback readiness and controlled
 connection replies (`p6-vla-transport-provider313`).
+
+## Related runtime contracts
+
+[Concurrency and cancellation](execution-concurrency.md),
+[generation dispatch](generation-dispatch.md),
+[process records](process-records.md) and
+[process-group settlement](process-group-settlement.md) describe resource ownership,
+admission, cancellation and cleanup.

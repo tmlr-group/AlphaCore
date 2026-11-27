@@ -1,6 +1,6 @@
 # Bounded container execution
 
-`alphacore.containers` owns the neutral Docker process mechanism. Callers pass
+`alphacore.execution.container_runtime.docker_program` owns the neutral Docker process mechanism. Callers pass
 `ContainerProgramConfig` and `ContainerOwnership(namespace, label,
 identity_schema)` explicitly. Benchmark truth, reward computation, candidate
 selection, and source-workspace policy stay with the caller. No image is pulled
@@ -40,5 +40,5 @@ Linux guest behavior; they do not establish native Darwin or Podman guarantees.
 Run the live test with `ALPHACORE_TEST_CONTAINER_IMAGE` set to an existing
 `sha256:` image ID, plus explicit `ALPHACORE_TEST_DOCKER` and
 `ALPHACORE_TEST_DOCKER_HOST` when needed. Ordinary unit runs report an explicit
-skip when the image is not provided. `alphacore.json_codec.canonical_json_bytes`
+skip when the image is not provided. `alphacore.stable_json.canonical_json_bytes`
 preserves the existing sorted, compact, ASCII-escaped, finite JSON encoding.

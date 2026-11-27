@@ -3,7 +3,8 @@
 Core owns the parsers and terminal/browser presentation for Workflow execution,
 Robotics execution and report reconstruction, prompt optimization, trajectory
 viewing, and the external-agent diagnostic comparison. Their callable entry
-points are `alphacore_cli.workflow`, `robotics`, `robotics_report`, `optimization`,
+points are `alphacore_cli.workflow`, `robotics`, `robotics_report`,
+`workflow_optimization`,
 `trajectory_viewer`, and `external_smoke`, each exporting `main(argv=None)`.
 The legacy Apollo module commands delegate to these applications.
 

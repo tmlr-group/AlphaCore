@@ -125,7 +125,7 @@ def main(argv=None):
             return 0
         access = None
         if args.identity_dir:
-            from alphacore.access import AccessStore
+            from alphacore.security.accounts_and_permissions import AccessStore
 
             access = AccessStore(args.identity_dir)
             access.register_workspace(args.workspace_id, args.workspace_id, root)

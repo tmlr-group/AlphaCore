@@ -22,7 +22,7 @@ from pathlib import Path
 def main():
     import uvicorn
     from alphacore_gui.evaluation.app import create_app
-    from alphacore_gui.objectstore import create_app as create_object_app
+    from alphacore_gui.object_store_receiver import create_app as create_object_app
     from alphadiana.benchmarks.base import BenchmarkTask
     from alphadiana.harness.base import AgentResponse
     from alphadiana.research.service import ResearchService
@@ -30,7 +30,7 @@ def main():
     from alphadiana.scorer.base import ScoreResult
     from playwright.sync_api import expect, sync_playwright
 
-    from alphacore.access import AccessStore
+    from alphacore.security.accounts_and_permissions import AccessStore
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)

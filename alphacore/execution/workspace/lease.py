@@ -1,51 +1,11 @@
-# Copyright 2026 TMLR Group
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
+"""Compatibility import for execution working-directory lease."""
 
-"""Workspace acquisition and release contracts."""
+import sys
+from typing import TYPE_CHECKING
 
-from __future__ import annotations
+from alphacore.execution.working_directories import lease as _implementation
 
-from collections.abc import Callable
-from typing import Protocol, runtime_checkable
+if TYPE_CHECKING:
+    from alphacore.execution.working_directories.lease import *  # noqa: F403
 
-
-class WorkspaceLease:
-    """Opaque workspace reference plus an idempotent release callback."""
-
-    def __init__(self, ref: str, release: Callable[[], None]) -> None:
-        if not isinstance(ref, str) or not ref.strip():
-            raise ValueError("workspace lease ref must be non-empty")
-        if not callable(release):
-            raise TypeError("workspace lease release must be callable")
-        self._ref = ref
-        self._release = release
-        self._released = False
-
-    @property
-    def ref(self) -> str:
-        return self._ref
-
-    @property
-    def released(self) -> bool:
-        return self._released
-
-    def close(self) -> None:
-        if self._released:
-            return
-        self._release()
-        self._released = True
-
-
-@runtime_checkable
-class WorkspaceProvider(Protocol):
-    """Acquire a distinct workspace lease for one caller session."""
-
-    def acquire(
-        self,
-        *,
-        session_id: str,
-        actor: str,
-        branch_id: str,
-    ) -> WorkspaceLease: ...
+sys.modules[__name__] = _implementation

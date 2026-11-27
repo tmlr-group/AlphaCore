@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from alphacore.hashing import file_sha256 as _sha256
+from alphacore.storage.hashing import file_sha256 as _sha256
 
 from .state_model import validate_sha256_digest
 

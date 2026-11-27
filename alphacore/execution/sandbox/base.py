@@ -18,7 +18,7 @@ from alphacore.execution.cancellation import CancellationToken
 from alphacore.execution.tools.schemas import ToolCallRecord
 
 if TYPE_CHECKING:
-    from alphacore.execution.artifacts import ArtifactWriter
+    from alphacore.execution.artifact_writer import ArtifactWriter
 
 # Resource-cap defaults — kept identical to local.DEFAULT_* so a profile
 # is a pure rename/collection of the current values (verified by the profile tests).

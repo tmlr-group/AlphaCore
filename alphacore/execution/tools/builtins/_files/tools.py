@@ -16,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, ClassVar
 
-from alphacore.execution.artifacts import ArtifactWriter
+from alphacore.execution.artifact_writer import ArtifactWriter
 from alphacore.execution.sandbox.base import CancellationToken, OutputSink, SandboxBackend
 from alphacore.execution.tools.base import ToolRequest
 from alphacore.execution.tools.builtins._files.command import (
@@ -24,7 +24,7 @@ from alphacore.execution.tools.builtins._files.command import (
     non_empty_string_problem,
     optional_integer_problem,
 )
-from alphacore.execution.tools.builtins._shell.bash import BashTool
+from alphacore.execution.tools.builtins.bash import BashTool
 from alphacore.execution.tools.schemas import CostProgressRecord, ToolCallRecord
 
 _CONTROL_PREFIX = "__ALPHAAPOLLO_TOOL_ERROR__"

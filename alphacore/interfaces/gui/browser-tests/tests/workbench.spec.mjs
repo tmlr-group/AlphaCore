@@ -17,7 +17,7 @@ test("empty or undersized timed acceptance plans fail before browser launch", as
     const result = spawnSync(
       process.execPath,
       [
-        new URL("../live.mjs", import.meta.url).pathname,
+        new URL("../workbench-live.mjs", import.meta.url).pathname,
         "http://127.0.0.1:49991",
         `${directory}/evidence-${index}`,
         "daily",

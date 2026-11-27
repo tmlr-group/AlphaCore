@@ -11,7 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import components
+from . import bio, math, vla
+from . import page as shared_page
 from .state import Selection
 
 
@@ -52,7 +53,7 @@ def _empty(runs_dir: Path) -> str:
     return (
         f"<h1>{TITLE}</h1>"
         f"<p class=sub>Nothing to show: no <code>demo_run.json</code> under "
-        f"<code>{components.esc(runs_dir)}</code>.</p>"
+        f"<code>{shared_page.esc(runs_dir)}</code>.</p>"
         "<p class=sub>Attach a compatible BIO bundle with <code>--bio-runs</code>.</p>"
     )
 
@@ -71,51 +72,51 @@ def render(
     page_name = _selected_page(query)
     selection = Selection.read(query, runs)
     if page_name == "bio" and selection.run is None:
-        return components.page(TITLE, f"<div class=panel>{_empty(runs_dir)}</div>", "")
+        return shared_page.page(TITLE, f"<div class=panel>{_empty(runs_dir)}</div>", "")
 
     if page_name == "bio":
         assert selection.run is not None
         view = source.build_view(selection.run, baseline_runs=source.find_baseline_runs(runs_dir))
         page_run_id = view["run_id"]
-        left = components.bio_run_sidebar(runs, selection.run)
+        left = bio.bio_run_sidebar(runs, selection.run)
         if view.get("kind") == "state_drug_perturbation_gpu_smoke":
-            content = components.workbench_blocks(
+            content = shared_page.workbench_blocks(
                 overview=(
-                    components.bio_drug_task_summary(view)
-                    + components.bio_drug_workflow(view)
-                    + components.bio_drug_run_summary(view)
+                    bio.bio_drug_task_summary(view)
+                    + bio.bio_drug_workflow(view)
+                    + bio.bio_drug_run_summary(view)
                 ),
-                replay=components.bio_drug_replay(view),
-                details=components.bio_drug_details(view),
+                replay=bio.bio_drug_replay(view),
+                details=bio.bio_drug_details(view),
             )
         else:
-            content = components.workbench_blocks(
+            content = shared_page.workbench_blocks(
                 overview=(
-                    components.bio_task_summary(view)
-                    + components.bio_baseline_comparison(view)
-                    + components.demo_overview(view)
+                    bio.bio_task_summary(view)
+                    + bio.bio_baseline_comparison(view)
+                    + bio.demo_overview(view)
                 ),
-                replay=components.bio_step_replay(view),
-                details=components.bio_step_details(view),
+                replay=bio.bio_step_replay(view),
+                details=bio.bio_step_details(view),
             )
     elif page_name == "vla":
         case_id = parse_qs(query).get("case", [None])[0]
         vla_view = source.build_vla_view(vla_bundle, case_id) if vla_bundle is not None else None
         if vla_view is None:
-            left = components.empty_run_sidebar("VLA")
-            content = components.vla_comparison_pending()
+            left = shared_page.empty_run_sidebar("VLA")
+            content = vla.vla_comparison_pending()
             page_run_id = "no-vla-run"
         else:
-            left = components.vla_run_sidebar(vla_view)
+            left = vla.vla_run_sidebar(vla_view)
             page_run_id = vla_view["case_id"]
-            content = components.workbench_blocks(
+            content = shared_page.workbench_blocks(
                 overview=(
-                    components.vla_task_summary(vla_view)
-                    + components.vla_workflow(vla_view)
-                    + components.vla_loop_summary(vla_view)
+                    vla.vla_task_summary(vla_view)
+                    + vla.vla_workflow(vla_view)
+                    + vla.vla_loop_summary(vla_view)
                 ),
-                replay=components.vla_comparison(vla_view),
-                details=components.vla_step_details(vla_view),
+                replay=vla.vla_comparison(vla_view),
+                details=vla.vla_step_details(vla_view),
             )
     else:
         if math_data is not None and math_runs is not None:
@@ -128,24 +129,24 @@ def render(
             math_views[0] if math_views else None,
         )
         if math_view is None:
-            left = components.empty_run_sidebar("MATH")
-            content = components.math_evolution(None)
+            left = shared_page.empty_run_sidebar("MATH")
+            content = math.math_evolution(None)
             page_run_id = "no-math-run"
         else:
-            left = components.math_run_sidebar(math_views, math_view)
+            left = math.math_run_sidebar(math_views, math_view)
             page_run_id = math_view["run_id"]
-            content = components.workbench_blocks(
+            content = shared_page.workbench_blocks(
                 overview=(
-                    components.math_task_summary(math_view)
-                    + components.math_workflow(math_view)
-                    + components.math_loop_summary(math_view)
+                    math.math_task_summary(math_view)
+                    + math.math_workflow(math_view)
+                    + math.math_loop_summary(math_view)
                 ),
-                replay=components.math_replay(math_view),
-                details=components.math_step_details(math_view),
+                replay=math.math_replay(math_view),
+                details=math.math_step_details(math_view),
             )
     domain_page = f'<main class=domain-page id="{page_name}">{content}</main>'
-    right = components.unified_navigation(page_name, selection.run) + domain_page
-    return components.page(f"{page_name.upper()} · {page_run_id} - {TITLE}", left, right)
+    right = shared_page.unified_navigation(page_name, selection.run) + domain_page
+    return shared_page.page(f"{page_name.upper()} · {page_run_id} - {TITLE}", left, right)
 
 
 class _Handler(BaseHTTPRequestHandler):

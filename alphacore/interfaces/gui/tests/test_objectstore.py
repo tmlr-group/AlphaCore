@@ -3,7 +3,7 @@
 import hashlib
 
 import pytest
-from alphacore_gui.objectstore import create_app, main
+from alphacore_gui.object_store_receiver import create_app, main
 from fastapi.testclient import TestClient
 
 

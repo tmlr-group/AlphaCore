@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import socket
 import sys
 import threading
@@ -245,9 +246,10 @@ def test_pool_report_keeps_hosts_in_order_and_last_data_of_unreachable_peers():
     run(check())
 
 
+# Synthetic example, independent of deployed accounts, hosts and capture times.
 REPORT = {
     "via": "fixture-node-2",
-    "time": "2026-11-17 17:20:05",
+    "time": "2000-01-02 12:00:05",
     "hosts": [
         {
             "host": "fixture-node-1",
@@ -259,7 +261,7 @@ REPORT = {
             "gpus": [
                 {
                     "index": 0,
-                    "uuid": "GPU-a",
+                    "uuid": "GPU-fixture-1",
                     "util": 88,
                     "util_avg": 85,
                     "memory_used_mib": 56230,
@@ -268,12 +270,12 @@ REPORT = {
                     "reserved": {
                         "reason": "scheduled evaluation",
                         "by": "fixture-account-1",
-                        "since": "2026-11-16T19:40:00",
+                        "since": "2000-01-01T11:00:00",
                     },
                 },
                 {
                     "index": 1,
-                    "uuid": "GPU-b",
+                    "uuid": "GPU-fixture-2",
                     "util": 0,
                     "util_avg": 0,
                     "memory_used_mib": 0,
@@ -303,9 +305,9 @@ REPORT = {
                     "running": 2,
                     "waiting": 0,
                     "note": {
-                        "reason": "upgrade vLLM",
+                        "reason": "scheduled upgrade",
                         "by": "fixture-account-1",
-                        "since": "2026-11-17T17:10:00",
+                        "since": "2000-01-02T11:50:00",
                     },
                 },
             ],
@@ -313,7 +315,7 @@ REPORT = {
             "gpus": [
                 {
                     "index": 0,
-                    "uuid": "GPU-c",
+                    "uuid": "GPU-fixture-3",
                     "util": 97,
                     "util_avg": 91,
                     "memory_used_mib": 38500,
@@ -330,7 +332,7 @@ REPORT = {
                 },
                 {
                     "index": 2,
-                    "uuid": "GPU-d",
+                    "uuid": "GPU-fixture-4",
                     "util": 31,
                     "util_avg": None,
                     "memory_used_mib": 37700,
@@ -346,7 +348,7 @@ REPORT = {
                 },
                 {
                     "index": 6,
-                    "uuid": "GPU-e",
+                    "uuid": "GPU-fixture-5",
                     "util": 45,
                     "util_avg": 50,
                     "memory_used_mib": 31000,
@@ -363,6 +365,30 @@ REPORT = {
 }
 
 
+def test_pool_report_sample_uses_synthetic_identity_and_time_fields():
+    def check_note(note):
+        if note:
+            assert re.fullmatch(r"fixture-account-[0-9]+", note["by"])
+            assert note["reason"].startswith("scheduled ")
+            assert datetime.fromisoformat(note["since"]).year == 2000
+
+    assert re.fullmatch(r"fixture-node-[0-9]+", REPORT["via"])
+    assert datetime.fromisoformat(REPORT["time"]).year == 2000
+    for host in REPORT["hosts"]:
+        assert re.fullmatch(r"fixture-node-[0-9]+", host["host"])
+        assert all(re.fullmatch(r"fixture-account-[0-9]+", name) for name in host["tenants"])
+        for replica in host["replicas"]:
+            assert replica["name"].startswith(host["host"] + "-")
+            check_note(replica.get("note"))
+        for gpu in host["gpus"]:
+            assert re.fullmatch(r"GPU-fixture-[0-9]+", gpu["uuid"])
+            assert all(
+                re.fullmatch(r"fixture-account-[0-9]+", process["user"])
+                for process in gpu["processes"]
+            )
+            check_note(gpu.get("reserved"))
+
+
 def test_render_lists_users_replicas_and_what_each_gpu_is_used_for():
     text = qpool.render(REPORT)
     assert "Replicas: 1 draining, 1 ready" in text
@@ -375,14 +401,14 @@ def test_render_lists_users_replicas_and_what_each_gpu_is_used_for():
         ["TOTAL", "45", "2"],
     ]
     assert "REPLICA" not in text and "REPLICA" in qpool.render(REPORT, "pool")
-    assert "upgrade vLLM (fixture-account-1, 11-17 17:10)" in qpool.render(REPORT, "pool")
+    assert "scheduled upgrade (fixture-account-1, 01-02 11:50)" in qpool.render(REPORT, "pool")
     assert "── fixture-node-1 (unreachable; data from 2m15s ago) ─" in text
-    assert "reserved: scheduled evaluation (fixture-account-1, 11-16 19:40)" in text
+    assert "reserved: scheduled evaluation (fixture-account-1, 01-01 11:00)" in text
     assert "users: fixture-account-1 54.7G" in text
     assert "idle; the pool may start a replica here in 6 min" in text
     assert "pool fixture-node-2-gpu01 (fixed, ready)" in text
     assert "also used by: fixture-account-4 0.6G" in text
-    assert "draining: upgrade vLLM (fixture-account-1, 11-17 17:10)" in text
+    assert "draining: scheduled upgrade (fixture-account-1, 01-02 11:50)" in text
     assert (
         "reserved: no reason recorded" in text
         and "users: fixture-account-3 19.5G, fixture-account-4 10.7G" in text

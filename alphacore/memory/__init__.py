@@ -1,6 +1,6 @@
 """Scoped reasoning memory with optional persistent backends."""
 
-from .backends import DEFAULT_MEMORY_BACKENDS, MemoryBackendRegistry
+from .backend_registry import DEFAULT_MEMORY_BACKENDS, MemoryBackendRegistry
 from .interface import (
     MemoryEntry,
     MemoryKind,
@@ -11,7 +11,7 @@ from .interface import (
     SharedMemory,
     canonical_entry_id,
 )
-from .persistent import Mem0MemoryAdapter, Mem0MemoryError
+from .mem0_adapter import Mem0MemoryAdapter, Mem0MemoryError
 from .tiered import (
     MemoryPolicyError,
     NullProceduralMemory,

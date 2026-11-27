@@ -14,6 +14,7 @@ import pytest
         "workflow",
         "robotics",
         "robotics_report",
+        "workflow_optimization",
         "optimization",
         "trajectory_viewer",
         "external_smoke",

@@ -27,7 +27,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from alphacore.media import (
+from alphacore.model_content.content_limits import (
     MAX_MODEL_CONTENT_BLOCKS,
     MAX_MODEL_INLINE_IMAGE_DATA_CHARS,
     MAX_MODEL_PROJECTED_CONTENT_CHARS,

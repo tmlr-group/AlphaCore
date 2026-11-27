@@ -28,7 +28,7 @@ and cleanup of owned processes.
 
 Apollo checks tool grants and supplies the workspace, sandbox and limits. Core's
 `BashTool` runs the authorized command through that sandbox.
-[Bash executor](alphacore/execution/tools/builtins/_shell/bash.py)
+[Bash executor](alphacore/execution/tools/builtins/bash.py)
 
 ### Memory
 
@@ -55,7 +55,7 @@ observations in its native workspace.
 🔐 **Control workspace access and identify what ran.** Scope access to workspaces,
 configure outbound HTTP calls, and verify installed package files against the
 wheel's `RECORD`.
-[Workspace access](alphacore/access.py) · [Package identity](alphacore/identity.py) · [HTTP callouts](alphacore/callouts.py)
+[Workspace access](alphacore/security/accounts_and_permissions.py) · [Package identity](alphacore/security/package_verification.py) · [HTTP callouts](alphacore/http_targets/event_delivery.py)
 
 ## What you can build
 
@@ -97,19 +97,28 @@ Use `qpool` to inspect replicas or request capacity.
 
 ```text
 alphacore/
-├── generation/         Model calls and Hugging Face inference
-├── execution/          Tools, processes, sandboxes and workspaces
-├── environments/       Shared environment contracts
-├── memory/             Scoped retrieval and persistence
-├── artifacts/          Types and storage for run outputs
-├── interfaces/         Separate CLI, GUI and TUI projects
-├── serving/            Separate HTTP inference gateway project
-└── inference/          Legacy Hugging Face import path
-release/                Approved wheel manifests and registry descriptors
-scripts/                Build and verify wheels
-tests/                  Foundation tests
-docs/                   Guides, contracts and validation records
+├── generation/          Model calls and Hugging Face inference
+├── execution/           Tools, processes, sandboxes and working_directories/
+├── workspace_client/    Diana workspace HTTP client and MCP tools
+├── security/            Account permissions and installed-package verification
+├── model_content/       Model content limits and answer extraction
+├── storage/             Files, leases, digests and SQLite snapshots
+├── http_targets/        Configured event and object delivery destinations
+├── environments/        Shared environment contracts
+├── memory/              Scoped retrieval and persistence
+├── artifacts/           Types and storage for run outputs
+├── interfaces/          Separate CLI, GUI and TUI projects
+├── serving/             Separate HTTP inference gateway project
+├── readonly_mapping.py  Deeply read-only mappings
+├── stable_json.py       Stable JSON bytes for comparison and digests
+└── trace_encoding.py    OpenTelemetry span and batch encoding
+release/                 Approved wheel manifests and registry descriptors
+scripts/                 Build and verify wheels
+tests/                   Foundation tests
+docs/                    Guides, contracts and validation records
 ```
+
+[Module locations and compatibility](docs/module-layout.md)
 
 ## Quick start
 

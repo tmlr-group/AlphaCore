@@ -26,16 +26,20 @@ def main(argv=None):
     mcp.add_argument("--operations", help="Explicit comma-separated capability allowlist")
     args = parser.parse_args(argv)
     try:
-        from alphacore.workspace import WorkspaceClient
+        from alphacore.workspace_client.http_client import WorkspaceClient
 
         client = WorkspaceClient(
             args.url, workspace_id=args.workspace, token=os.environ.get(args.credential_env)
         )
         if args.command == "mcp":
-            from alphacore.workspace_mcp import serve
+            from alphacore.workspace_client.mcp_server import serve
 
             asyncio.run(
-                serve(client, operations=args.operations.split(",") if args.operations else None)
+                serve(
+                    client,
+                    operations=args.operations.split(",") if args.operations else None,
+                    server_name="diana-native-workspace",
+                )
             )
             return 0
         if args.command == "capabilities":

@@ -1,11 +1,11 @@
-"""Canonical JSON bytes for stable configuration and artifact comparisons."""
+"""Compatibility import for alphacore.stable_json."""
 
-import copy
-import json
+import sys
+from typing import TYPE_CHECKING
 
+from alphacore import stable_json as _implementation
 
-def canonical_json_bytes(value: object) -> bytes:
-    """Preserve the historical JSON encoding and reject non-finite values."""
-    return json.dumps(
-        copy.deepcopy(value), sort_keys=True, separators=(",", ":"), allow_nan=False
-    ).encode()
+if TYPE_CHECKING:
+    from alphacore.stable_json import *  # noqa: F403
+
+sys.modules[__name__] = _implementation

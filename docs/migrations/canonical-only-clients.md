@@ -46,7 +46,7 @@ canonical provider directly.
 | `engine/container_runtime/ports.py` | `alphacore.execution.container_runtime.ports` | Which ports may be published |
 | `engine/container_runtime/proxy_env.py` | `alphacore.execution.container_runtime.proxy_env` | Source environment selection |
 | `engine/container_runtime/podman_socket.py` | `alphacore.execution.container_runtime.podman_socket` | Product environment-variable policy |
-| `engine/sandbox/local.py` execution and workspace operations | `alphacore.execution.local.LocalWorkspace` | Sandbox registration, typed evaluation results, configured working directory |
+| `engine/sandbox/local.py` execution and workspace operations | `alphacore.execution.working_directories.local_directory.LocalWorkspace` | Sandbox registration, typed evaluation results, configured working directory |
 
 `LocalWorkspace` is local process and file management, not a security sandbox.
 It preserves shell-free argv execution, checked relative upload/download paths,

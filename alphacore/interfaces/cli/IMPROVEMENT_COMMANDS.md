@@ -4,8 +4,8 @@ The `alphacore_cli.improvement` package owns the argument declarations, command 
 
 Operations resolve through `alphahebe.api` version 1.
 The facade returns the existing callable/class and owns no second job state.
-For older installations, only an absent service module selects the historical
-public entry; dependency failures and incompatible service versions propagate.
+Missing service modules, dependency failures and incompatible service versions
+produce an error. Install a Hebe provider exposing the declared service version.
 
 | Core module | Hebe service operation |
 | --- | --- |
