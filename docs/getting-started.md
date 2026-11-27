@@ -12,9 +12,9 @@ below were exercised in fresh Python 3.13 environments on macOS arm64.
 | Inspect or develop the CLI | `alphacore-cli`. Base command help loads no backend. | For the wheel route, the reviewed Core CLI artifact in a verified wheel set. | [Read the installed command help](#run-the-cli-smoke). |
 | Run Apollo tasks or workflows | `alphacore,alphacore-cli,alphaapollo` with `alphaapollo[cli,api]` for a live OpenAI-compatible endpoint. | Use Apollo's workflow and model profile. | [Apollo installation and Quickstart](https://github.com/tmlr-group/AlphaApollo#quickstart). |
 | Score or optimize through Core CLI | Diana evaluation uses `alphacore,alphacore-cli,alphadiana` and `alphadiana[cli]`. Hebe workflows use `alphacore,alphacore-cli,alphahebe` and `alphahebe[cli]`. | A real workload adds its model, data, method and execution prerequisites. | [Diana](https://github.com/tmlr-group/AlphaDiana#quick-start) or [Hebe](https://github.com/tmlr-group/AlphaHebe#quick-start) Quickstart. |
-| Open a browser workspace | Apollo Run uses `alphacore,alphacore-gui,alphaapollo` and `alphaapollo[web]`. Diana Evaluate uses `alphacore,alphacore-gui,alphadiana` and `alphadiana[dashboard,analysis]`. | Apollo needs a project/profile registry and state path. Diana needs config and result paths. Add a compatible Hebe provider explicitly for Improve. | [Browser launchers and service URLs](../apps/gui/README.md). |
-| Open the terminal workbench | Standalone `alphacore-tui` wheel. | A local Apollo or Diana service URL for live operations, or an exported Hebe history file for readback. | [TUI keys, launch arguments and history](../apps/tui/README.md). |
-| Serve shared inference | Standalone `alphacore-serving` wheel and its declared HTTP/process dependencies. | Authenticated gateway configuration, an admitted model engine and an owned controller. | [Admission, draining and restart checks](../packages/serving/README.md). |
+| Open a browser workspace | Apollo Run uses `alphacore,alphacore-gui,alphaapollo` and `alphaapollo[web]`. Diana Evaluate uses `alphacore,alphacore-gui,alphadiana` and `alphadiana[dashboard,analysis]`. | Apollo needs a project/profile registry and state path. Diana needs config and result paths. Add a compatible Hebe provider explicitly for Improve. | [Browser launchers and service URLs](../alphacore/interfaces/gui/README.md). |
+| Open the terminal workbench | Standalone `alphacore-tui` wheel. | A local Apollo or Diana service URL for live operations, or an exported Hebe history file for readback. | [TUI keys, launch arguments and history](../alphacore/interfaces/tui/README.md). |
+| Serve shared inference | Standalone `alphacore-serving` wheel and its declared HTTP/process dependencies. | Authenticated gateway configuration, an admitted model engine and an owned controller. | [Admission, draining and restart checks](../alphacore/serving/README.md). |
 
 Core, CLI, GUI and the three backend wheels are covered by the six-distribution
 manifest format. TUI and serving have their own installation instructions. The
@@ -70,7 +70,7 @@ checkout and the approved wheelhouse for the selected combination. The
 
 Set `ALPHA_CORE_CHECKOUT` to the absolute path of that Core checkout and
 `ALPHA_WHEELHOUSE` to the approved wheel directory. The default is the reviewed
-[mac-metal-20261115-cef5e2ef1d22 manifest](../artifacts/mac-metal-20261115-cef5e2ef1d22.json). Set
+[mac-metal-20261115-cef5e2ef1d22 manifest](../release/mac-metal-20261115-cef5e2ef1d22.json). Set
 `ALPHA_MANIFEST` to an absolute path when your workload specifies a different
 reviewed manifest. Use the selected workload's table to set `alpha_packages`
 and the Bash array `alpha_requirements`. This example selects Core CLI help.
@@ -89,7 +89,7 @@ commands leave the new environment active in that shell.
 
 <!-- quickstart-check: install-wheel-profile -->
 ```bash
-alpha_manifest="${ALPHA_MANIFEST:-$ALPHA_CORE_CHECKOUT/artifacts/mac-metal-20261115-cef5e2ef1d22.json}"
+alpha_manifest="${ALPHA_MANIFEST:-$ALPHA_CORE_CHECKOUT/release/mac-metal-20261115-cef5e2ef1d22.json}"
 quick_root="$(mktemp -d "${TMPDIR:-/tmp}/alpha-quickstart.XXXXXXXX")" &&
 python3 -m venv "$quick_root/env" &&
 . "$quick_root/env/bin/activate" &&
@@ -148,7 +148,7 @@ python3 scripts/check_quickstarts.py \
   --diana ../AlphaDiana-dev \
   --apollo ../AlphaApollo-v3-dev \
   --hebe ../AlphaHebe-dev \
-  --manifest artifacts/mac-metal-20261115-cef5e2ef1d22.json \
+  --manifest release/mac-metal-20261115-cef5e2ef1d22.json \
   --wheelhouse /absolute/path/to/approved/wheels \
   --output /absolute/path/to/new-quickstart-evidence \
   --offline

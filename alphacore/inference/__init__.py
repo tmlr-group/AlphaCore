@@ -1,1 +1,1 @@
-"""Optional model-serving mechanisms, independent of training and evaluation."""
+"""Compatibility imports for the relocated Hugging Face runtime."""

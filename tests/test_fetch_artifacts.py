@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from test_package_combination import artifacts, wheel  # noqa: F401
+from test_publish_artifacts import publisher
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/fetch_artifacts.py"
 VALIDATOR = SCRIPT.with_name("package_combination.py")
@@ -216,8 +217,9 @@ def test_real_cli_rejects_manifest_change_before_retrieval(bundle, tmp_path):
 def test_checked_in_manifest_and_validator_are_hash_bound():
     repo = SCRIPT.parents[1]
     raw, manifest, registry = fetch.load_inputs(
-        repo / "artifacts/combination.json", repo / "artifacts/registry.json"
+        repo / "release/combination.json", repo / "release/registry.json"
     )
     assert manifest["status"] == "approved"
     assert hashlib.sha256(raw).hexdigest() == registry["manifest_sha256"]
-    assert fetch.sha(VALIDATOR.read_bytes()) == registry["validator_sha256"]
+    assert publisher.LEGACY_VALIDATOR_SHA256 == registry["validator_sha256"]
+    assert fetch.sha(VALIDATOR.read_bytes()) == publisher.VALIDATOR_SHA256

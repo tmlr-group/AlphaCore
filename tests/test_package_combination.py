@@ -89,8 +89,13 @@ def run(*args, check=True):
     return subprocess.run([str(arg) for arg in args], text=True, capture_output=True, check=check)
 
 
-def test_validate_and_export_bind_all_six(artifacts, tmp_path):
+@pytest.mark.parametrize("moved", [False, True])
+def test_validate_and_export_bind_all_six(artifacts, tmp_path, moved):
     path, house, manifest = artifacts
+    if moved:
+        for name, directory in combination.MOVED_SUBDIRECTORIES.items():
+            manifest["packages"][name]["source"]["subdirectory"] = directory
+        save(path, manifest)
     approved, report = combination.validate(path, house)
     assert report["manifest_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
     assert set(report["packages"]) == set(combination.OWNERS)

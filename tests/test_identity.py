@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 from alphacore import identity
 
@@ -37,6 +38,28 @@ def test_non_core_checkout_does_not_supply_wheel_revision(tmp_path):
     assert identity._checkout_identity(package) == {"revision": None, "dirty": None}
 
 
+def test_core_source_identity_omits_nested_application_files(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").touch()
+    package = tmp_path / "alphacore"
+    project_files = {"interfaces/cli/pyproject.toml", "serving/pyproject.toml"}
+    for relative in project_files:
+        project = package / relative
+        project.parent.mkdir(parents=True)
+        project.touch()
+    (package / "identity.py").touch()
+    monkeypatch.setattr(identity, "__file__", str(package / "identity.py"))
+    direct_url = {"url": tmp_path.as_uri(), "dir_info": {"editable": True}}
+    distribution = SimpleNamespace(read_text=lambda _: json.dumps(direct_url))
+    monkeypatch.setattr(identity.importlib.metadata, "distribution", lambda _: distribution)
+
+    source = identity.component_identity()
+    assert set(source["files"]) == {"identity.py"}
+
+    # A wheel installed into another project can also have a nearby pyproject.
+    direct_url.pop("dir_info")
+    assert set(identity.component_identity()["files"]) == {"identity.py", *project_files}
+
+
 def test_foundation_imports_without_business_or_ui_packages():
     code = """
 import importlib.abc
@@ -54,3 +77,19 @@ from alphacore.identity import component_identity
 assert component_identity()['component'] == 'alphacore'
 """
     subprocess.run([sys.executable, "-I", "-c", code], check=True, cwd=Path.home())
+
+
+def test_nested_projects_cannot_be_imported_as_foundation_modules():
+    code = """
+from importlib import import_module
+modules = ('alphacore.interfaces.cli.src.alphacore_cli', 'alphacore.serving.src.alphacore_serving')
+for module in modules:
+    try:
+        import_module(module)
+    except ModuleNotFoundError as error:
+        assert error.name and module.startswith(error.name + '.')
+    else:
+        raise AssertionError(module + ' is a standalone project')
+"""
+    repo = Path(__file__).resolve().parents[1]
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=repo)

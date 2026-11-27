@@ -33,12 +33,16 @@ dev = ["psutil>=5.9,<8", "pydantic>=2.7,<3", "pyyaml>=6", "numpy>=1.24,<3", "ima
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["alphacore", "alphacore.*"]
+exclude = [
+    "alphacore.interfaces", "alphacore.interfaces.*",
+    "alphacore.serving", "alphacore.serving.*",
+]
 
 [tool.setuptools.package-data]
 alphacore = ["py.typed"]
 "alphacore.artifacts" = ["json/*.json"]
 "alphacore.execution.tools" = ["json/*.json"]
-"alphacore.environments.robotics" = ["versions.json"]
+"alphacore.environments.robotics" = ["README.md", "versions.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -46,6 +50,8 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py310"
 line-length = 100
+# The nested applications are separate projects and can be linted explicitly.
+extend-exclude = ["alphacore/interfaces", "alphacore/serving"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]

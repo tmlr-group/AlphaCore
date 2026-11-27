@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+LEGACY_VALIDATOR = b"# Frozen validator used by the synthetic publisher test.\n"
 spec = importlib.util.spec_from_file_location(
     "publish_artifacts", ROOT / "scripts/publish_artifacts.py"
 )
@@ -72,6 +73,36 @@ def test_selects_only_repository_owned_packages(inputs, owner, count):
     _, selected = publisher.read_selection(path, f"tmlr-group/{owner}")
     assert len(selected) == count
     assert all(item["source"]["repository"].endswith("/" + owner) for item in selected.values())
+
+
+@pytest.mark.parametrize("directory", ["release", "artifacts"])
+def test_cli_defaults_to_manifest_in_selected_core_checkout(tmp_path, monkeypatch, directory):
+    manifest = tmp_path / directory / "combination.json"
+    manifest.parent.mkdir()
+    manifest.touch()
+    selected = []
+
+    def stage(repo, repository, manifest_path, build_python, output):
+        selected.append(manifest_path)
+        return {"status": "staged", "image": "example", "context": "context"}
+
+    monkeypatch.setattr(publisher, "stage", stage)
+    assert (
+        publisher.main(
+            [
+                "--repository",
+                "tmlr-group/AlphaCore",
+                "--repo",
+                str(tmp_path),
+                "--build-python",
+                sys.executable,
+                "--output",
+                str(tmp_path / "output"),
+            ]
+        )
+        == 0
+    )
+    assert selected == [manifest]
 
 
 @pytest.mark.parametrize(
@@ -211,7 +242,13 @@ def fake_backend(monkeypatch, wheels):
             wheel = wheels / f"{name.replace('-', '_')}-0.1.0-py3-none-any.whl"
             shutil.copyfile(wheel, target / wheel.name)
             return subprocess.CompletedProcess(command, 0, b"test compiler\n", b"")
-        assert command[0] == "git" and command[3] in {"rev-parse", "archive"}
+        assert command[0] == "git" and command[3] in {"rev-parse", "archive", "show"}
+        if command[3] == "show":
+            assert (
+                command[4]
+                == f"{publisher.LEGACY_VALIDATOR_REVISION}:scripts/package_combination.py"
+            )
+            return subprocess.CompletedProcess(command, 0, LEGACY_VALIDATOR, b"")
         return real_run(command, **kwargs)
 
     monkeypatch.setattr(publisher.subprocess, "run", run)
@@ -219,8 +256,9 @@ def fake_backend(monkeypatch, wheels):
 
 
 @pytest.mark.parametrize("owner", ["AlphaCore-dev", "AlphaHebe-dev"])
+@pytest.mark.parametrize("moved", [False, True])
 def test_context_is_deterministic_and_uses_only_own_git_objects(
-    tmp_path, inputs, monkeypatch, owner
+    tmp_path, inputs, monkeypatch, owner, moved
 ):
     original_extractall = tarfile.TarFile.extractall
 
@@ -230,6 +268,12 @@ def test_context_is_deterministic_and_uses_only_own_git_objects(
     # Some supported Python 3.10 patch releases do not accept filter=.
     # Exercise real Git archive staging with that historical method signature.
     monkeypatch.setattr(tarfile.TarFile, "extractall", legacy_extractall)
+    monkeypatch.setattr(
+        publisher, "LEGACY_VALIDATOR_SHA256", hashlib.sha256(LEGACY_VALIDATOR).hexdigest()
+    )
+    if moved:
+        for name, directory in publisher.MOVED_SUBDIRECTORIES.items():
+            inputs[2]["packages"][name]["source"]["subdirectory"] = directory
     repo, manifest, wheels, data = prepare_repository(tmp_path, inputs, owner)
     commands = fake_backend(monkeypatch, wheels)
     outputs = []
@@ -246,7 +290,13 @@ def test_context_is_deterministic_and_uses_only_own_git_objects(
         }
         context = output / "context"
         assert (context / "alpha/manifest.json").read_bytes() == manifest.read_bytes()
-        assert (context / "alpha/package_combination.py").exists() == (owner == "AlphaCore-dev")
+        validator = context / "alpha/package_combination.py"
+        assert validator.exists() == (owner == "AlphaCore-dev")
+        if validator.exists():
+            expected = publisher.VALIDATOR_SHA256 if moved else publisher.LEGACY_VALIDATOR_SHA256
+            assert hashlib.sha256(validator.read_bytes()).hexdigest() == expected
+            provenance = json.loads((context / "alpha/provenance.json").read_text())
+            assert provenance["validation_tool_sha256"] == expected
         assert (context / "Dockerfile").read_text().startswith("FROM scratch\n")
         assert "RUN " not in (context / "Dockerfile").read_text()
         for path in context.rglob("*"):

@@ -14,8 +14,11 @@ class NoTrainingImports(importlib.abc.MetaPathFinder):
         if fullname.split('.')[0] in {'torch', 'transformers', 'ray', 'verl'}:
             raise AssertionError(f'unexpected eager import: {fullname}')
 sys.meta_path.insert(0, NoTrainingImports())
-from alphacore.inference.huggingface import GenerationOutput, HFServerActor
-assert GenerationOutput([1, 2], 'length').token_ids == [1, 2]
-assert HFServerActor.__module__ == 'alphacore.inference.huggingface'
+from alphacore.generation import huggingface as impl
+from alphacore.inference import huggingface as old
+assert impl.GenerationOutput([1, 2], 'length').token_ids == [1, 2]
+assert impl.HFServerActor.__module__ == 'alphacore.generation.huggingface'
+for name in ('GenerationOutput', 'HFServerActor', '_Req', '_first_eos_index', '_load_checked'):
+    assert getattr(old, name) is getattr(impl, name), name
 """
     subprocess.run([sys.executable, "-c", script], env=dict(os.environ), check=True)

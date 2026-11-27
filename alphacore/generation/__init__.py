@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Text-generation contract and backends; VLA inference lives in ``.vla``."""
+"""Model generation contracts, transports, and optional model runtimes."""
 
 from alphacore.generation.backends.codex_subscription import (
     CodexSubscriptionGenerationBackend,

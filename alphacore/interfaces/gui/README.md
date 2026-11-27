@@ -73,7 +73,7 @@ ALPHADIANA_FRONTEND_PORT=5173 alpha-evaluation-dashboard \
 In a second terminal, from the repository root, start Vite:
 
 ```bash
-cd apps/gui/evaluation-frontend
+cd alphacore/interfaces/gui/evaluation-frontend
 npm ci
 VITE_BACKEND_PORT=8000 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
@@ -103,14 +103,14 @@ viewport. Reusing the desktop context for a narrow full-page capture produced a
 compositor artifact, so the driver uses an independent narrow context.
 
 Use Node.js with Corepack and an installed Google Chrome. Install the
-browser-test dependencies from the lockfile in `frontend`. From `apps/gui`,
+browser-test dependencies from the lockfile in `browser-tests`. From `alphacore/interfaces/gui`,
 run the check with the isolated Python interpreter that contains the wheels
 and choose an output directory that does not exist yet.
 
 ```bash
-(cd frontend && corepack pnpm install --frozen-lockfile)
+(cd browser-tests && corepack pnpm install --frozen-lockfile)
 python scripts/check_evaluation.py --node "$(command -v node)" \
-  --driver frontend/evaluation-live.mjs --output NEW_DIRECTORY
+  --driver browser-tests/evaluation-live.mjs --output NEW_DIRECTORY
 ```
 
 The driver verifies installed origins and package RECORDs, retains process
@@ -158,6 +158,6 @@ Starting with 0.2.0, use Apollo 4.x for the workbench and Diana 0.2.x for the
 evaluation dashboard, from the approved offline combination. Historical
 provider modules are not loaded. Optional provider extras declare the supported
 version ranges without making the base GUI depend on a business package.
-See [the migration map](../../docs/migrations/canonical-only-clients.md).
+See [the migration map](../../../docs/migrations/canonical-only-clients.md).
 
 Saved workflow inspection, search and source-bound links are documented in [workflow-inspector.md](workflow-inspector.md).

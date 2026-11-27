@@ -27,7 +27,7 @@ and GUI entry points are migrated separately with their compatibility tests.
 
 `scripts/check_wheel.py` builds and installs the CLI alone in a fresh environment.
 After installing exact Core, Apollo, and CLI wheels, run
-`python -I apps/cli/scripts/check_apollo.py` to exercise the actual public API and
+`python -I alphacore/interfaces/cli/scripts/check_apollo.py` to exercise the actual public API and
 workflow outside the repositories, including trajectory persistence, rejection
 of output replay, and forbidden evaluation/optimization imports.
 
@@ -100,7 +100,7 @@ Starting with 0.2.0, command execution requires canonical Apollo 4.x or
 Diana/Hebe 0.2.x providers from the approved offline combination. Historical
 provider paths are not tried. Optional `apollo`, `diana`, and `hebe` extras
 express these version ranges; ordinary import and help do not load providers.
-See [the migration map](../../docs/migrations/canonical-only-clients.md).
+See [the migration map](../../../docs/migrations/canonical-only-clients.md).
 
 
 ### Agent preparation and versioned evaluation campaigns

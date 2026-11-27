@@ -29,22 +29,22 @@ runtime and any GPU, simulator or provider dependencies have their own profiles.
 
 ### Command line
 
-Read the [AlphaCore CLI guide](../apps/cli/README.md) for package setup, optional
-providers and command families. Follow [improvement commands](../apps/cli/IMPROVEMENT_COMMANDS.md)
+Read the [AlphaCore CLI guide](../alphacore/interfaces/cli/README.md) for package setup, optional
+providers and command families. Follow [improvement commands](../alphacore/interfaces/cli/IMPROVEMENT_COMMANDS.md)
 for AlphaHebe run history, optimization and replay. A provider-free help or parsing
 check covers the command surface. To exercise an execution path, install the
 compatible backend and follow its workload guide.
 
 ### Browser and terminal
 
-- [Alpha workbench and evaluation dashboard](../apps/gui/README.md) covers the
+- [Alpha workbench and evaluation dashboard](../alphacore/interfaces/gui/README.md) covers the
   AlphaApollo Run browser surface, AlphaDiana Evaluate, optional AlphaHebe Improve and the two
   frontend builds. Use a verified provider before opening its service.
   If the old shell launcher loaded custom settings from Diana's
   `scripts/.alphadiana_env` or a `ROCK_PORTS_ENV` file, export those settings in
   the terminal that starts `alpha-evaluation-dashboard`. Pass the existing
   results and configuration directories to the new command.
-- [Terminal workbench](../apps/tui/README.md) covers local URLs, views, approval
+- [Terminal workbench](../alphacore/interfaces/tui/README.md) covers local URLs, views, approval
   and recovery actions, read-only history and the `alpha-workbench-op` JSON
   client.
 - [Installed application acceptance](local-application-acceptance.md) records
@@ -52,9 +52,9 @@ compatible backend and follow its workload guide.
 
 ### Shared inference serving
 
-[Serving](../packages/serving/README.md) covers package installation,
+[Serving](../alphacore/serving/README.md) covers package installation,
 authentication, explicit replica admission, draining and durable controller
-recovery. Its [service mode](../packages/serving/README.md#run-a-shared-pool-as-a-service)
+recovery. Its [service mode](../alphacore/serving/README.md#run-a-shared-pool-as-a-service)
 runs per-host gateways over shared vLLM engines with load-aware routing, health
 eviction and conversation affinity. The [restart witness](refactor/serving-restart-recovery-mac-20261114.md)
 records the measured Mac topology and cleanup. [qpool](qpool.md) shows every
@@ -66,7 +66,7 @@ transport.
 
 | Area | Contract | Source |
 | --- | --- | --- |
-| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../alphacore/generation/) · [`inference/`](../alphacore/inference/) |
+| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../alphacore/generation/) · [`generation/huggingface.py`](../alphacore/generation/huggingface.py) |
 | [Tools and execution](../README.md#tools-and-execution) | Tool dispatch, permissions, process identity, and container lifecycle. [Execution boundary](execution-boundary.md) · [Owned processes](process-extraction.md) · [Container runtime](container-runtime.md) · [Podman loopback](refactor/podman-loopback-network.md) | [`execution/`](../alphacore/execution/) · [`process.py`](../alphacore/process.py) |
 | [Memory](../README.md#memory) | Scope, retention, providers, and shutdown. [Scoped memory](memory-boundary.md) | [`memory/`](../alphacore/memory/) |
 | [Environments](../README.md#environments) | Initialization, steps, sessions, and tool capabilities. [Shared environment contracts](environment-contracts.md) | [`environments/`](../alphacore/environments/) |

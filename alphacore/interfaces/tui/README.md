@@ -2,7 +2,7 @@
 
 Install the published `alphacore_tui-*.whl` with `python -m pip install /path/to/wheel.whl`.
 The wheel uses the Python standard library and starts without any Alpha provider installed.
-Build it from source with `python -m build --wheel apps/tui`.
+Build it from source with `python -m build --wheel alphacore/interfaces/tui`.
 
 Connect to the Core browser services using their printed `127.0.0.1` URLs.
 Run and Evaluate use the same task and job resources as the browser.
