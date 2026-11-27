@@ -770,14 +770,6 @@ def esc(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
-def _number(name: str, value: float) -> str:
-    if name.startswith("effect"):
-        return f"{value:.2f}"
-    if name == "pearson_delta":
-        return f"{value:+.3f}"
-    return f"{value:.3f}"
-
-
 def _run_sidebar(*, domain: str, title: str, items: str) -> str:
     return f"""<aside class="panel run-sidebar" data-run-domain={esc(domain.lower())}>
   <header class=run-sidebar-head><span>{esc(domain)} RUNS</span><h2>{esc(title)}</h2></header>
@@ -875,21 +867,6 @@ def _workbench_blocks(blocks: tuple[tuple[str, str, str, str, str, str], ...]) -
 </section>"""
         for index, kicker, title, copy, body, badge in blocks
     )
-
-
-def demo_task_panel(view: dict) -> str:
-    task = view["task_detail"]
-    tape = "".join(f'<i class="{one["status"]}"></i>' for one in view["rounds"])
-    return f"""<h2>Scientific target</h2>
-<dl>
-  <dt>dataset</dt><dd class=mono>{esc(task["dataset"])}</dd>
-  <dt>phenotype</dt><dd class=mono>{esc(task["phenotype"])}</dd>
-  <dt>split</dt><dd>{esc(task["split"])}</dd>
-  <dt>candidates</dt><dd class=num>{task["candidate_count"]}</dd>
-  <dt>metric</dt><dd>{esc(", ".join(task["metrics"]))}</dd>
-</dl>
-<p class=foot>{esc(task["scope_note"])}</p>
-<div class=tape title="seed then evolution rounds">{tape}</div>"""
 
 
 def unified_navigation(page: str, run: Path | None) -> str:
@@ -1603,70 +1580,6 @@ def math_workflow(view: dict | None) -> str:
             ),
         ),
     )
-
-
-def bio_evolution_summary(view: dict) -> str:
-    """Show the score curve and a compact evidence digest for every BIO round."""
-
-    evaluated = [one for one in view["rounds"] if one.get("metrics")]
-    if not evaluated:
-        return ""
-    width, height = 680, 190
-    left, top, plot_width, plot_height = 42, 18, 620, 125
-    step = plot_width / max(1, len(evaluated) - 1)
-
-    def point(one: dict, metric: str, index: int) -> tuple[float, float]:
-        value = float(one["metrics"][metric])
-        return left + index * step, top + (1 - value) * plot_height
-
-    budget_points = [point(one, "recall_at_budget", index) for index, one in enumerate(evaluated)]
-    fdr_points = [point(one, "recall_at_fdr", index) for index, one in enumerate(evaluated)]
-    budget_line = " ".join(f"{x:.2f},{y:.2f}" for x, y in budget_points)
-    fdr_line = " ".join(f"{x:.2f},{y:.2f}" for x, y in fdr_points)
-    dots = "".join(
-        f'<circle class=budget-dot cx="{budget[0]:.2f}" cy="{budget[1]:.2f}" r="4"/>'
-        f'<circle class=fdr-dot cx="{fdr[0]:.2f}" cy="{fdr[1]:.2f}" r="3.5"/>'
-        f'<text x="{budget[0]:.2f}" y="{height - 15}" text-anchor="middle">'
-        f"{'S' if one['round'] == 0 else 'R' + str(one['round'])}</text>"
-        for one, budget, fdr in zip(evaluated, budget_points, fdr_points, strict=True)
-    )
-    grid = "".join(
-        f'<line class=grid x1="{left}" x2="{left + plot_width}" y1="{y}" y2="{y}"/>'
-        f'<text x="8" y="{y + 3}">{label}</text>'
-        for label, y in (("1.0", top), ("0.5", top + plot_height / 2), ("0.0", top + plot_height))
-    )
-    cards = "".join(_bio_digest_card(one) for one in evaluated)
-    return f"""<section class="domain-section bio-evolution-detail" data-section=results>
-  <header class="section-head bio-detail-head"><div>
-    <span class=section-kicker>EVOLUTION RESULTS</span>
-    <h3>Score evolution and proposal digest</h3>
-    <p>Every rejected branch remains visible beside the accepted-head trajectory.</p></div>
-    <div class=bio-curve-legend><span><i></i>Recall@Budget</span>
-      <span><i></i>Recall@FDR</span></div></header>
-  <svg class=bio-score-plot viewBox="0 0 {width} {height}" role=img
-    aria-label="BIO recall metrics by evolution round">{grid}
-    <polyline class=budget-line points="{budget_line}"/>
-    <polyline class=fdr-line points="{fdr_line}"/>{dots}</svg>
-  <div class=bio-round-digest>{cards}</div>
-</section>"""
-
-
-def _bio_digest_card(one: dict) -> str:
-    metrics = one["metrics"]
-    cumulative = one["cumulative"]
-    label = "Seed" if one["round"] == 0 else f"Round {one['round']}"
-    genes = "".join(f"<code>{esc(gene)}</code>" for gene in one["ranking_top10"][:6])
-    copy = one.get("rationale") or one["reason"]
-    return f"""<article class="bio-digest-card {esc(one["status"])}">
-  <div class=bio-digest-top><b>{label} · {esc(one["status"])}</b>
-    <div class=bio-digest-scores><span>B {metrics["recall_at_budget"]:.3f}</span>
-      <span>F {metrics["recall_at_fdr"]:.3f}</span></div></div>
-  <p class=bio-digest-copy>{esc(copy)}</p><div class=bio-digest-genes>{genes}</div>
-  <div class=bio-digest-evidence>
-    <div><b>{cumulative["state_calls"]}</b><span>STATE CALLS</span></div>
-    <div><b>{cumulative["unique_candidates_inspected"]}</b><span>GENES INSPECTED</span></div>
-    <div><b>{cumulative["artifacts"]}</b><span>ARTIFACTS</span></div></div>
-</article>"""
 
 
 def _bio_ml_task_brief(view: dict, matrix_profiles: dict) -> str:
@@ -2507,127 +2420,6 @@ def demo_overview(view: dict) -> str:
   <p class=foot>{esc(runtime["agent"])} · {esc(runtime["model"])} ·
     {esc(", ".join(runtime["allowed_tools"]))}</p></div>
 </div></section>"""
-
-
-def _metric(name: str, value: float, is_objective: bool, leading: bool) -> str:
-    classes = "metric" + (" obj" if is_objective else "") + (" lead" if leading else "")
-    best = "<span class=best>best of run</span>" if leading else ""
-    return (
-        f'<div class="{classes}" title="{esc(METRICS[name])}">'
-        f"<span class=name>{esc(name)}</span>"
-        f'<span class="val num mono">{esc(_number(name, value))}</span>{best}</div>'
-    )
-
-
-def _node(title: str, body: str, dim: bool = False, index: int = 0) -> str:
-    return (
-        f'<article class="node {"dim" if dim else ""}" style="--i:{index}">'
-        f"<h3>{esc(title)}</h3>{body}</article>"
-    )
-
-
-def demo_stream(view: dict) -> str:
-    lanes = "".join(_demo_lane(one, index) for index, one in enumerate(view["rounds"]))
-    return (
-        "<h2>Evolution trace · evidence accumulates, head changes only on improvement</h2>"
-        "<p class=sub>Open a revision to inspect proposal, STATE evidence, and the sandbox "
-        "decision. Hidden hit labels never enter the Agent context.</p>" + lanes
-    )
-
-
-def _demo_lane(one: dict, index: int) -> str:
-    proposal = _node(
-        "proposal",
-        f"<p class=why>{esc(one['rationale'] or one['reason'])}</p>"
-        + "<div class=gene-list>"
-        + "".join(f"<code>{esc(gene)}</code>" for gene in one["ranking_top10"])
-        + "</div>",
-        index=index,
-    )
-    calls = one["tool_evidence"]
-    if calls:
-        call = calls[0]
-        effects = "".join(
-            f"<code>{esc(item['gene'])} {item['effect']:+.4f}</code>"
-            for item in call["top_effects"]
-        )
-        artifact = call["artifact_refs"][0] if call["artifact_refs"] else "not recorded"
-        evidence_body = (
-            f"<p class=pert><b>state_predict</b> · {len(call['queried_candidates'])} genes</p>"
-            f"<div class=gene-list>{effects}</div>"
-            f"<p class=foot>{len(call['artifact_refs'])} new content-addressed artifact(s)</p>"
-            f'<span class=artifact-id title="{esc(artifact)}">sha256:{esc(artifact[:18])}…</span>'
-        )
-        evidence = _node("STATE evidence", evidence_body, index=index + 1)
-    else:
-        evidence = _node("STATE evidence", "<p class=foot>seed baseline; no tool call</p>", True)
-    metrics = one["metrics"]
-    if metrics:
-        decision_body = (
-            "<div class=metrics>"
-            + _metric(
-                "recall_at_budget",
-                metrics["recall_at_budget"],
-                True,
-                one["status"] == "accepted",
-            )
-            + _metric("recall_at_fdr", metrics["recall_at_fdr"], True, False)
-            + "</div>"
-            + f"<p class=foot>{esc(one['reason'])}</p>"
-        )
-    else:
-        decision_body = f'<p class="why verdict">{esc(one["reason"])}</p>'
-    decision_body += f'<span class="decision-stamp {esc(one["status"])}">'
-    decision_body += "promoted to head" if one["status"] == "accepted" else "rollback to head"
-    decision_body += "</span>"
-    decision = _node("sandbox decision", decision_body, not bool(metrics), index + 2)
-    cumulative = one["cumulative"]
-    meter = (
-        "<div class=evidence-meter>"
-        f"<div><b class=num>{cumulative['state_calls']}</b>"
-        "<span>STATE calls accumulated</span></div>"
-        f"<div><b class=num>{cumulative['unique_candidates_inspected']}</b>"
-        "<span>unique genes inspected</span></div>"
-        f"<div><b class=num>{cumulative['artifacts']}</b>"
-        "<span>evidence artifacts</span></div></div>"
-    )
-    label = "S" if one["round"] == 0 else f"R{one['round']}"
-    title = "Alphabetical seed" if one["round"] == 0 else f"Candidate revision {one['round']}"
-    metric_pair = ""
-    if metrics:
-        metric_pair = (
-            '<div class=score-pair><span title="Recall@Budget">'
-            f"B {metrics['recall_at_budget']:.3f}</span>"
-            f'<span title="Recall@FDR">F {metrics["recall_at_fdr"]:.3f}</span></div>'
-        )
-    open_attribute = " open" if one["round"] in (0, 1) else ""
-    return f"""<section class="evolution-lane {esc(one["status"])}">
-  <div class=round-rail><span class=round-index>{label}</span>
-  <span class="pill {esc(one["status"])}">{esc(one["status"])}</span></div>
-  <details class=round-canvas{open_attribute}>
-    <summary class=round-summary><div><h3>{title}</h3>
-    <p>{esc(one["reason"])}</p></div>{metric_pair}</summary>
-    <div class=round-dag>{proposal}<div class=link></div>{evidence}
-    <div class=link></div>{decision}</div>{meter}
-  </details>
-</section>"""
-
-
-def demo_provenance(view: dict) -> str:
-    provenance = view["provenance"]
-    runtime = view["runtime"]
-    return f"""<h2>Isolation & provenance</h2>
-<dl>
-  <dt>agent</dt><dd>{esc(runtime["agent"])}</dd>
-  <dt>model</dt><dd class=mono>{esc(runtime["model"])}</dd>
-  <dt>allowed tool</dt><dd class=mono>{esc(", ".join(runtime["allowed_tools"]))}</dd>
-  <dt>STATE checkpoint</dt><dd class=mono>{esc(provenance["state_checkpoint_sha256"])}</dd>
-  <dt>calibration</dt><dd>{provenance["calibration_examples"]} public train examples;
-  R²={provenance["calibration_r2"]:.3f}</dd>
-  <dt>hidden labels</dt><dd>not visible to Agent</dd>
-  <dt>evaluation</dt><dd>{esc(provenance["evaluation_sandbox"])}</dd>
-  <dt>run dir</dt><dd class=mono>{esc(view["run_dir"])}</dd>
-</dl>"""
 
 
 def page(title: str, left: str, right: str) -> str:

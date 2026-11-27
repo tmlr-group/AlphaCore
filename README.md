@@ -295,7 +295,6 @@ artifacts/           Selected manifest and transport descriptors
 docs/                Contracts, operating guides, migrations and run evidence
 .agents/skills/      Shared development workflows
 .github/             CI and release automation
-third_party/         Source attribution and third-party notices
 pyproject.toml       Foundation build configuration and optional dependencies
 ```
 

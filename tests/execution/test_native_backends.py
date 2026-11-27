@@ -237,7 +237,6 @@ def _docker_backend_without_daemon(instance_id="abc123"):
     be._env = _FakeEnv()
     be._instance_id = instance_id
     be._tool_id = "docker"
-    be._network_mode = None
     be._released = False
     return be
 
