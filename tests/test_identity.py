@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 from alphacore import identity
 
@@ -47,10 +48,16 @@ def test_core_source_identity_omits_nested_application_files(tmp_path, monkeypat
         project.touch()
     (package / "identity.py").touch()
     monkeypatch.setattr(identity, "__file__", str(package / "identity.py"))
+    direct_url = {"url": tmp_path.as_uri(), "dir_info": {"editable": True}}
+    distribution = SimpleNamespace(read_text=lambda _: json.dumps(direct_url))
+    monkeypatch.setattr(identity.importlib.metadata, "distribution", lambda _: distribution)
 
     source = identity.component_identity()
     assert set(source["files"]) == {"identity.py"}
-    assert set(identity._package_files(package)) == {"identity.py", *project_files}
+
+    # A wheel installed into another project can also have a nearby pyproject.
+    direct_url.pop("dir_info")
+    assert set(identity.component_identity()["files"]) == {"identity.py", *project_files}
 
 
 def test_foundation_imports_without_business_or_ui_packages():

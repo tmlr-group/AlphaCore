@@ -98,7 +98,15 @@ def component_identity() -> dict:
     cached because an editable checkout can change during development.
     """
     package = Path(__file__).resolve().parent
-    projects = _CORE_SUBPROJECTS if (package.parent / "pyproject.toml").is_file() else frozenset()
+    checkout = _checkout_identity(package)
+    is_source = checkout["revision"] is not None
+    if not is_source:
+        try:
+            editable_root = _editable_root(importlib.metadata.distribution("alphacore"))
+        except (importlib.metadata.PackageNotFoundError, ValueError):
+            editable_root = None
+        is_source = editable_root is not None and package == editable_root / "alphacore"
+    projects = _CORE_SUBPROJECTS if is_source else frozenset()
     files = _package_files(package, source_projects=projects)
     return {
         "schema_version": 1,
@@ -107,8 +115,23 @@ def component_identity() -> dict:
         "package_origin": str(package),
         "package_sha256": _content_digest(files),
         "files": files,
-        **_checkout_identity(package),
+        **checkout,
     }
+
+
+def _editable_root(distribution) -> Path | None:
+    direct_url = distribution.read_text("direct_url.json")
+    try:
+        source = json.loads(direct_url) if direct_url else {}
+        editable = source.get("dir_info", {}).get("editable", False)
+    except (ValueError, TypeError, AttributeError) as error:
+        raise PackageIdentityError("Invalid distribution direct_url metadata") from error
+    if not editable:
+        return None
+    url = urlparse(source.get("url", ""))
+    if url.scheme != "file" or url.netloc not in {"", "localhost"}:
+        raise PackageIdentityError("Editable distribution must declare a local source")
+    return Path(unquote(url.path)).resolve()
 
 
 def _distribution_name(value: str) -> str:
@@ -187,17 +210,8 @@ def measure_package(package_module: ModuleType, distribution_name: str) -> dict:
     }
     if owners != {normalized}:
         raise PackageIdentityError(f"Ambiguous package owners for {name}: {sorted(owners)}")
-    direct_url = distribution.read_text("direct_url.json")
-    try:
-        source = json.loads(direct_url) if direct_url else {}
-        editable = source.get("dir_info", {}).get("editable", False)
-    except (ValueError, TypeError, AttributeError) as error:
-        raise PackageIdentityError("Invalid distribution direct_url metadata") from error
-    if editable:
-        url = urlparse(source.get("url", ""))
-        if url.scheme != "file" or url.netloc not in {"", "localhost"}:
-            raise PackageIdentityError("Editable distribution must declare a local source")
-        source_root = Path(unquote(url.path)).resolve()
+    source_root = _editable_root(distribution)
+    if source_root is not None:
         if not package.is_relative_to(source_root):
             raise PackageIdentityError("Imported package is outside its distribution source")
         projects = _CORE_SUBPROJECTS if name == normalized == "alphacore" else frozenset()
