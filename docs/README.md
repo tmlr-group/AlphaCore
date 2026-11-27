@@ -66,7 +66,7 @@ transport.
 
 | Area | Contract | Source |
 | --- | --- | --- |
-| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../alphacore/generation/) · [`inference/`](../alphacore/inference/) |
+| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../alphacore/generation/) · [`generation/huggingface.py`](../alphacore/generation/huggingface.py) |
 | [Tools and execution](../README.md#tools-and-execution) | Tool dispatch, permissions, process identity, and container lifecycle. [Execution boundary](execution-boundary.md) · [Owned processes](process-extraction.md) · [Container runtime](container-runtime.md) · [Podman loopback](refactor/podman-loopback-network.md) | [`execution/`](../alphacore/execution/) · [`process.py`](../alphacore/process.py) |
 | [Memory](../README.md#memory) | Scope, retention, providers, and shutdown. [Scoped memory](memory-boundary.md) | [`memory/`](../alphacore/memory/) |
 | [Environments](../README.md#environments) | Initialization, steps, sessions, and tool capabilities. [Shared environment contracts](environment-contracts.md) | [`environments/`](../alphacore/environments/) |

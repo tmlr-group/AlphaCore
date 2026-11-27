@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("torch")
 
-from alphacore.inference.huggingface import GenerationOutput, HFServerActor, _Req
+from alphacore.generation.huggingface import GenerationOutput, HFServerActor, _Req
 
 
 def _mock_actor(response_length=64, eos=99):
@@ -108,7 +108,7 @@ def test_generate_sync_trims_pad_tail_at_first_eos():
     (pads) and the assertion fails."""
     import torch
 
-    from alphacore.inference.huggingface import _first_eos_index
+    from alphacore.generation.huggingface import _first_eos_index
 
     # _first_eos_index: int eos, list eos, None.
     assert _first_eos_index([50, 99, 0, 0], 99) == 1
@@ -303,7 +303,7 @@ def test_load_checked_raises_when_no_param_names_match():
     training moves on."""
     import torch
 
-    from alphacore.inference.huggingface import _load_checked
+    from alphacore.generation.huggingface import _load_checked
 
     model = torch.nn.Linear(4, 4)
     with pytest.raises(RuntimeError, match="ZERO"):
@@ -315,7 +315,7 @@ def test_load_checked_warns_on_unexpected_keys_but_loads_matches(caplog):
     still loads the valid ones — chunked pushes legitimately carry partial dicts."""
     import torch
 
-    from alphacore.inference.huggingface import _load_checked
+    from alphacore.generation.huggingface import _load_checked
 
     model = torch.nn.Linear(4, 4)
     with caplog.at_level("WARNING"):

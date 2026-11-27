@@ -1,10 +1,12 @@
 # Optional Hugging Face generation mechanism
 
-`alphacore.inference.huggingface.HFServerActor` owns model loading, padded token
+`alphacore.generation.huggingface.HFServerActor` owns model loading, padded token
 batching, generation serialization, request abort bookkeeping and synchronized
 weight loading. It returns a neutral `GenerationOutput`. Importing the module
 requires only the standard library; the `huggingface` extra is needed to load
-and run a model. The owner chooses the device and RPC transport.
+and run a model. The owner chooses the device and RPC transport. The previous
+`alphacore.inference.huggingface` import continues to resolve to the same objects
+for existing consumers.
 
 The implementation and 16 behavior checks moved from Apollo's HF rollout
 server. Sampling signatures, EOS trimming, left padding, update brackets,
