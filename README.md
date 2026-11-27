@@ -290,8 +290,7 @@ apps/tui/            Terminal workbench and JSON operation client
 packages/serving/    Optional inference gateway, pool and controller
 tests/               Foundation contracts, provider checks and live opt-ins
 scripts/             Build, validate and install first-party wheel sets
-combinations/        Versioned wheel manifests and exact source identities
-artifacts/           Selected manifest and transport descriptors
+artifacts/           Selected wheel manifests and transport descriptors
 docs/                Contracts, operating guides, migrations and run evidence
 .agents/skills/      Shared development workflows
 .github/             CI and release automation
