@@ -88,7 +88,7 @@ def test_schemas_facade_contains_only_reexports_and_matches_all() -> None:
     other, imported, exported = _facade_ast_parts()
     assert [f"{type(node).__name__} at line {node.lineno}" for node in other] == []
     assert sorted(exported) == sorted(_EXPECTED_OWNERS)
-    assert sorted(imported) == sorted(exported)
+    assert sorted(imported) == sorted([*exported, "ArtifactRef"])
     assert sorted(schemas.__all__) == sorted(_EXPECTED_OWNERS)
 
 
@@ -191,3 +191,10 @@ def test_schemas_split_modules_are_independently_importable() -> None:
     for submodule in ("validation", "actions", "records", "public", "projection"):
         mod = importlib.import_module(f"alphacore.environments.robotics._schemas.{submodule}")
         assert mod.__name__.endswith(f"._schemas.{submodule}")
+
+
+def test_artifact_ref_compatibility_reexport() -> None:
+    from alphacore.artifacts.schemas import ArtifactRef
+    from alphacore.environments.robotics.schemas import ArtifactRef as ReexportedArtifactRef
+
+    assert ReexportedArtifactRef is ArtifactRef

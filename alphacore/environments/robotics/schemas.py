@@ -11,6 +11,7 @@ and replace whole fields. Reset/transition copies reuse their typed observation
 unless replaced.
 """
 
+from alphacore.artifacts.schemas import ArtifactRef as ArtifactRef
 from alphacore.environments.robotics._schemas.actions import (
     ActionCapabilityMatch,
     RobotAction,
