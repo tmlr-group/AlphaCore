@@ -31,12 +31,15 @@ class _Terminated(KeyboardInterrupt):
     """SIGTERM delivered to a running Workflow command."""
 
 
-def _interrupt_on_sigterm():
+def _interrupt_on_sigterm(interrupt_agents=None):
     """Unwind a running Workflow on SIGTERM as on Ctrl-C; return the prior handler.
 
     External agents run in their own process sessions. Python's default SIGTERM
     action exits without unwinding, so those agents (and their model calls)
     outlived a terminated command. Raising here runs the existing cleanup.
+    ``interrupt_agents`` (the provider's hook, when it has one) also stops
+    agents running on worker threads, which this main-thread exception cannot
+    reach. Later SIGTERMs are ignored so they cannot abort that cleanup.
     Signal handlers can be installed only from the main thread.
     """
 
@@ -44,6 +47,9 @@ def _interrupt_on_sigterm():
         return None
 
     def terminate(signum, frame):  # noqa: ARG001 - signal handler signature
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if interrupt_agents is not None:
+            interrupt_agents()
         raise _Terminated
 
     return signal.signal(signal.SIGTERM, terminate)
@@ -92,7 +98,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2
 
-    previous_sigterm = _interrupt_on_sigterm()
+    import alphaapollo.workflows.run as provider
+
+    # Older providers have no worker-thread hook; the main-thread unwind still runs.
+    interrupt_agents = getattr(provider, "interrupt_external_agents", None)
+    clear_interrupt = getattr(provider, "clear_external_agent_interrupt", None)
+    previous_sigterm = _interrupt_on_sigterm(interrupt_agents)
     try:
         shard = _parse_shard(namespace.shard)
         repeated = needs_repeated_run(config)
@@ -154,6 +165,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         if previous_sigterm is not None:
             signal.signal(signal.SIGTERM, previous_sigterm)
+        if clear_interrupt is not None:
+            clear_interrupt()
 
     # A run in which nothing ran is not a run that scored zero. Every cell ending
     # in a typed error is how an unreachable server or an unserved model name

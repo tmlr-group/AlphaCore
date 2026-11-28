@@ -87,28 +87,71 @@ def test_ordinary_workflow_passes_no_resume_to_the_provider(ordinary_config, mon
     assert seen == [False]
 
 
-def test_sigterm_unwinds_the_running_workflow(ordinary_config, monkeypatch, capsys):
-    """SIGTERM must run Workflow cleanup, which stops external agent sessions."""
+_SIGTERM_SCRIPT = r"""
+import signal
+import sys
+import time
+from pathlib import Path
 
-    import os
+import alphaapollo.workflows.run as provider
+from alphacore_cli.workflow import main
+
+config, marker = sys.argv[1], Path(sys.argv[2])
+
+
+def terminated_while_running(config):
+    try:
+        print("running", flush=True)
+        time.sleep(30)
+    finally:
+        # Cleanup that is still running when a second SIGTERM arrives.
+        print("cleaning", flush=True)
+        time.sleep(1.5)
+        marker.write_text("cleaned")
+    raise AssertionError("SIGTERM did not interrupt the running workflow")
+
+
+hooks = []
+provider.run = terminated_while_running
+provider.interrupt_external_agents = lambda: hooks.append("interrupt")
+provider.clear_external_agent_interrupt = lambda: hooks.append("clear")
+previous = signal.getsignal(signal.SIGTERM)
+status = main(["--config", config])
+assert signal.getsignal(signal.SIGTERM) is previous
+# Worker-thread agents are interrupted once, and the flag is cleared afterwards.
+assert hooks == ["interrupt", "clear"], hooks
+sys.exit(status)
+"""
+
+
+def test_sigterm_unwinds_the_running_workflow_and_ignores_a_second_one(ordinary_config, tmp_path):
+    """SIGTERM runs Workflow cleanup; a repeated SIGTERM cannot abort that cleanup.
+
+    The command runs in a child process, so a regression terminates only that
+    child rather than this test session.
+    """
+
     import signal
-    import time
-    from importlib import import_module
+    import subprocess
+    import sys
 
-    provider = import_module("alphaapollo.workflows.run")
-    cleaned = []
-
-    def terminated_while_running(config):
-        try:
-            os.kill(os.getpid(), signal.SIGTERM)
-            time.sleep(5)
-        finally:
-            cleaned.append(True)
-        raise AssertionError("SIGTERM did not interrupt the running workflow")
-
-    previous = signal.getsignal(signal.SIGTERM)
-    monkeypatch.setattr(provider, "run", terminated_while_running)
-    assert main(["--config", str(ordinary_config)]) == 128 + signal.SIGTERM
-    assert cleaned == [True]
-    assert "workflow terminated" in capsys.readouterr().err
-    assert signal.getsignal(signal.SIGTERM) is previous
+    marker = tmp_path / "cleaned"
+    child = subprocess.Popen(
+        [sys.executable, "-c", _SIGTERM_SCRIPT, str(ordinary_config), str(marker)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert child.stdout.readline() == "running\n"
+        child.send_signal(signal.SIGTERM)
+        assert child.stdout.readline() == "cleaning\n"
+        child.send_signal(signal.SIGTERM)
+        _, stderr = child.communicate(timeout=30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+    assert child.returncode == 128 + signal.SIGTERM
+    assert "workflow terminated" in stderr
+    assert marker.read_text() == "cleaned"
