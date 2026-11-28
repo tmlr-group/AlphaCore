@@ -579,3 +579,24 @@ if __name__ == "__main__":
     import sys
 
     sys.exit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
+
+
+def test_copy_out_passes_timeout_to_production_runner(monkeypatch) -> None:
+    captured = {}
+
+    def run(argv, *, timeout_seconds=None):
+        captured.update(argv=list(argv), timeout_seconds=timeout_seconds)
+        return PodmanResult(stdout="", stderr="", exit_code=124, timed_out=True)
+
+    monkeypatch.setattr("alphacore.execution.sandbox._podman.cli.default_runner", run)
+    result = copy_out(
+        "box1", "/workspace/output.h5ad", "/tmp/output.h5ad", timeout_seconds=2.5, runner=run
+    )
+    assert result.timed_out and captured["timeout_seconds"] == 2.5
+    assert captured["argv"] == ["podman", "cp", "box1:/workspace/output.h5ad", "/tmp/output.h5ad"]
+
+
+@pytest.mark.parametrize("timeout", [0, -1])
+def test_copy_out_rejects_nonpositive_timeout(timeout):
+    with pytest.raises(PodmanCliError, match="timeout_seconds must be positive"):
+        copy_out("box1", "/workspace/output", "/tmp/output", timeout_seconds=timeout)

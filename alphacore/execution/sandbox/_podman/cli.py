@@ -378,6 +378,7 @@ def copy_out(
     host_dest: str,
     *,
     runner: Runner = default_runner,
+    timeout_seconds: float | None = None,
 ) -> PodmanResult:
     """Copy ``container_path`` from container ``name`` to ``host_dest`` (``podman cp``).
 
@@ -397,7 +398,9 @@ def copy_out(
         raise PodmanCliError("copy_out requires a non-empty host destination")
     argv = [PODMAN, "cp", f"{name}:{container_path}", str(host_dest)]
     logger.debug("podman cp %s:%s -> %s", name, container_path, host_dest)
-    return runner(argv)
+    if timeout_seconds is not None and timeout_seconds <= 0:
+        raise PodmanCliError("timeout_seconds must be positive when provided")
+    return _invoke_runner(runner, argv, timeout_seconds=timeout_seconds)
 
 
 def copy_in(

@@ -456,7 +456,9 @@ class PodmanBackend:
         if result.exit_code != 0:
             raise PodmanBackendError("sandbox file transfer failed")
 
-    def copy_out(self, container_path: str, host_dest: str) -> None:
+    def copy_out(
+        self, container_path: str, host_dest: str, *, timeout_seconds: float | None = None
+    ) -> None:
         """Copy ``container_path`` from this backend's container to ``host_dest``.
 
         The workspace-export primitive (``podman cp``): after a problem finishes, the
@@ -466,7 +468,16 @@ class PodmanBackend:
         """
         if self._released:
             raise PodmanBackendError("backend has been released")
-        result = copy_out(self._name, container_path, host_dest, runner=self._runner)
+        result = copy_out(
+            self._name,
+            container_path,
+            host_dest,
+            runner=self._runner,
+            timeout_seconds=timeout_seconds,
+        )
+        if result.timed_out:
+            self._poisoned = True
+            kill_container(self._name, runner=self._runner)
         if result.exit_code != 0:
             raise PodmanBackendError(
                 f"failed to copy {container_path!r} out of container {self._name!r}: "

@@ -394,3 +394,20 @@ def test_file_transfer_timeout_poisons_backend_and_kills_container(monkeypatch):
     with pytest.raises(PodmanBackendError, match="unavailable"):
         backend.exec_file_argv(["fixed"], stdout_path="output", timeout_seconds=1)
     backend.release()
+
+
+def test_copy_out_timeout_poisoning_and_cleanup(monkeypatch):
+    captured = {}
+
+    def copy(*args, **kwargs):
+        captured.update(kwargs)
+        return PodmanResult(stdout="", stderr="", exit_code=124, timed_out=True)
+
+    monkeypatch.setattr("alphacore.execution.sandbox._podman.backend.copy_out", copy)
+    runner = _ScriptedRunner()
+    backend = PodmanBackend(profile=PODMAN_DEFAULT, runner=runner)
+    with pytest.raises(PodmanBackendError, match="failed to copy"):
+        backend.copy_out("/workspace/output.h5ad", "/tmp/output.h5ad", timeout_seconds=2.5)
+    assert captured["timeout_seconds"] == 2.5
+    assert backend._poisoned and runner.argvs_for("kill")
+    backend.release()
