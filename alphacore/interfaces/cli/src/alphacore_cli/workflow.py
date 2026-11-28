@@ -18,12 +18,35 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import signal
 import sys
 import threading
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import NoReturn
+
+
+class _Terminated(KeyboardInterrupt):
+    """SIGTERM delivered to a running Workflow command."""
+
+
+def _interrupt_on_sigterm():
+    """Unwind a running Workflow on SIGTERM as on Ctrl-C; return the prior handler.
+
+    External agents run in their own process sessions. Python's default SIGTERM
+    action exits without unwinding, so those agents (and their model calls)
+    outlived a terminated command. Raising here runs the existing cleanup.
+    Signal handlers can be installed only from the main thread.
+    """
+
+    if threading.current_thread() is not threading.main_thread():
+        return None
+
+    def terminate(signum, frame):  # noqa: ARG001 - signal handler signature
+        raise _Terminated
+
+    return signal.signal(signal.SIGTERM, terminate)
 
 
 class _ArgumentExit(Exception):
@@ -69,6 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2
 
+    previous_sigterm = _interrupt_on_sigterm()
     try:
         shard = _parse_shard(namespace.shard)
         repeated = needs_repeated_run(config)
@@ -118,12 +142,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ConfigError, InputDataError) as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2
+    except _Terminated:
+        print("workflow terminated", file=sys.stderr)
+        return 128 + signal.SIGTERM
     except (KeyboardInterrupt, asyncio.CancelledError):
         print("workflow cancelled", file=sys.stderr)
         return 130
     except BaseException as exc:  # noqa: BLE001 - command boundary reports without traceback
         print(f"workflow failed: {exc}", file=sys.stderr)
         return 1
+    finally:
+        if previous_sigterm is not None:
+            signal.signal(signal.SIGTERM, previous_sigterm)
 
     # A run in which nothing ran is not a run that scored zero. Every cell ending
     # in a typed error is how an unreachable server or an unserved model name

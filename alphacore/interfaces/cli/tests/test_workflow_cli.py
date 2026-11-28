@@ -85,3 +85,30 @@ def test_ordinary_workflow_passes_no_resume_to_the_provider(ordinary_config, mon
     monkeypatch.setattr(provider, "run", observe)
     assert main(["--config", str(ordinary_config), "--no-resume"]) == 0
     assert seen == [False]
+
+
+def test_sigterm_unwinds_the_running_workflow(ordinary_config, monkeypatch, capsys):
+    """SIGTERM must run Workflow cleanup, which stops external agent sessions."""
+
+    import os
+    import signal
+    import time
+    from importlib import import_module
+
+    provider = import_module("alphaapollo.workflows.run")
+    cleaned = []
+
+    def terminated_while_running(config):
+        try:
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(5)
+        finally:
+            cleaned.append(True)
+        raise AssertionError("SIGTERM did not interrupt the running workflow")
+
+    previous = signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(provider, "run", terminated_while_running)
+    assert main(["--config", str(ordinary_config)]) == 128 + signal.SIGTERM
+    assert cleaned == [True]
+    assert "workflow terminated" in capsys.readouterr().err
+    assert signal.getsignal(signal.SIGTERM) is previous
