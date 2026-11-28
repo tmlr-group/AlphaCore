@@ -7,7 +7,31 @@
 
 from __future__ import annotations
 
+import signal
+import threading
 from collections.abc import Sequence
+
+
+class _Terminated(KeyboardInterrupt):
+    """SIGTERM delivered to a running Robotics command."""
+
+
+def _interrupt_on_sigterm():
+    """Unwind a running Robotics evaluation on SIGTERM as on Ctrl-C; return the prior handler.
+
+    Python's default SIGTERM action exits without unwinding, so an episode's
+    workspace container, robot socket directory, Pi session and simulator worker
+    outlived a terminated command. Raising here runs their existing cleanup.
+    Signal handlers can be installed only from the main thread.
+    """
+
+    if threading.current_thread() is not threading.main_thread():
+        return None
+
+    def terminate(signum, frame):  # noqa: ARG001 - signal handler signature
+        raise _Terminated
+
+    return signal.signal(signal.SIGTERM, terminate)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -40,6 +64,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         run_robotics_evaluation,
     )
 
+    previous_sigterm = _interrupt_on_sigterm()
     try:
         config = load_configured_robotics(args.config, overrides=args.overrides)
         report = run_robotics_evaluation(
@@ -48,12 +73,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ConfigError, InputDataError) as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2
+    except _Terminated:
+        print("robotics terminated", file=sys.stderr)
+        return 128 + signal.SIGTERM
     except (KeyboardInterrupt, asyncio.CancelledError):
         print("robotics cancelled", file=sys.stderr)
         return 130
     except Exception as exc:
         print(f"robotics failed: {exc}", file=sys.stderr)
         return 1
+    finally:
+        if previous_sigterm is not None:
+            signal.signal(signal.SIGTERM, previous_sigterm)
     if report.get("type") == "robotics_ensemble" and report.get("status") in {
         "NO_SELECTION",
         "PARTIAL_SELECTION",
