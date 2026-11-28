@@ -65,7 +65,7 @@ caller-provisioned optional dependency; no model runtime is installed by Core.
 ## Historical acceptance
 
 The records below describe successive extraction candidates. Select release
-evidence through the [compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md);
+evidence through the [compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md);
 these counts do not qualify another wheel or runtime profile.
 
 <details>

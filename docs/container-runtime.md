@@ -32,7 +32,7 @@ mandatory.
 
 The following historical extraction check qualifies its recorded Docker
 guest profile. Current combination selection remains in the
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md).
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md).
 
 <details>
 <summary>Original LinuxKit acceptance</summary>

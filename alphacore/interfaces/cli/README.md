@@ -106,8 +106,8 @@ the parser profile does not establish those capabilities.
 ## Canonical provider requirement
 
 Command execution requires canonical Apollo or Diana/Hebe 0.2.x providers from
-the approved offline combination. CLI 0.2.3 admits Apollo 3.0.0 and retains the
-historical canonical Apollo 4.x development wheels. Earlier canonical clients
+the approved offline combination. CLI 0.2.3 admits Apollo 0.3.0 (`>=0.3.0,<5.0.0.dev0`)
+and retains historical canonical Apollo 3.x/4.x development wheels. Earlier canonical clients
 selected Apollo 4.x. Historical provider paths are not tried. Optional `apollo`,
 `diana`, and `hebe` extras express the supported ranges; ordinary import and help
 do not load providers. Execution still checks the provider's public API version.

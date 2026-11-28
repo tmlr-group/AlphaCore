@@ -47,7 +47,7 @@ write, query, and deduplication for providers with their own lifecycle contract.
 ## Real local provider acceptance
 
 These earlier persistence checks do not qualify the deletion, expiry or close
-APIs above. Select a [combination record](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md) for the
+APIs above. Select a [combination record](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md) for the
 actual provider and consumer artifacts being installed.
 
 <details>

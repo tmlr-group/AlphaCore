@@ -123,10 +123,10 @@ result/settlement waits and nonblocking settlement callbacks. Blocking waits
 belong on caller threads; the facade refuses sync generation on the owner loop.
 Callback failures are isolated, and callback bodies must not block.
 
-See the [November 16 candidate validation record](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/concurrency-candidate-validation.md)
+See the [November 16 candidate validation record](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/concurrency-candidate-validation.md)
 for exact candidate bases, environment identities, installed consumer checks and
 the limits of the constructed provider fixtures.
 
 That historical candidate record retains its original review and delivery
 status. Select current deployment evidence through the
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md).
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md).

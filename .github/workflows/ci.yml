@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        run: python -m pip install 'ruff==0.15.6'
+      - name: Ruff check and format (foundation)
+        run: |
+          ruff check alphacore tests scripts
+          ruff format --check alphacore tests scripts
+      - name: Ruff check and format (interfaces and serving)
+        run: |
+          ruff check alphacore/interfaces/cli alphacore/interfaces/gui alphacore/interfaces/tui alphacore/serving
+          ruff format --check alphacore/interfaces/cli alphacore/interfaces/gui alphacore/interfaces/tui alphacore/serving
+
+  test-and-build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install foundation dev dependencies
+        run: python -m pip install -e '.[dev]'
+      - name: Run foundation test suite
+        run: python -m pytest tests -q -ra
+      - name: Build all wheels and verify foundation wheel
+        run: |
+          mkdir -p "$RUNNER_TEMP/wheels"
+          for pkg in . alphacore/interfaces/cli alphacore/interfaces/gui alphacore/interfaces/tui alphacore/serving; do
+            python -m build --wheel --outdir "$RUNNER_TEMP/wheels" "$pkg"
+          done
+          python scripts/check_wheel.py
+      - name: Run CLI, GUI, TUI, and Serving unit tests
+        run: |
+          for sub in alphacore/interfaces/cli alphacore/interfaces/tui alphacore/serving; do
+            name="$(basename "$sub")"
+            python -m venv "$RUNNER_TEMP/venv-$name"
+            "$RUNNER_TEMP/venv-$name/bin/python" -m pip install -q -e "$sub[dev]"
+            (cd "$sub" && "$RUNNER_TEMP/venv-$name/bin/python" -m pytest tests -q -ra)
+          done
+          python -m venv "$RUNNER_TEMP/venv-gui"
+          "$RUNNER_TEMP/venv-gui/bin/python" -m pip install -q "$RUNNER_TEMP/wheels"/alphacore-*.whl -e 'alphacore/interfaces/gui[dev,evaluation]'
+          (cd alphacore/interfaces/gui && "$RUNNER_TEMP/venv-gui/bin/python" -m pytest tests -q -ra)

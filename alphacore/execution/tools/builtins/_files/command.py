@@ -41,7 +41,9 @@ def build_workspace_command(
         f"namespace={{'WORKSPACE_ROOT':{workspace_root!r},'__name__':'__main__'}};"
         "exec(compile(source,'<workspace_tool>','exec'),namespace)"
     )
-    return f"python -c {shlex.quote(loader)}"
+    return (
+        f'"$(command -v python3 || command -v python || printf python3)" -c {shlex.quote(loader)}'
+    )
 
 
 def positive_integer_problem(value: object, name: str, *, minimum: int = 1) -> str | None:

@@ -2,7 +2,7 @@
 
 Use this procedure when replacing an installed combination. Select an approved
 combination with the required scope in the
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md), using the current
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md), using the current
 manifest linked from [package combinations](../package-combinations.md).
 Older register entries remain historical evidence for their exact artifacts;
 they are not the default installation recipe. Native platform acceptance remains

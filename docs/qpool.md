@@ -7,7 +7,7 @@ whoever asks for GPUs.
 
 The first half of this page is for users. The second half covers what an
 operator configures so that `qpool` works. The configuration reference stays in
-the [serving guide](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/serving/README.md#run-a-shared-pool-as-a-service).
+the [serving guide](https://github.com/tmlr-group/AlphaCore/blob/main/alphacore/serving/README.md#run-a-shared-pool-as-a-service).
 
 GPU sampling and process attribution require a Linux host with `nvidia-smi`;
 local GPU requests use Linux `SO_PEERCRED`. The status-view client only needs

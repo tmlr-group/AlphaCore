@@ -3,8 +3,11 @@
 import hashlib
 
 import pytest
-from alphacore_gui.object_store_receiver import create_app, main
-from fastapi.testclient import TestClient
+
+pytest.importorskip("fastapi")
+
+from alphacore_gui.object_store_receiver import create_app, main  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 
 
 def test_receiver_immutable_bytes_restart_rotation_and_corruption(tmp_path, monkeypatch, capsys):

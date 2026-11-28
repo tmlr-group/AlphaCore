@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import ast
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ from alphacore.execution.tools.builtins.files import (
     LsTool,
     ReadTool,
     WriteTool,
+    build_workspace_command,
 )
 from alphacore.execution.tools.schemas import ToolCallRecord
 
@@ -570,3 +573,29 @@ def test_workspace_adapter_forwards_cancellation_to_streaming_backend(tmp_path: 
 
     assert record.exit_code == 130
     assert backend.cancellation is cancellation
+
+
+@pytest.mark.parametrize("binary_name", ["python3", "python"])
+def test_build_workspace_command_resolves_python3_or_python_on_path(
+    tmp_path: Path, binary_name: str
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "hello.txt").write_text("hello world\n", encoding="utf-8")
+
+    bin_dir = tmp_path / "bin with spaces"
+    bin_dir.mkdir()
+    (bin_dir / binary_name).symlink_to(sys.executable)
+
+    command = build_workspace_command("read", {"path": "hello.txt"}, workspace_root=str(workspace))
+    completed = subprocess.run(
+        command,
+        shell=True,
+        check=False,
+        text=True,
+        capture_output=True,
+        env={**os.environ, "PATH": str(bin_dir)},
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout == "hello world\n"

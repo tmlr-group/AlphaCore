@@ -12,6 +12,11 @@ license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/tmlr-group/AlphaCore"
+Repository = "https://github.com/tmlr-group/AlphaCore"
+Issues = "https://github.com/tmlr-group/AlphaCore/issues"
+
 [project.optional-dependencies]
 dev = ["pytest>=7,<10"]
 

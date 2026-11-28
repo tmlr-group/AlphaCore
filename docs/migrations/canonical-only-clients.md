@@ -19,9 +19,9 @@ client and provider wheels from the same approved offline combination.
   are not supported import aliases in this release. JSON wire identities and
   explicit offline state migration are separate contracts and remain intact.
 
-CLI 0.2.3 and GUI 0.2.5 additionally admit the stable Apollo 3.0.0 release.
-Their Apollo extra uses `>=3.0.0,<5.0.0.dev0`: naming the prerelease upper
-boundary preserves eligibility of historical 4.x development wheels while
+CLI 0.2.3 and GUI 0.2.5 additionally admit the stable Apollo 0.3.0 release.
+Their Apollo extra uses `>=0.3.0,<5.0.0.dev0`: naming the prerelease upper
+boundary preserves eligibility of historical 3.x/4.x development wheels while
 excluding the 5.x series. Public API checks and canonical imports are unchanged.
 
 ## Client ownership map

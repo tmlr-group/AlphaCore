@@ -34,12 +34,12 @@ policy, and local profile recipes. AlphaHebe owns training admission, selected
 runtime integrations and the training lifecycle. AlphaCore also provides the
 OpenPI client and the separately installed inference gateway.
 [OpenPI client](../alphacore/generation/vla) ·
-[Serving package](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/serving/README.md)
+[Serving package](https://github.com/tmlr-group/AlphaCore/blob/main/alphacore/serving/README.md)
 
 ## Validation
 
 Select the exact installed combination in the
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md). The extraction and SDK
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md). The extraction and SDK
 checks below retain their original candidate scope.
 
 <details>
