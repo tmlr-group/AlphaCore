@@ -30,6 +30,13 @@ contain no non-loopback routes. Missing or malformed evidence fails closed.
 Docker `NetworkMode=none`, capability removal, and all other restrictions remain
 mandatory.
 
+The following historical extraction check qualifies its recorded Docker
+guest profile. Current combination selection remains in the
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md).
+
+<details>
+<summary>Original LinuxKit acceptance</summary>
+
 On the task Mac's Docker Desktop Linux kernel, 52 focused cases passed, including
 real cgroup/isolation preflight, successful JSON output, wall timeout, output
 overflow, memory exhaustion, and absence of remaining owned containers. The
@@ -37,7 +44,9 @@ existing task-owned immutable image was used without host mounts or image pulls.
 Evidence label: `p6-real-docker-offline-proof`. These checks establish the Docker
 Linux guest behavior; they do not establish native Darwin or Podman guarantees.
 
-Run the live test with `ALPHACORE_TEST_CONTAINER_IMAGE` set to an existing
+</details>
+
+Run the live test from the full checkout with `ALPHACORE_TEST_CONTAINER_IMAGE` set to an existing
 `sha256:` image ID, plus explicit `ALPHACORE_TEST_DOCKER` and
 `ALPHACORE_TEST_DOCKER_HOST` when needed. Ordinary unit runs report an explicit
 skip when the image is not provided. `alphacore.stable_json.canonical_json_bytes`

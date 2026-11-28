@@ -7,7 +7,12 @@ whoever asks for GPUs.
 
 The first half of this page is for users. The second half covers what an
 operator configures so that `qpool` works. The configuration reference stays in
-the [serving guide](../alphacore/serving/README.md#run-a-shared-pool-as-a-service).
+the [serving guide](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/serving/README.md#run-a-shared-pool-as-a-service).
+
+GPU sampling and process attribution require a Linux host with `nvidia-smi`;
+local GPU requests use Linux `SO_PEERCRED`. The status-view client only needs
+Python and access to the gateway. Install the separate `alphacore-serving`
+distribution for its console script.
 
 ## For users
 
@@ -289,6 +294,8 @@ ln -sf /opt/pool/bin/qpool /usr/local/bin/qpool
 ```
 
 Every login then runs `qpool` directly. With a symlink, an upgrade only replaces
-the target file, and needs no root. Keep the target writable only by the operator,
+the target file. Updating a root-owned target requires root; an operator can
+update it without root only if explicitly granted ownership or write access.
+Keep the target writable only by the operator,
 because every user runs it. Set `QPOOL_URL` in `/etc/environment` when the
 gateway does not listen on `127.0.0.1:19400`.

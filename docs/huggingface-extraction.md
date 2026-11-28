@@ -8,6 +8,17 @@ and run a model. The owner chooses the device and RPC transport. The previous
 `alphacore.inference.huggingface` import continues to resolve to the same objects
 for existing consumers.
 
+The caller selects the device and sampling inputs. Explicit
+`device="cpu", dtype="float32"` supports CPU execution; CUDA remains the default.
+Hebe owns training adaptation, placement, collective updates and objectives.
+Core imports neither Ray nor verl. CPU model checks do not establish CUDA IPC,
+multi-GPU or distributed training support.
+
+## Historical acceptance
+
+<details>
+<summary>Original Hugging Face extraction and CPU model checks</summary>
+
 The implementation and 16 behavior checks moved from Apollo's HF rollout
 server. Sampling signatures, EOS trimming, left padding, update brackets,
 partial weight validation, queue failures and abort/resume semantics are
@@ -24,3 +35,5 @@ import test rejects eager Torch, Transformers, Ray or verl imports. The model
 and tests use no remote downloads. CUDA IPC, multi-GPU placement and actual
 GPU training are not established by the CPU checks and remain hardware-specific
 acceptance work.
+
+</details>

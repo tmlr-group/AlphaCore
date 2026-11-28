@@ -23,6 +23,14 @@ runtime dependencies.
   expected seed and checkpoint. It does not select an experiment model or seed.
   Apollo's legacy convenience entry point supplies its historical defaults.
 
+## RGB evidence
+
+RGB evidence uses inexpensive lossless PNG compression. Decoded pixels are
+unchanged, while encoded bytes and their artifact digests can change. Hash the
+actual returned content; an earlier PNG byte digest is not a pixel identity.
+
+## Historical acceptance
+
 At extraction on 2026-11-04 (Asia/Hong_Kong), 133 Core tests passed on Mac arm64
 Python 3.13.18, including migrated record/geometry/model contracts, receipt
 tamper rejection, and forbidden-business-import checks. Cross-repository
