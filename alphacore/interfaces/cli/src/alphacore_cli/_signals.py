@@ -35,8 +35,12 @@ def interrupt_on_sigterm(interrupt_agents: Callable[[], None] | None = None):
 
     def terminate(signum, frame):  # noqa: ARG001 - signal handler signature
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        if interrupt_agents is not None:
-            interrupt_agents()
-        raise Terminated
+        try:
+            if interrupt_agents is not None:
+                interrupt_agents()
+        finally:
+            # A failing hook must not turn termination into an ordinary error;
+            # its exception stays attached as the context of Terminated.
+            raise Terminated
 
     return signal.signal(signal.SIGTERM, terminate)

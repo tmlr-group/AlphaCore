@@ -96,7 +96,7 @@ from pathlib import Path
 import alphaapollo.workflows.run as provider
 from alphacore_cli.workflow import main
 
-config, marker = sys.argv[1], Path(sys.argv[2])
+config, marker, hook = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 
 
 def terminated_while_running(config):
@@ -112,8 +112,16 @@ def terminated_while_running(config):
 
 
 hooks = []
+
+
+def interrupt():
+    hooks.append("interrupt")
+    if hook == "raises":
+        raise RuntimeError("provider hook failed")
+
+
 provider.run = terminated_while_running
-provider.interrupt_external_agents = lambda: hooks.append("interrupt")
+provider.interrupt_external_agents = interrupt
 provider.clear_external_agent_interrupt = lambda: hooks.append("clear")
 previous = signal.getsignal(signal.SIGTERM)
 status = main(["--config", config])
@@ -124,8 +132,13 @@ sys.exit(status)
 """
 
 
-def test_sigterm_unwinds_the_running_workflow_and_ignores_a_second_one(ordinary_config, tmp_path):
+@pytest.mark.parametrize("hook", ["ok", "raises"])
+def test_sigterm_unwinds_the_running_workflow_and_ignores_a_second_one(
+    ordinary_config, tmp_path, hook
+):
     """SIGTERM runs Workflow cleanup; a repeated SIGTERM cannot abort that cleanup.
+
+    A failing provider hook still terminates (143), not an ordinary failure (1).
 
     The command runs in a child process, so a regression terminates only that
     child rather than this test session.
@@ -137,7 +150,7 @@ def test_sigterm_unwinds_the_running_workflow_and_ignores_a_second_one(ordinary_
 
     marker = tmp_path / "cleaned"
     child = subprocess.Popen(
-        [sys.executable, "-c", _SIGTERM_SCRIPT, str(ordinary_config), str(marker)],
+        [sys.executable, "-c", _SIGTERM_SCRIPT, str(ordinary_config), str(marker), hook],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
