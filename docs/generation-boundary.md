@@ -25,18 +25,25 @@ implementation. Missing hooks fail before constructing a provider client. The
 policy owns profile validation, local model identity, tool allowlists, resource
 ceilings, deadline admission, response acceptance and the opt-in single-tool
 request. Core only accepts its supported `parallel_tool_calls` transport option.
-The legacy Apollo OpenAI facade supplies Apollo's unchanged policy automatically;
-a direct Core caller must select its own policy explicitly. There is no global
-policy registry or reverse Core-to-Apollo import.
+Applications supply their profile policy at composition; a direct Core caller
+must select its own policy explicitly. There is no global policy registry or
+reverse Core-to-Apollo import.
 
 AlphaApollo owns prompt and workflow composition, solving and verification
-policy, and local profile recipes. AlphaHebe consumes native generation facts
-through AlphaApollo's optional public runtime port and owns the training
-lifecycle. AlphaCore also provides the OpenPI client and the separately
-installed inference gateway. [OpenPI client](../alphacore/generation/vla) ·
-[Serving package](../alphacore/serving/README.md)
+policy, and local profile recipes. AlphaHebe owns training admission, selected
+runtime integrations and the training lifecycle. AlphaCore also provides the
+OpenPI client and the separately installed inference gateway.
+[OpenPI client](../alphacore/generation/vla) ·
+[Serving package](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/serving/README.md)
 
 ## Validation
+
+Select the exact installed combination in the
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md). The extraction and SDK
+checks below retain their original candidate scope.
+
+<details>
+<summary>Historical extraction and SDK acceptance</summary>
 
 The extracted provider suite passed 120 tests on Python 3.13, including request
 and batch identity, token/log-probability honesty, ordering, SDK serialization,
@@ -67,6 +74,8 @@ tokenizer replies that must never dispatch a completion. No SDK pin was changed.
 Evidence: `core-sdk/py310-real-openai-generation` and
 `core-sdk/py313-real-openai-generation`; frozen installed-wheel checks are recorded
 separately with the exact artifact identity.
+
+</details>
 
 ## Related runtime contracts
 

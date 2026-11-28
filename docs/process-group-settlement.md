@@ -6,6 +6,13 @@ accepts inherited or file-backed streams, an optional PID-recording callback,
 and finite operation, termination-grace and cleanup bounds. It returns a
 `subprocess.CompletedProcess` without captured output.
 
+`alphacore.execution.owned_process.run_process_group` accepts an optional
+`cancelled` callback. Cancellation raises `InterruptedError` after the owned
+process group has been settled. Consumers requiring cancellation check
+`PROCESS_GROUP_API_VERSION >= 2`. Consumers requesting whole-group TERM grace or
+the `on_exit` callback check `PROCESS_GROUP_API_VERSION >= 3`. Existing calls
+keep leader-only termination grace.
+
 Exit observation does not reap the leader: Linux and supported macOS Python
 versions use `waitid(WNOWAIT)`; macOS Python 3.10 uses `kqueue(NOTE_EXIT)`. A
 normally exited leader skips termination grace by default. Timeout or callback
@@ -33,6 +40,11 @@ SIGCHLD dispositions are rejected before spawning. Detached descendants and
 external containers retain their separate cleanup owners. The API does not
 promise recovery from forced termination of its own process.
 
+## Historical acceptance
+
+<details>
+<summary>Version 2 process-group evidence</summary>
+
 The version 2 source slice passed all 26 focused cases on macOS Python 3.10.22 and
 3.13.18, including a one-shot interruption during termination grace. A separate
 offline Linux arm64 container witness passed normal exit 0, nonzero exit 7,
@@ -44,6 +56,8 @@ training, model quality and GPU acceptance remain separate.
 Source SHA-256: `1c45789f72eb077ec015721f12da5f1fbb4bc1541ce09163c66e15a99a3aa25b`.
 Focused-test SHA-256: `98dcee8e4f698cd10a885017cd0674d7c93d67990f07468c76c339b0036801a4`.
 Linux witness receipt SHA-256: `7a2e7713a4fc51e88fa65fd83728ac14a5797b9db4c85c11c152ecf70a8b9154`.
+
+</details>
 
 ## Observing exit without reaping
 

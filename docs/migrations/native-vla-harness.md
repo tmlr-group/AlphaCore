@@ -1,24 +1,11 @@
 # Native VLA execution support
 
-Core owns reusable mechanisms; Apollo owns benchmark/model behavior and Diana owns evaluation.
+The current contracts are maintained with their owners:
 
-`alphacore.execution.owned_process.run_process_group` accepts an optional
-`cancelled` callback. Cancellation raises `InterruptedError` after the owned
-process group has been settled. Consumers requiring cancellation check
-`PROCESS_GROUP_API_VERSION >= 2`. Consumers requesting whole-group TERM grace or
-the `on_exit` callback check `PROCESS_GROUP_API_VERSION >= 3`. Existing calls
-keep leader-only termination grace.
+- [Process cancellation and settlement](../process-group-settlement.md).
+- [OpenPI and RoboDojo CLI forwarding](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/cli/README.md#serving-and-robotics-utilities).
+- [RGB evidence and content identity](../environment-contracts.md#rgb-evidence).
 
-The OpenPI and RoboDojo CLI entry points expose batch limit, collection window,
-pending limit, request timeout, native harness endpoint and statistics output.
-Unspecified options are omitted so the provider retains its defaults. OpenPI's
-benchmark selection and RoboDojo's server identity are forwarded to Apollo.
-Core does not load models or interpret benchmark scoring.
-
-RGB evidence uses inexpensive lossless PNG compression. Decoded pixels are
-unchanged, while encoded bytes and their artifact digests can change. Hash the
-actual returned content; an earlier PNG byte digest is not a pixel identity.
-
-These mechanisms are consumed by the coordinated Direct VLA migration in Apollo
-and Diana. Install the qualified provider/consumer combination rather than mixing
-an older Core process API with the new execution adapter.
+Select a [qualified combination](../package-combinations.md) containing the
+matching Core, Apollo and Diana APIs. Core supplies mechanisms, Apollo owns
+model and benchmark execution, and Diana owns evaluation.

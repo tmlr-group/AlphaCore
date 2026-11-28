@@ -12,8 +12,8 @@ contamination gates, persistent configuration, and retention. The scope fields
 are filtering inputs, not authenticated credentials. Sharing a backend does not
 grant another caller permission to choose another application's scope. Apollo
 retains its workflow memory composition, journals, profiles, scratchpad paths,
-and tool adapters. Those adapters use the same Core entry classes through thin
-compatibility imports; no second model schema or implementation remains there.
+and tool adapters. Applications compose the Core entry classes through their
+public interfaces; consult the selected consumer revision for its module layout.
 
 Existing JSON bytes, enum values, entry hashes, ranking/tie ordering, run versus
 persistent visibility, and Mem0 `alphaapollo_*` version-1 metadata are preserved.
@@ -44,12 +44,19 @@ client borrows the client by default. Repeated close calls are safe and operatio
 on a closed adapter raise an error. The required `SharedMemory` protocol remains
 write, query, and deduplication for providers with their own lifecycle contract.
 
+## Real local provider acceptance
+
+These earlier persistence checks do not qualify the deletion, expiry or close
+APIs above. Select a [combination record](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md) for the
+actual provider and consumer artifacts being installed.
+
+<details>
+<summary>Historical independent foundation and Mem0 checks</summary>
+
 The first independent Core slice passed 23 tests on Python 3.13.18 with Pydantic
 2.14.2 and NumPy 2.5.4, with no application installed. These cover scope filters,
 exact-content persistence requests and refusal, corrupted metadata, semantic
 ranking, lexical bounds, tier fusion, and application-supplied entry gates.
-
-## Real local provider acceptance
 
 The installed Core `3e1e5be716c89eeb78015a0ff2bfdc9e3e4847a9` wheel passed the
 real Mem0 `2.0.11` and Chroma `1.5.9` test on Python 3.12.14 and macOS arm64.
@@ -79,3 +86,5 @@ restart, while a different task, namespace, or run received no run-lifetime
 record. Explicit `cross_run=True` persisted an observation for a future run.
 This exercised 26 local embedding requests and zero LLM requests. It did not
 exercise a paid provider, semantic embedding quality, or new deletion/expiry APIs.
+
+</details>

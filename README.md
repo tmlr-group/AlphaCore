@@ -85,10 +85,10 @@ Each application is a separate wheel. Use its guide to configure the backend.
 
 | I want to… | Package | Command and guide |
 | --- | --- | --- |
-| Run a workflow, score results or optimize a recipe from the shell | `alphacore-cli` | [`alpha-workflow`, `alpha-eval`, `alpha-optimize`](alphacore/interfaces/cli/README.md) |
-| Run tasks or browse evaluations in a browser | `alphacore-gui` | [`alpha-workbench`, `alpha-evaluation-dashboard`](alphacore/interfaces/gui/README.md) |
-| Use the workbench from a terminal | `alphacore-tui` | [`alpha-tui`](alphacore/interfaces/tui/README.md) |
-| Serve shared model inference over HTTP | `alphacore-serving` | [`python -m alphacore_serving serve --config gateway.json`](alphacore/serving/README.md) |
+| Run a workflow, score results or optimize a recipe from the shell | `alphacore-cli` | [`alpha-workflow`, `alpha-eval`, `alpha-optimize`](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/cli/README.md) |
+| Run tasks or browse evaluations in a browser | `alphacore-gui` | [`alpha-workbench`, `alpha-evaluation-dashboard`](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/gui/README.md) |
+| Use the workbench from a terminal | `alphacore-tui` | [`alpha-tui`](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/tui/README.md) |
+| Serve shared model inference over HTTP | `alphacore-serving` | [`python -m alphacore_serving serve --config gateway.json`](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/serving/README.md) |
 
 Use `qpool` to inspect replicas or request capacity.
 [qpool command reference](docs/qpool.md)
@@ -149,7 +149,10 @@ installs Pydantic for typed artifact records.
 
 ## Development and validation
 
-Run the foundation checks in an active virtual environment.
+Run the foundation checks in an active virtual environment from the full Git
+checkout. The foundation source archive includes current library documentation;
+repository-only tools, application guides and historical records use pinned
+online links. It does not include the complete development workspace.
 
 ```sh
 uv pip install -e '.[dev]'
@@ -160,11 +163,11 @@ ruff format --check alphacore tests scripts
 
 Application tests live alongside their packages. Check the compatibility
 register for tested revisions and workloads.
-[Repository checks](docs/development/repositories.md) · [Wheel validation](scripts/check_wheel.py) · [Compatibility register](docs/development/compatibility.md)
+[Repository checks](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/repositories.md) · [Wheel validation](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/scripts/check_wheel.py) · [Compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md)
 
 ### Development skills
 
 Use the shared workflows in `.agents/skills/` with the target repository's own
-policies and test commands. [Skills guide](SKILLS.md)
+policies and test commands. [Skills guide](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/SKILLS.md)
 
 [Documentation index](docs/README.md) · [Apache 2.0 license](LICENSE) · [Notices](NOTICE.txt)

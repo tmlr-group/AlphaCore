@@ -1,8 +1,8 @@
 # Four-repository upgrade and rollback
 
-This procedure applies to the issue 626 ownership migration. Select an approved
+Use this procedure when replacing an installed combination. Select an approved
 combination with the required scope in the
-[compatibility register](../development/compatibility.md), using the current
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md), using the current
 manifest linked from [package combinations](../package-combinations.md).
 Older register entries remain historical evidence for their exact artifacts;
 they are not the default installation recipe. Native platform acceptance remains
@@ -110,10 +110,11 @@ actionable failure, not trigger a silent dependency download or model fallback.
 | Training checkpoints and robot identities | Preserve architecture/tokenizer/adapter/reset/codec contracts; a renamed module does not authorize a different checkpoint or native runtime |
 | Application memory | Preserve owner and scope; backend relocation grants no access to another application's memory or protected reference data |
 
-The final installed combination checks both package installation orders, unique
-Hebe namespace ownership, shared Core function identity, required resource reads
-and actual consumer calls. These checks complement each repository's full CPU
-matrix; they do not replace model, browser, isolation or native-platform evidence.
+Validate package ownership, required resource reads and actual consumer calls
+for the selected combination. Consult its qualification record for the tested
+installation orders, interpreters and profiles. Earlier extraction checks do
+not establish acceptance of a later artifact set. Keep model, browser, isolation
+and native-platform evidence scoped to their recorded workloads.
 
 ## Roll back a combination
 

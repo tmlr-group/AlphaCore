@@ -1,7 +1,31 @@
+# Current guides are readable in the foundation source archive.
+# Application, release, development and historical links use pinned online targets.
 include INSTALL.md
 include docs/README.md
+include docs/artifact-distribution.md
+include docs/container-runtime.md
+include docs/environment-contracts.md
+include docs/execution-boundary.md
+include docs/execution-concurrency.md
+include docs/generation-boundary.md
+include docs/generation-dispatch.md
 include docs/getting-started.md
+include docs/huggingface-extraction.md
+include docs/memory-boundary.md
+include docs/module-layout.md
+include docs/native-workspace-capabilities.md
+include docs/package-combinations.md
+include docs/podman-loopback-network.md
+include docs/process-extraction.md
+include docs/process-group-settlement.md
+include docs/process-records.md
 include docs/public-interfaces.md
+include docs/qpool.md
+include docs/storage-boundary.md
+include docs/workspace-mcp-contract.md
+include docs/history/README.md
+include docs/migrations/native-vla-harness.md
+include docs/migrations/upgrade-and-rollback.md
 include NOTICE.txt
 prune alphacore/interfaces
 prune alphacore/serving

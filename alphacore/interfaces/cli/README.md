@@ -82,6 +82,15 @@ Bio tool defaults, STATE identity verification and container recipes remain
 Apollo-owned; the commands do not select alternative defaults or bypass guards.
 Container arguments following `--` remain an explicit argv tuple.
 
+The OpenPI and RoboDojo CLI entry points expose batch limit, collection window,
+pending limit, request timeout, native harness endpoint and statistics output.
+Unspecified options are omitted so the provider retains its defaults. OpenPI's
+benchmark selection and RoboDojo's server identity are forwarded to Apollo.
+Core does not load models or interpret benchmark scoring.
+
+Use the qualified Core/Apollo/Diana combination for native VLA execution.
+Its process API and execution adapter must be compatible.
+
 OpenPI forwards an explicit `--policy-seed` and optional
 `--policy-rng-advance N` to Apollo. Positive advancement requires a seed and
 restores N key splits without model inference. Omitted options preserve the

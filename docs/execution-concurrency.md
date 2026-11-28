@@ -1,9 +1,7 @@
 # Shared execution admission, cancellation and settlement
 
-This is the first Core mechanism implementation for
-Apollo #665 (`AlphaApollo-v3-dev issue #665`)
-and the shared prerequisites of
-Apollo #663 (`AlphaApollo-v3-dev issue #663`).
+Core provides process-local resource admission, cancellation and physical
+settlement for explicitly composed operations.
 It does not enable Apollo workflow branches, independent Native trajectories,
 multi-tool turns or Diana episode concurrency by itself. The opt-in
 [generation dispatcher](generation-dispatch.md) binds supported model transports
@@ -190,4 +188,8 @@ New foundation source changes the package identity; identity-bound consumers
 must follow their existing explicit setup-rebinding rules. This change does not
 qualify a new cross-repository wheel combination, remote generation abort,
 simulator cleanup, training behavior or performance. Actual commands and results
-are recorded in the [implementation validation record](development/concurrency-candidate-validation.md).
+are recorded in the [November 16 candidate validation record](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/concurrency-candidate-validation.md).
+
+That historical candidate record retains its original review and delivery
+status. Select current deployment evidence through the
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md).

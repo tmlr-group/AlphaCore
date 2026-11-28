@@ -36,8 +36,8 @@ container, not its own `127.0.0.1`. The host service continues to bind only to
 verify the selected rootless Podman/slirp4netns runtime and actual connectivity
 on the target host. Argument and profile tests do not establish that live path.
 
-This addition requires a newly built Core wheel and explicit updated combination
-manifest. Historical combination defaults and their qualification evidence are
+Select a reviewed Core wheel and combination supporting this profile option
+before changing a consumer deployment. Historical combination defaults and their qualification evidence are
 not rewritten. Consumer pinning, installed-wheel validation, and Linux runtime
 acceptance remain separate checks.
 
@@ -46,7 +46,14 @@ Serializing a profile with `dataclasses.asdict` now includes
 complete profile must record a newly computed policy identity; historical policy
 digests should not be relabeled as byte-identical.
 
+## Historical acceptance
+
+<details>
+<summary>Original profile and transport regression checks</summary>
+
 Mac source regression checks passed all 345 execution tests on Python 3.10 and
 3.13. These include 22 added cases for allowed/default/invalid configurations,
 profile-to-backend forwarding, and rejection before launch. No live Podman
 container, Linux service, model, or GPU was used by those checks.
+
+</details>

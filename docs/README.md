@@ -1,113 +1,121 @@
 # AlphaCore documentation
 
-Start with the [architecture](../README.md#how-it-fits-together) and
-[shared foundations](../README.md#shared-foundations) in the repository README.
-Use this index to find the contract, operating guide, or compatibility record
-for each AlphaCore capability.
+Start with [installation](getting-started.md), then select the contract or
+application guide for your workload. The [architecture](../README.md#how-it-fits-together)
+describes the four systems; [public interfaces](public-interfaces.md) describes
+their provider and consumer boundaries.
 
-[Cross-repository interface index](public-interfaces.md)
-
-[Install](#install-and-distribute) · [Applications](#applications) · [Foundation](#foundation-contracts) · [Develop](#development-and-troubleshooting) · [Migrate](#migration-and-rollback) · [Evidence](#validation-and-historical-records)
+[Install](#install-and-distribute) · [Applications](#applications) · [Contracts](#foundation-contracts) · [Develop](#development-and-troubleshooting) · [Upgrade](#migration-and-rollback) · [Releases](#releases-and-compatibility) · [History](#validation-and-historical-records)
 
 ## Install and distribute
 
-| Guide | Use it when you need to… |
+| Guide | Purpose |
 | --- | --- |
-| [Installation choices and quick start](getting-started.md) | Select a package profile, install into a clean environment and check foundation or CLI outputs. |
-| [Repeat the five default Quickstarts](getting-started.md#repeat-the-default-quickstarts) | Execute the marked documentation blocks in fresh environments and retain validated outputs and provenance. |
-| [Package combinations](package-combinations.md) | Choose wheels for a consumer profile, validate archives, export local constraints or run a whole-combination installation gate. |
-| [Artifact distribution](artifact-distribution.md) | Prepare an offline bundle, fetch verified artifacts, or understand CI candidate and registry publication inputs. |
-| [Compatibility register](development/compatibility.md) | Find the measured combination for a profile and check the exact revisions, wheel hashes, platform and workload. |
-| [Repository commands](development/repositories.md) | Locate a consumer repository's development policy and validation commands. |
+| [Installation and quick start](getting-started.md) | Choose a package profile and check foundation or CLI outputs. |
+| [Package combinations](package-combinations.md) | Select exact wheels, validate archives and export installation constraints. |
+| [Artifact distribution](artifact-distribution.md) | Retrieve the selected offline bundle or prepare publication inputs. |
 
-For a deployment, find the combination in the register before installing.
-When reviewing a candidate, check its manifest separately from its Python
-dependency lock. The manifest binds first-party wheel bytes. The selected
-runtime and any GPU, simulator or provider dependencies have their own profiles.
+Choose a combination by platform and workload in the [compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md)
+before installing. A manifest binds first-party wheel bytes; ordinary dependency
+inventories, model assets and hardware profiles have their own scope. Matching
+package versions alone do not establish compatibility or evaluator trust.
 
 ## Applications
 
+Each application is a separate distribution. Its guide names the required
+provider and configuration; provider-free help does not qualify a live workload.
+
 ### Command line
 
-Read the [AlphaCore CLI guide](../alphacore/interfaces/cli/README.md) for package setup, optional
-providers and command families. Follow [improvement commands](../alphacore/interfaces/cli/IMPROVEMENT_COMMANDS.md)
-for AlphaHebe run history, optimization and replay. A provider-free help or parsing
-check covers the command surface. To exercise an execution path, install the
-compatible backend and follow its workload guide.
+Use the [CLI guide](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/cli/README.md) for task execution,
+evaluation and robotics commands, and [improvement commands](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/cli/IMPROVEMENT_COMMANDS.md)
+for Hebe history, optimization and replay.
 
 ### Browser and terminal
 
-- [Alpha workbench and evaluation dashboard](../alphacore/interfaces/gui/README.md) covers the
-  AlphaApollo Run browser surface, AlphaDiana Evaluate, optional AlphaHebe Improve and the two
-  frontend builds. Use a verified provider before opening its service.
-  If the old shell launcher loaded custom settings from Diana's
-  `scripts/.alphadiana_env` or a `ROCK_PORTS_ENV` file, export those settings in
-  the terminal that starts `alpha-evaluation-dashboard`. Pass the existing
-  results and configuration directories to the new command.
-- [Terminal workbench](../alphacore/interfaces/tui/README.md) covers local URLs, views, approval
-  and recovery actions, read-only history and the `alpha-workbench-op` JSON
-  client.
-- [Installed application acceptance](local-application-acceptance.md) records
-  which of the installed app and provider paths were exercised together.
+- [Browser workbench and evaluation dashboard](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/gui/README.md): Apollo Run, Diana Evaluate and optional Hebe Improve.
+- [Terminal workbench](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/tui/README.md): local service URLs, approval and recovery actions, and history readback.
+- [Native workspace capabilities](native-workspace-capabilities.md): observation indexing, scoped evidence access and workspace recovery.
+- [Workspace MCP contract](workspace-mcp-contract.md): service-owned permissions, tool annotations and trace identity.
+
+When migrating an old dashboard shell launcher, export settings previously read
+from Diana's `scripts/.alphadiana_env` or `ROCK_PORTS_ENV` before starting
+`alpha-evaluation-dashboard`. Keep explicit results and configuration paths.
 
 ### Shared inference serving
 
-[Serving](../alphacore/serving/README.md) covers package installation,
-authentication, explicit replica admission, draining and durable controller
-recovery. Its [service mode](../alphacore/serving/README.md#run-a-shared-pool-as-a-service)
-runs per-host gateways over shared vLLM engines with load-aware routing, health
-eviction and conversation affinity. The [restart witness](refactor/serving-restart-recovery-mac-20261114.md)
-records the measured Mac topology and cleanup. [qpool](qpool.md) shows every
-local user the pool's replicas, requests and GPUs, and lets them ask for GPUs
-without a key. Follow the generation contract below for in-process model
-transport.
+The [Serving guide](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/serving/README.md) covers authentication, replica
+admission, draining and controller recovery. Its [service mode](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/serving/README.md#run-a-shared-pool-as-a-service)
+describes per-host gateways. [qpool](qpool.md) covers pool status and local GPU
+requests; GPU sampling and authenticated local request handling use the documented
+Linux host facilities. In-process model calls use the generation contracts below.
 
 ## Foundation contracts
 
-| Area | Contract | Source |
-| --- | --- | --- |
-| [Model generation and inference](../README.md#model-generation-and-inference) | Transport and application admission, optional model dependencies and load paths. [Generation boundary](generation-boundary.md) · [Generation dispatch](generation-dispatch.md) · [Hugging Face mechanism](huggingface-extraction.md) | [`generation/`](../alphacore/generation) · [`generation/huggingface.py`](../alphacore/generation/huggingface.py) |
-| [Tools and execution](../README.md#tools-and-execution) | Tool dispatch, permissions, process identity, and container lifecycle. [Execution boundary](execution-boundary.md) · [Concurrency and cancellation](execution-concurrency.md) · [Process-group settlement](process-group-settlement.md) · [Owned processes](process-records.md) · [Container runtime](container-runtime.md) · [Podman loopback](podman-loopback-network.md) | [`execution/`](../alphacore/execution) · [`process_records.py`](../alphacore/execution/process_records.py) |
-| [Memory](../README.md#memory) | Scope, retention, providers, and shutdown. [Scoped memory](memory-boundary.md) | [`memory/`](../alphacore/memory) |
-| [Environments](../README.md#environments) | Initialization, steps, sessions, and tool capabilities. [Shared environment contracts](environment-contracts.md) | [`environments/`](../alphacore/environments) |
-| [Storage and evidence](../README.md#storage-and-evidence) | Leases, writes, artifact paths, and snapshots. [Owned storage](storage-boundary.md) | [`storage/files.py`](../alphacore/storage/files.py) · [`artifacts/`](../alphacore/artifacts) · [`working_directories/snapshot.py`](../alphacore/execution/working_directories/snapshot.py) |
-| [Identity and access](../README.md#identity-and-access) | Trusted wheel identities, workspace credentials, and configured HTTP destinations. [Manifest and approval boundary](package-combinations.md#manifest-and-approval-boundary) | [`package_verification.py`](../alphacore/security/package_verification.py) · [`accounts_and_permissions.py`](../alphacore/security/accounts_and_permissions.py) · [`event_delivery.py`](../alphacore/http_targets/event_delivery.py) |
+The [module map](module-layout.md) identifies current implementations and retained
+compatibility imports. Use the implementation paths when developing new callers.
 
-For native observation, recovery and inference entry points, see [Workspace capabilities](native-workspace-capabilities.md).
-The [workspace MCP contract](workspace-mcp-contract.md) describes service-owned
-tool annotations and application trace identities.
+| Area | Guides | Implementation |
+| --- | --- | --- |
+| Generation | [Admission and transports](generation-boundary.md), [managed dispatch](generation-dispatch.md), [Hugging Face](huggingface-extraction.md) | [generation](../alphacore/generation) |
+| Execution | [Tools and workspaces](execution-boundary.md), [concurrency and cancellation](execution-concurrency.md) | [execution](../alphacore/execution) |
+| Processes | [Ownership records](process-records.md), [process-group settlement](process-group-settlement.md) | [process records](../alphacore/execution/process_records.py), [owned processes](../alphacore/execution/owned_process.py) |
+| Containers | [Bounded Docker execution](container-runtime.md), [Podman loopback transport](podman-loopback-network.md) | [container runtime](../alphacore/execution/container_runtime), [sandboxes](../alphacore/execution/sandbox) |
+| Memory | [Scopes, retention and shutdown](memory-boundary.md) | [memory](../alphacore/memory) |
+| Environments | [Records, geometry and evidence](environment-contracts.md) | [environments](../alphacore/environments) |
+| Storage | [Bounded reads and publication](storage-boundary.md) | [storage](../alphacore/storage), [artifacts](../alphacore/artifacts), [working directories](../alphacore/execution/working_directories) |
+| Identity and access | [Manifest and independent approval](package-combinations.md#manifest-and-approval-boundary), [public interfaces](public-interfaces.md) | [package verification](../alphacore/security/package_verification.py), [workspace access](../alphacore/security/accounts_and_permissions.py) |
 
 ## Development and troubleshooting
 
-| Symptom or change | Start here |
-| --- | --- |
-| A CLI or UI launches but its backend operation is unavailable | Confirm the installed backend distribution and API version using the owning [application guide](#applications). Check the installed closure against the manifest. |
-| Wheel names look right but validation fails | Check the manifest SHA-256, selected distribution and wheel directory. Follow [local wheel validation](package-combinations.md#validate-local-wheels) for archive, metadata and RECORD checks. |
-| A rootless Podman workload cannot reach a host model service | Review the bounded container profile and its [explicit loopback grant](podman-loopback-network.md). Backend configuration owns endpoint selection. |
-| A worker disappears without a terminal result | Read the owning backend's recovery contract and AlphaCore's [owned-process boundary](process-records.md). Confirm the ownership records and observed process identity before acting. |
-| You changed a public mechanism or a packaged schema | Run the affected foundation tests, the [wheel check](../README.md#development-and-validation) and the matching consumer contract. |
+Use [repository commands](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/repositories.md) and the [skills guide](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/SKILLS.md)
+from the full checkout. Application checks run in their owning projects.
+[Repeat the Quickstarts](getting-started.md#repeat-the-default-quickstarts) with
+matching reviewed checkouts, manifest and original wheels.
 
-Use [development skills](../SKILLS.md) to select the contribution workflow and
-[repository-specific commands](development/repositories.md) for the target
-checkout. `tests/performance/measure_storage.py` measures local storage under
-its own fixture. Keep those measurements with their environment and workload.
+| Symptom | Check |
+| --- | --- |
+| CLI or UI help works but an operation is unavailable | The selected provider, its API version and the application guide's prerequisites. |
+| A wheel has the expected name but is refused | The selected manifest, archive hash, RECORD and independent consumer trust input. |
+| A Podman workload cannot reach a host model | The explicit [loopback grant](podman-loopback-network.md) and target-host connectivity. |
+| A worker disappears without a terminal result | The owning application's recovery contract and [process ownership records](process-records.md). |
+| A public mechanism or schema changes | Affected foundation, packaged-resource and installed consumer checks. |
 
 ## Migration and rollback
 
-- [Canonical client migration](migrations/canonical-only-clients.md) lists removed
-  imports and commands with their current owners.
-- The [four-repository migration map](migrations/shared-components.md) traces the
-  execution, evaluation, interaction and training ownership moves.
-- [Upgrade and rollback](migrations/upgrade-and-rollback.md) explains how to prepare
-  a replacement environment, check state compatibility, and restore an earlier
-  verified combination with its matching state.
+Use the [current module map](module-layout.md) for Core imports and
+[upgrade and rollback](migrations/upgrade-and-rollback.md) for replacing an
+environment while preserving its state and artifact identities. Earlier
+namespace migrations are indexed as [historical records](history/README.md);
+their old source paths and candidate status do not describe current main.
+
+## Releases and compatibility
+
+Use the [current compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md)
+to discover combinations added after this documentation snapshot. This discovery
+link follows main; it does not authorize installing an unreviewed artifact.
+The [versioned compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md) records the combinations referenced by this snapshot.
+Each entry names its platform, workload, exact artifacts and limits. Read the
+corresponding [release instructions](https://github.com/tmlr-group/AlphaCore/tree/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/releases) before retrieving a bundle.
+The default combination and separately approved upgrades may differ; follow the
+named manifest and descriptor together. Approval of an offline combination does
+not imply that a registry image or public release has been published.
 
 ## Validation and historical records
 
-| Record | Scope |
-| --- | --- |
-| [Compatibility register](development/compatibility.md) | Canonical index of measured wheel combinations and limitations. |
-| [Structural validation](validation) | Revision-bound Mac structure and canonical-only results. |
-| [Foundation acceptance](foundation-acceptance.md) and [installed applications](local-application-acceptance.md) | Earlier extraction and application qualification at the recorded candidates. |
-| [macOS FP8 measurements](macos-fp8-validation.md) | One model/profile's throughput, context limits and platform scope. |
-| [Historical record index](history/README.md) | Revision-bound delivery checkpoints, platform qualification and retained receipts. |
+The [historical index](history/README.md) collects extraction reports, migration
+snapshots, platform measurements and immutable receipts. They apply only to the
+identities and environments they record. Historical passages retained inside a
+current guide are labeled separately from its runtime contract.
+
+## Source distribution documentation
+
+The foundation source archive includes the current guides and module references
+listed in `MANIFEST.in`. Repository-only application guides, development tools,
+release inputs and historical records use online links pinned to an immutable
+Core revision. Those links require repository access and describe that revision.
+The current compatibility-register discovery link above is the explicit exception;
+installation still requires a reviewed immutable manifest and its exact wheels.
+Use a reviewed full checkout for publication, combination validation and developer
+test commands. The foundation wheel contains its package resources, not this
+documentation tree. Separate application wheels retain their own packaging.

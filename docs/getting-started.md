@@ -12,13 +12,13 @@ below were exercised in fresh Python 3.13 environments on macOS arm64.
 | Inspect or develop the CLI | `alphacore-cli`. Base command help loads no backend. | For the wheel route, the reviewed Core CLI artifact in a verified wheel set. | [Read the installed command help](#run-the-cli-smoke). |
 | Run Apollo tasks or workflows | `alphacore,alphacore-cli,alphaapollo` with `alphaapollo[cli,api]` for a live OpenAI-compatible endpoint. | Use Apollo's workflow and model profile. | Apollo installation and Quickstart. |
 | Score or optimize through Core CLI | Diana evaluation uses `alphacore,alphacore-cli,alphadiana` and `alphadiana[cli]`. Hebe workflows use `alphacore,alphacore-cli,alphahebe` and `alphahebe[cli]`. | A real workload adds its model, data, method and execution prerequisites. | Quickstart in the matching Diana or Hebe checkout. |
-| Open a browser workspace | Apollo Run uses `alphacore,alphacore-gui,alphaapollo` and `alphaapollo[web]`. Diana Evaluate uses `alphacore,alphacore-gui,alphadiana` and `alphadiana[dashboard,analysis]`. | Apollo needs a project/profile registry and state path. Diana needs config and result paths. Add a compatible Hebe provider explicitly for Improve. | [Browser launchers and service URLs](../alphacore/interfaces/gui/README.md). |
-| Open the terminal workbench | Standalone `alphacore-tui` wheel. | A local Apollo or Diana service URL for live operations, or an exported Hebe history file for readback. | [TUI keys, launch arguments and history](../alphacore/interfaces/tui/README.md). |
-| Serve shared inference | Standalone `alphacore-serving` wheel and its declared HTTP/process dependencies. | Authenticated gateway configuration, an admitted model engine and an owned controller. | [Admission, draining and restart checks](../alphacore/serving/README.md). |
+| Open a browser workspace | Apollo Run uses `alphacore,alphacore-gui,alphaapollo` and `alphaapollo[web]`. Diana Evaluate uses `alphacore,alphacore-gui,alphadiana` and `alphadiana[dashboard,analysis]`. | Apollo needs a project/profile registry and state path. Diana needs config and result paths. Add a compatible Hebe provider explicitly for Improve. | [Browser launchers and service URLs](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/gui/README.md). |
+| Open the terminal workbench | Standalone `alphacore-tui` wheel. | A local Apollo or Diana service URL for live operations, or an exported Hebe history file for readback. | [TUI keys, launch arguments and history](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/interfaces/tui/README.md). |
+| Serve shared inference | Standalone `alphacore-serving` wheel and its declared HTTP/process dependencies. | Authenticated gateway configuration, an admitted model engine and an owned controller. | [Admission, draining and restart checks](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/alphacore/serving/README.md). |
 
 Core, CLI, GUI and the three backend wheels are covered by the six-distribution
 manifest format. TUI and serving have their own installation instructions. The
-[compatibility register](development/compatibility.md) records the measured
+[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/development/compatibility.md) records the measured
 platforms, revisions and workload limits of specific wheel combinations.
 
 ## Run the foundation smoke
@@ -64,13 +64,25 @@ foundation operation. For the developer suite, install `.[dev]` and follow
 
 ## Install an approved wheel profile
 
+Choose the manifest by the intended workload, not by filename date. The default
+Quickstart below remains bound to the November 15 profile for reproducibility.
+For another approved combination, set `ALPHA_MANIFEST` explicitly to its reviewed
+manifest and use its matching wheelhouse. The default OCI/offline combination
+in `release/combination.json` is a separate selection; choosing it does not
+change the Quickstart default. See [package combinations](package-combinations.md).
+
+The wheel, publication and multi-repository Quickstart tools require a full
+reviewed checkout. The foundation smoke also works from an extracted source
+archive; its source-distribution docs do not include the release tooling.
+
+
 Use Python 3.10+ with venv support, Bash and uv. Obtain a reviewed Core
 checkout and the approved wheelhouse for the selected combination. The
 `wheels/` directory in a pre-provisioned bundle is its wheelhouse.
 
 Set `ALPHA_CORE_CHECKOUT` to the absolute path of that Core checkout and
 `ALPHA_WHEELHOUSE` to the approved wheel directory. The default is the reviewed
-[mac-metal-20261115-cef5e2ef1d22 manifest](../release/mac-metal-20261115-cef5e2ef1d22.json). Set
+[mac-metal-20261115-cef5e2ef1d22 manifest](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/release/mac-metal-20261115-cef5e2ef1d22.json). Set
 `ALPHA_MANIFEST` to an absolute path when your workload specifies a different
 reviewed manifest. Use the selected workload's table to set `alpha_packages`
 and the Bash array `alpha_requirements`. This example selects Core CLI help.
@@ -156,7 +168,7 @@ python3 scripts/check_quickstarts.py \
 
 Omitting `--manifest` selects the November 15 manifest shown above. For a
 historical run, use the checker and documentation from that run with its
-matching manifest and wheelhouse. The [November 13 record](refactor/mac-metal-20261113.md#install-and-verify)
+matching manifest and wheelhouse. The [November 13 record](https://github.com/tmlr-group/AlphaCore/blob/492e1b9e3d6f1da95bfa5d415049993d97d157fc/docs/refactor/mac-metal-20261113.md#install-and-verify)
 shows how to recover that manifest. `--offline` uses uv's populated cache for
 ordinary dependencies. Omit that flag to use the configured package index.
 Each path creates its own temporary virtual environment. Foundation uses the
