@@ -8,30 +8,10 @@
 from __future__ import annotations
 
 import signal
-import threading
 from collections.abc import Sequence
 
-
-class _Terminated(KeyboardInterrupt):
-    """SIGTERM delivered to a running Robotics command."""
-
-
-def _interrupt_on_sigterm():
-    """Unwind a running Robotics evaluation on SIGTERM as on Ctrl-C; return the prior handler.
-
-    Python's default SIGTERM action exits without unwinding, so an episode's
-    workspace container, robot socket directory, Pi session and simulator worker
-    outlived a terminated command. Raising here runs their existing cleanup.
-    Signal handlers can be installed only from the main thread.
-    """
-
-    if threading.current_thread() is not threading.main_thread():
-        return None
-
-    def terminate(signum, frame):  # noqa: ARG001 - signal handler signature
-        raise _Terminated
-
-    return signal.signal(signal.SIGTERM, terminate)
+from alphacore_cli._signals import Terminated as _Terminated
+from alphacore_cli._signals import interrupt_on_sigterm as _interrupt_on_sigterm
 
 
 def main(argv: Sequence[str] | None = None) -> int:

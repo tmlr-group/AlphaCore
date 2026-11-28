@@ -26,33 +26,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import NoReturn
 
-
-class _Terminated(KeyboardInterrupt):
-    """SIGTERM delivered to a running Workflow command."""
-
-
-def _interrupt_on_sigterm(interrupt_agents=None):
-    """Unwind a running Workflow on SIGTERM as on Ctrl-C; return the prior handler.
-
-    External agents run in their own process sessions. Python's default SIGTERM
-    action exits without unwinding, so those agents (and their model calls)
-    outlived a terminated command. Raising here runs the existing cleanup.
-    ``interrupt_agents`` (the provider's hook, when it has one) also stops
-    agents running on worker threads, which this main-thread exception cannot
-    reach. Later SIGTERMs are ignored so they cannot abort that cleanup.
-    Signal handlers can be installed only from the main thread.
-    """
-
-    if threading.current_thread() is not threading.main_thread():
-        return None
-
-    def terminate(signum, frame):  # noqa: ARG001 - signal handler signature
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        if interrupt_agents is not None:
-            interrupt_agents()
-        raise _Terminated
-
-    return signal.signal(signal.SIGTERM, terminate)
+from alphacore_cli._signals import Terminated as _Terminated
+from alphacore_cli._signals import interrupt_on_sigterm as _interrupt_on_sigterm
 
 
 class _ArgumentExit(Exception):
