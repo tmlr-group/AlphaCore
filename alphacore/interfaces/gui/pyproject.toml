@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphacore-gui"
-version = "0.2.4"
+version = "0.2.5"
 description = "Independent Alpha workbench over public backend services"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,7 +13,8 @@ license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_MARKDOWN.txt"]
 dependencies = []
 
 [project.optional-dependencies]
-apollo = ["alphaapollo>=4.0.0.dev0,<5"]
+# Retain eligibility of historical 4.x development wheels alongside stable 3.0.
+apollo = ["alphaapollo>=3.0.0,<5.0.0.dev0"]
 diana = ["alphadiana>=0.2.2,<0.3"]
 hebe = ["alphahebe>=0.2,<0.3"]
 dev = ["pytest>=8,<10", "build>=1.2,<2"]

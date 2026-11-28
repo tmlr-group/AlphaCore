@@ -105,10 +105,12 @@ the parser profile does not establish those capabilities.
 
 ## Canonical provider requirement
 
-Starting with 0.2.0, command execution requires canonical Apollo 4.x or
-Diana/Hebe 0.2.x providers from the approved offline combination. Historical
-provider paths are not tried. Optional `apollo`, `diana`, and `hebe` extras
-express these version ranges; ordinary import and help do not load providers.
+Command execution requires canonical Apollo or Diana/Hebe 0.2.x providers from
+the approved offline combination. CLI 0.2.3 admits Apollo 3.0.0 and retains the
+historical canonical Apollo 4.x development wheels. Earlier canonical clients
+selected Apollo 4.x. Historical provider paths are not tried. Optional `apollo`,
+`diana`, and `hebe` extras express the supported ranges; ordinary import and help
+do not load providers. Execution still checks the provider's public API version.
 See [the migration map](../../../docs/migrations/canonical-only-clients.md).
 
 

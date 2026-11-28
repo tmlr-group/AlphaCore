@@ -1,0 +1,35 @@
+"""Application extras admit the supported Apollo release and historical wheels."""
+
+from pathlib import Path
+
+import pytest
+from packaging.requirements import Requirement
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
+
+
+@pytest.mark.parametrize("application", ["cli", "gui"])
+@pytest.mark.parametrize(
+    "version,admitted",
+    [
+        ("2.9.9", False),
+        ("3.0.0rc1", False),
+        ("3.0.0", True),
+        ("4.0.0.dev0", True),
+        ("4.0.0.dev1", True),
+        ("4.9.0", True),
+        ("5.0.0.dev0", False),
+        ("5.0.0", False),
+    ],
+)
+def test_apollo_extra_admits_supported_versions(application, version, admitted):
+    root = Path(__file__).resolve().parents[2]
+    project = tomllib.loads(
+        (root / f"alphacore/interfaces/{application}/pyproject.toml").read_text()
+    )["project"]
+    requirements = [Requirement(value) for value in project["optional-dependencies"]["apollo"]]
+    apollo = next(value for value in requirements if value.name == "alphaapollo")
+    assert apollo.specifier.contains(version) is admitted

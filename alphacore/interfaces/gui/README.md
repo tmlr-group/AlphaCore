@@ -12,6 +12,10 @@ port is selected by the OS; use the exact loopback URL printed on startup.
 The GUI package alone supports `alpha-workbench --help`. No backend imports or
 model downloads are performed for help.
 
+The `apollo` extra in GUI 0.2.5 admits Apollo 3.0.0 and retains the historical
+canonical Apollo 4.x development wheels. The workbench still requires Apollo's
+public task-service API version 1.
+
 HTTP authentication, same-origin controls, body limits, and asset contents are
 preserved from Apollo `045f5dbc`. The backend exposes authorized resources and
 mutations. The GUI uses the Apollo API for task state and approval decisions.
