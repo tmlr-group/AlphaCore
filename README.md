@@ -168,17 +168,4 @@ Application tests live alongside their packages.
 Use the shared workflows in `.agents/skills/` with the target repository's own
 policies and test commands. [Skills guide](https://github.com/tmlr-group/AlphaCore/blob/main/SKILLS.md)
 
-## Citation
-
-If you use AlphaCore in your research, please cite [AlphaApollo](https://arxiv.org/abs/2510.06261):
-
-```bibtex
-@article{zhou2025alphaapollo,
-  title   = {{AlphaApollo}: A System for Deep Agentic Reasoning},
-  author  = {Zhou, Zhanke and Cao, Chentao and Feng, Xiao and Li, Xuan and Li, Zongze and Lu, Xiangyu and Yao, Jiangchao and Huang, Weikai and Cheng, Tian and Zhang, Jianghangfan and Jiang, Tangyu and Xu, Linrui and Zheng, Yiming and Miranda, Brando and Liu, Tongliang and Koyejo, Sanmi and Sugiyama, Masashi and Han, Bo},
-  journal = {arXiv preprint arXiv:2510.06261},
-  year    = {2025}
-}
-```
-
 [Documentation index](docs/README.md) · [Apache 2.0 license](LICENSE) · [Notices](NOTICE.txt)
