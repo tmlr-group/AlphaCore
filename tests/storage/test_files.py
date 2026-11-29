@@ -25,7 +25,7 @@ def test_reader_refuses_unbounded_or_invalid_limit(tmp_path, limit):
 def test_reader_refuses_file_and_ancestor_links_and_fifo(tmp_path):
     root = tmp_path / "owned"
     root.mkdir()
-    (tmp_path / "secret").write_text("protected")
+    (tmp_path / "secret").write_text("protected", encoding="utf-8")
     (root / "link").symlink_to(tmp_path / "secret")
     (root / "parent").symlink_to(tmp_path, target_is_directory=True)
     for name in ("link", "parent/secret"):
@@ -53,9 +53,9 @@ def test_reader_caps_a_file_that_grows_after_fstat(tmp_path, monkeypatch):
 
 def test_reader_refuses_file_substitution_at_open(tmp_path, monkeypatch):
     path = tmp_path / "selected"
-    path.write_text("public")
+    path.write_text("public", encoding="utf-8")
     protected = tmp_path / "protected"
-    protected.write_text("private")
+    protected.write_text("private", encoding="utf-8")
     original = os.open
 
     def substitute(name, flags, *args, **kwargs):
@@ -71,24 +71,27 @@ def test_reader_refuses_file_substitution_at_open(tmp_path, monkeypatch):
 
 def test_atomic_json_ignores_old_predictable_temporary_link(tmp_path):
     protected = tmp_path / "unrelated"
-    protected.write_text("unchanged")
+    protected.write_text("unchanged", encoding="utf-8")
     target = tmp_path / "state.json"
     old_temporary = target.with_suffix(".tmp")
     old_temporary.symlink_to(protected)
     storage.atomic_json(target, {"content": "public", "unicode": "café"})
-    assert protected.read_text() == "unchanged"
+    assert protected.read_text(encoding="utf-8") == "unchanged"
     assert old_temporary.is_symlink()
-    assert json.loads(target.read_text()) == {"content": "public", "unicode": "café"}
+    assert json.loads(target.read_text(encoding="utf-8")) == {
+        "content": "public",
+        "unicode": "café",
+    }
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
 
 
 def test_atomic_json_replaces_destination_link_without_following_it(tmp_path):
     protected = tmp_path / "unrelated"
-    protected.write_text("unchanged")
+    protected.write_text("unchanged", encoding="utf-8")
     target = tmp_path / "state.json"
     target.symlink_to(protected)
     storage.atomic_json(target, {"version": 1})
-    assert protected.read_text() == "unchanged"
+    assert protected.read_text(encoding="utf-8") == "unchanged"
     assert not target.is_symlink()
 
 
@@ -102,7 +105,7 @@ def test_atomic_json_failure_retains_previous_and_cleans_own_file(tmp_path, monk
     monkeypatch.setattr(storage.os, "replace", fail)
     with pytest.raises(OSError, match="injected"):
         storage.atomic_json(target, {"version": 2})
-    assert json.loads(target.read_text()) == {"version": 1}
+    assert json.loads(target.read_text(encoding="utf-8")) == {"version": 1}
     assert list(tmp_path.iterdir()) == [target]
 
 
@@ -111,7 +114,7 @@ def test_invalid_json_fails_before_replacing_state(tmp_path):
     storage.atomic_json(target, {"version": 1})
     with pytest.raises(ValueError):
         storage.atomic_json(target, {"value": float("nan")})
-    assert json.loads(target.read_text()) == {"version": 1}
+    assert json.loads(target.read_text(encoding="utf-8")) == {"version": 1}
     assert list(tmp_path.iterdir()) == [target]
 
 
@@ -120,7 +123,7 @@ def test_concurrent_atomic_writers_leave_one_complete_record_and_no_temporary_fi
     values = [{"writer": index, "payload": str(index) * 1_000} for index in range(16)]
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda value: storage.atomic_json(target, value), values))
-    assert json.loads(target.read_text()) in values
+    assert json.loads(target.read_text(encoding="utf-8")) in values
     assert list(tmp_path.iterdir()) == [target]
 
 
@@ -146,5 +149,5 @@ def test_directory_sync_failure_is_visible_after_complete_replacement(tmp_path, 
     monkeypatch.setattr(storage.os, "fsync", fail_directory)
     with pytest.raises(OSError, match="durability unconfirmed"):
         storage.atomic_json(target, {"version": 2})
-    assert json.loads(target.read_text()) == {"version": 2}
+    assert json.loads(target.read_text(encoding="utf-8")) == {"version": 2}
     assert list(tmp_path.iterdir()) == [target]
