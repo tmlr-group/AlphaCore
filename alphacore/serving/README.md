@@ -356,8 +356,8 @@ python alphacore/serving/scripts/check_live_gateway.py \
   --runtime omlx-0.7.4.dev1 --output live-gateway.json
 ```
 
-[Recorded Mac validation](../../docs/refactor/shared-serving-mac-20261114.md)
-distinguishes real model execution from constructed lifecycle tests. Formal
+Recorded local macOS live-gateway witness checks distinguish real model
+execution from constructed lifecycle tests. Formal
 fixed-workload throughput, P95 TTFT/TPOT, queue/deadline failure rates, token
 fairness, KV/preemption and startup/drain/resource comparisons belong to Diana.
 Four tiny requests to one engine are not that comparison, physical replica

@@ -31,8 +31,7 @@ Docker `NetworkMode=none`, capability removal, and all other restrictions remain
 mandatory.
 
 The following historical extraction check qualifies its recorded Docker
-guest profile. Current combination selection remains in the
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md).
+guest profile. Use the current release profile for new installations.
 
 <details>
 <summary>Original LinuxKit acceptance</summary>

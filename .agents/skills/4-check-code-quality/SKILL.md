@@ -5,12 +5,12 @@ description: Review source code, architecture, and tests for actionable quality 
 
 # Check code quality
 
-Produce evidence-based findings and, for systematic reviews, a verifiable coverage record. Read each target repository's `AGENTS.md` and locate its actual policy, architecture and validation guidance through the [repository appendix](../../../docs/development/repositories.md). Consult [clear-code guidance](../_shared/write-clear-code.md) and the [review checklist](../_shared/review-checklist.md) for the affected concerns.
+Produce evidence-based findings and, for systematic reviews, a verifiable coverage record. Read each target repository's `AGENTS.md` and validation documentation for its actual policy, architecture and validation guidance. Consult [clear-code guidance](../_shared/write-clear-code.md) and the [review checklist](../_shared/review-checklist.md) for the affected concerns.
 
 ## Choose a useful inspection scope
 
 - For a focused check, inspect the requested module or problem, its callers, and its tests. Keep the scope bounded and leave systematic review checkpoints untouched.
-- For a first, full, or recurring systematic review, read the [systematic review protocol](references/systematic-review.md). Establish the time and machine budget before planning the review. Freeze the target revisions, build a full baseline where needed, and use each repository's last completed checkpoint for incremental coverage. Follow changed public contracts through their actual pinned consumers.
+- For a first, full, or recurring systematic review, establish the time and machine budget before planning the review. Freeze the target revisions, build a full baseline where needed, and use each repository's last completed checkpoint for incremental coverage. Follow changed public contracts through their actual pinned consumers.
 
 ## Establish findings
 
@@ -28,6 +28,6 @@ Do not report a broad architectural preference as a blocker without showing its 
 
 ## Record and hand off
 
-Return findings directly for a read-only review. For authorized systematic tracking, reuse each repository's standing GitHub issue and keep its title, body, and comments in English. Use the [systematic review protocol](references/systematic-review.md) for the date, run history, and closure. Use the [issue-writing guidance](../_shared/issue-writing.md) for separately actionable fixes and reuse existing issues for the same root cause. Carry unresolved items forward by link with their next action and actual or proposed owner.
+Return findings directly for a read-only review. For authorized systematic tracking, reuse each repository's standing GitHub issue and keep its title, body, and comments in English, recording the date, run history, and closure. Use the [issue-writing guidance](../_shared/issue-writing.md) for separately actionable fixes and reuse existing issues for the same root cause. Carry unresolved items forward by link with their next action and actual or proposed owner.
 
 Surface severe active regressions promptly with a bounded recovery action. Hand off fixes and justified refactors to `2-implement-and-deliver` within the user's scope. Keep each delivery independently verifiable, using observable behavior and affected consumer checks for refactors.

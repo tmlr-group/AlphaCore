@@ -187,9 +187,7 @@ There are no new package dependencies, CLI/YAML keys or serialized wire schemas.
 New foundation source changes the package identity; identity-bound consumers
 must follow their existing explicit setup-rebinding rules. This change does not
 qualify a new cross-repository wheel combination, remote generation abort,
-simulator cleanup, training behavior or performance. Actual commands and results
-are recorded in the [November 16 candidate validation record](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/concurrency-candidate-validation.md).
+simulator cleanup, training behavior or performance.
 
-That historical candidate record retains its original review and delivery
-status. Select current deployment evidence through the
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md).
+Historical candidate records retain their original review and delivery status
+and do not qualify another wheel or runtime profile.

@@ -5,7 +5,7 @@ description: Implement, repair, refactor, or finish an existing change through i
 
 # Implement and deliver a change
 
-Read the target Git root's `AGENTS.md`. Locate its adopted policy and validation commands through the [repository appendix](../../../docs/development/repositories.md). Use the target repository's adopted policy and actual commands. If policy is absent or not adopted, follow existing rules and report the gap; do not install policy or relax protections as an incidental fix.
+Read the target Git root's `AGENTS.md` and validation documentation to locate its adopted policy and actual commands. If policy is absent or not adopted, follow existing rules and report the gap; do not install policy or relax protections as an incidental fix.
 
 ## Continue from the actual state
 
@@ -34,7 +34,7 @@ Self-check the final diff using relevant [review-checklist.md](../_shared/review
 
 For a PR, read [pr-writing.md](../_shared/pr-writing.md) and the target repository's template before drafting the body. Give reviewers the problem, expected behavior, and evidence on the PR page itself. Refresh the description when the candidate, validation, or review outcome changes, and read it back after publication.
 
-Complete previously authorized actions without asking again. Local-only work stops locally. Creating or updating a PR does **not** authorize merging it. Authorized delivery to main includes a server-required short PR unless explicitly excluded. Prepare a governance adoption PR using `docs/development/rollout.md`; do not treat its proposed policy as already adopted for unrelated work.
+Complete previously authorized actions without asking again. Local-only work stops locally. Creating or updating a PR does **not** authorize merging it. Authorized delivery to main includes a server-required short PR unless explicitly excluded.
 
 Stage only task files and create focused commits when requested by the delivery scope. Before publication, refresh the intended main/head, inspect integration changes and rerun affected checks. Include formatter/generated changes in the candidate. Confirm required human approval still covers protected changes; nonsemantic synchronization does not automatically require a full new review.
 

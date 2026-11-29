@@ -1,6 +1,6 @@
 # Verify main after integration
 
-Apply after **every** authorized merge or direct-main push, regardless of the active workflow. Apply the target repository's adopted integration policy, located through the [repository appendix](../../../docs/development/repositories.md). A PR-only task reports this phase as not applicable yet; it must not merge merely to test this procedure.
+Apply after **every** authorized merge or direct-main push, regardless of the active workflow. Apply the target repository's adopted integration policy documented in its `AGENTS.md`. A PR-only task reports this phase as not applicable yet; it must not merge merely to test this procedure.
 
 ## Identify what landed
 

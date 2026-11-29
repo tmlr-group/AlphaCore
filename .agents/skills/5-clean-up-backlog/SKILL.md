@@ -5,7 +5,7 @@ description: Triage existing issues, PRs, and branches to identify actual blocke
 
 # Clean up the work queue
 
-Read the target repository's `AGENTS.md` and use the [repository appendix](../../../docs/development/repositories.md) to locate adopted policy, especially review deadlines, branch cleanup, recovery, and cross-repository dependencies. Begin from the requested repositories and time window; state inventory coverage and observation time.
+Read the target repository's `AGENTS.md` and validation documentation to locate adopted policy, especially review deadlines, branch cleanup, recovery, and cross-repository dependencies. Begin from the requested repositories and time window; state inventory coverage and observation time.
 
 ## Find what is actually waiting
 

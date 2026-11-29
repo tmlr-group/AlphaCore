@@ -2,9 +2,8 @@
 
 AlphaCore maintains the shared development workflows for the four Alpha systems.
 Choose the workflow that matches the requested outcome and read its full body.
-Use the target repository's `AGENTS.md` and the
-[repository command appendix](docs/development/repositories.md) to locate its
-adopted policy and validation commands.
+Use the target repository's `AGENTS.md` and validation documentation to locate
+its adopted policy and validation commands.
 
 | What you want to do | Skill | Main outcome |
 | --- | --- | --- |
@@ -39,7 +38,5 @@ Workflows 0–6, their shared references and this guide form the versioned share
 bundle. Consumer redirects resolve the exact Core revision and file hashes in
 `.agents/core-skills.json`. Validate that inventory when upgrading a consumer pin.
 Existing pins continue to identify their recorded bundle. `7-code-review` has its
-own standalone location in Core. The
-[repository command appendix](docs/development/repositories.md) records policy
-ownership and the [migration inventory](docs/development/skill-migration.json)
-records the original transfer.
+own standalone location in Core. Each target repository's `AGENTS.md` records
+its local policy and validation commands.

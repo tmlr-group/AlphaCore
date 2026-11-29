@@ -112,10 +112,9 @@ alphacore/
 ├── readonly_mapping.py  Deeply read-only mappings
 ├── stable_json.py       Stable JSON bytes for comparison and digests
 └── trace_encoding.py    OpenTelemetry span and batch encoding
-release/                 Approved wheel manifests and registry descriptors
-scripts/                 Build and verify wheels
+scripts/                 Wheel validation checks
 tests/                   Foundation tests
-docs/                    Guides, contracts and validation records
+docs/                    Guides and boundary contracts
 ```
 
 [Module locations and compatibility](docs/module-layout.md)
@@ -145,14 +144,14 @@ PY
 The example prints the SHA-256 of the saved output followed by `completed`.
 The base library has no required runtime dependencies. The `records` extra
 installs Pydantic for typed artifact records.
-[Installation profiles](docs/getting-started.md#choose-an-installation) · [Approved wheel bundles](docs/artifact-distribution.md)
+[Installation profiles](docs/getting-started.md#choose-an-installation)
 
 ## Development and validation
 
 Run the foundation checks in an active virtual environment from the full Git
 checkout. The foundation source archive includes current library documentation;
-repository-only tools, application guides and historical records link online to
-the public repository. It does not include the complete development workspace.
+repository-only tools and application guides link online to the public
+repository. It does not include the complete development workspace.
 
 ```sh
 uv pip install -e '.[dev]'
@@ -161,9 +160,8 @@ ruff check alphacore tests scripts
 ruff format --check alphacore tests scripts
 ```
 
-Application tests live alongside their packages. Check the compatibility
-register for tested revisions and workloads.
-[Repository checks](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/repositories.md) · [Wheel validation](https://github.com/tmlr-group/AlphaCore/blob/main/scripts/check_wheel.py) · [Compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md)
+Application tests live alongside their packages.
+[Wheel validation](https://github.com/tmlr-group/AlphaCore/blob/main/scripts/check_wheel.py)
 
 ### Development skills
 

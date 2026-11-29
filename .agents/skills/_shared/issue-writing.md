@@ -62,5 +62,3 @@ Before handing the issue to an RA, check:
 - Does the final version preserve accepted decisions while moving nonessential detail into references?
 
 Return a concise title and Markdown body, followed by `Missing information` and `Readiness`. Draft by default; create or edit a GitHub issue only when the user explicitly asks for publication. A request to create or update the issue supplies publication authorization; preserve the author's intent and verify the resulting URL and fields. Do not add a second confirmation step.
-
-For the rationale distilled from the LIBERO proposal issues, read [issue-evolution.md](issue-evolution.md).

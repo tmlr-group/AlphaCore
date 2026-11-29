@@ -1,9 +1,8 @@
 # Four-repository upgrade and rollback
 
 Use this procedure when replacing an installed combination. Select an approved
-combination with the required scope in the
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md), using the current
-manifest linked from [package combinations](../package-combinations.md).
+combination and manifest for your workload; see
+[installation profiles](../getting-started.md#choose-an-installation).
 Older register entries remain historical evidence for their exact artifacts;
 they are not the default installation recipe. Native platform acceptance remains
 separate from main-branch delivery and installed Mac checks.
@@ -69,8 +68,9 @@ Diana submodule is required for the independently installed wheel profile.
    directing ordinary work to it.
 
 For example, set `ALPHA_COMBINATION` to the approved manifest and
-`ALPHA_WHEELHOUSE` to its verified absolute wheel directory. From a Core checkout
-containing the matching validation tool, generate explicit first-party
+`ALPHA_WHEELHOUSE` to its verified absolute wheel directory. From an approved
+release bundle or development checkout containing the matching
+`scripts/package_combination.py` validation tool, generate explicit first-party
 constraints for the base API profile:
 
 ```sh

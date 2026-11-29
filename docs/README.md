@@ -12,13 +12,11 @@ their provider and consumer boundaries.
 | Guide | Purpose |
 | --- | --- |
 | [Installation and quick start](getting-started.md) | Choose a package profile and check foundation or CLI outputs. |
-| [Package combinations](package-combinations.md) | Select exact wheels, validate archives and export installation constraints. |
-| [Artifact distribution](artifact-distribution.md) | Retrieve the selected offline bundle or prepare publication inputs. |
+| [Upgrade and rollback](migrations/upgrade-and-rollback.md) | Replace an installed combination while preserving state and artifact identities. |
 
-Choose a combination by platform and workload in the [compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md)
-before installing. A manifest binds first-party wheel bytes; ordinary dependency
-inventories, model assets and hardware profiles have their own scope. Matching
-package versions alone do not establish compatibility or evaluator trust.
+A manifest binds first-party wheel bytes; ordinary dependency inventories,
+model assets and hardware profiles have their own scope. Matching package
+versions alone do not establish compatibility or evaluator trust.
 
 ## Applications
 
@@ -64,11 +62,11 @@ compatibility imports. Use the implementation paths when developing new callers.
 | Memory | [Scopes, retention and shutdown](memory-boundary.md) | [memory](../alphacore/memory) |
 | Environments | [Records, geometry and evidence](environment-contracts.md) | [environments](../alphacore/environments) |
 | Storage | [Bounded reads and publication](storage-boundary.md) | [storage](../alphacore/storage), [artifacts](../alphacore/artifacts), [working directories](../alphacore/execution/working_directories) |
-| Identity and access | [Manifest and independent approval](package-combinations.md#manifest-and-approval-boundary), [public interfaces](public-interfaces.md) | [package verification](../alphacore/security/package_verification.py), [workspace access](../alphacore/security/accounts_and_permissions.py) |
+| Identity and access | [Public interfaces](public-interfaces.md) | [package verification](../alphacore/security/package_verification.py), [workspace access](../alphacore/security/accounts_and_permissions.py) |
 
 ## Development and troubleshooting
 
-Use [repository commands](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/repositories.md) and the [skills guide](https://github.com/tmlr-group/AlphaCore/blob/main/SKILLS.md)
+Use the [development checks](../README.md#development-and-validation) and the [skills guide](https://github.com/tmlr-group/AlphaCore/blob/main/SKILLS.md)
 from the full checkout. Application checks run in their owning projects.
 [Repeat the Quickstarts](getting-started.md#repeat-the-default-quickstarts) with
 matching reviewed checkouts, manifest and original wheels.
@@ -86,26 +84,24 @@ matching reviewed checkouts, manifest and original wheels.
 Use the [current module map](module-layout.md) for Core imports and
 [upgrade and rollback](migrations/upgrade-and-rollback.md) for replacing an
 environment while preserving its state and artifact identities. Earlier
-namespace migrations are indexed as [historical records](history/README.md);
-their old source paths and candidate status do not describe current main.
+namespace migration records apply only to their original source paths and
+candidate revisions and do not describe current main.
 
 ## Releases and compatibility
 
-Use the [compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md)
-to discover reviewed combinations; following `main` does not authorize installing
-an unreviewed artifact.
-Each entry names its platform, workload, exact artifacts and limits. Read the
-corresponding [release instructions](https://github.com/tmlr-group/AlphaCore/tree/main/docs/releases) before retrieving a bundle.
-The default combination and separately approved upgrades may differ; follow the
-named manifest and descriptor together. Approval of an offline combination does
-not imply that a registry image or public release has been published.
+Following `main` does not authorize installing an unreviewed artifact.
+Review the platform, workload, exact artifacts and limits for a release before
+installing. The default combination and separately approved upgrades may differ;
+follow the named manifest and descriptor together. Approval of an offline
+combination does not imply that a registry image or public release has been
+published.
 
 ## Validation and historical records
 
-The [historical index](history/README.md) collects extraction reports, migration
-snapshots, platform measurements and immutable receipts. They apply only to the
-identities and environments they record. Historical passages retained inside a
-current guide are labeled separately from its runtime contract.
+Extraction reports, migration snapshots, platform measurements and immutable
+receipts apply only to the identities and environments they record. Historical
+passages retained inside a current guide are labeled separately from its runtime
+contract.
 
 ## Source distribution documentation
 

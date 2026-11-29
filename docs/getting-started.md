@@ -17,9 +17,9 @@ below were exercised in fresh Python 3.13 environments on macOS arm64.
 | Serve shared inference | Standalone `alphacore-serving` wheel and its declared HTTP/process dependencies. | Authenticated gateway configuration, an admitted model engine and an owned controller. | [Admission, draining and restart checks](https://github.com/tmlr-group/AlphaCore/blob/main/alphacore/serving/README.md). |
 
 Core, CLI, GUI and the three backend wheels are covered by the six-distribution
-manifest format. TUI and serving have their own installation instructions. The
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md) records the measured
-platforms, revisions and workload limits of specific wheel combinations.
+manifest format. TUI and serving have their own installation instructions.
+Check the release notes for the measured platforms, revisions and workload
+limits of specific wheel combinations.
 
 ## Run the foundation smoke
 
@@ -69,11 +69,13 @@ Quickstart below remains bound to the November 15 profile for reproducibility.
 For another approved combination, set `ALPHA_MANIFEST` explicitly to its reviewed
 manifest and use its matching wheelhouse. The default OCI/offline combination
 in `release/combination.json` is a separate selection; choosing it does not
-change the Quickstart default. See [package combinations](package-combinations.md).
+change the Quickstart default.
 
-The wheel, publication and multi-repository Quickstart tools require a full
-reviewed checkout. The foundation smoke also works from an extracted source
-archive; its source-distribution docs do not include the release tooling.
+The wheel-combination validator (`package_combination.py`), approved manifests,
+and multi-repository quickstart runner are supplied with an approved release
+bundle or full development checkout rather than the public source archive. The
+foundation smoke works directly from the public source tree or an extracted
+source archive.
 
 
 Use Python 3.10+ with venv support, Bash and uv. Obtain a reviewed Core
@@ -82,7 +84,7 @@ checkout and the approved wheelhouse for the selected combination. The
 
 Set `ALPHA_CORE_CHECKOUT` to the absolute path of that Core checkout and
 `ALPHA_WHEELHOUSE` to the approved wheel directory. The default is the reviewed
-[mac-metal-20261115-cef5e2ef1d22 manifest](https://github.com/tmlr-group/AlphaCore/blob/main/release/mac-metal-20261115-cef5e2ef1d22.json). Set
+`mac-metal-20261115-cef5e2ef1d22` manifest. Set
 `ALPHA_MANIFEST` to an absolute path when your workload specifies a different
 reviewed manifest. Use the selected workload's table to set `alpha_packages`
 and the Bash array `alpha_requirements`. This example selects Core CLI help.
@@ -168,8 +170,7 @@ python3 scripts/check_quickstarts.py \
 
 Omitting `--manifest` selects the November 15 manifest shown above. For a
 historical run, use the checker and documentation from that run with its
-matching manifest and wheelhouse. The [November 13 record](https://github.com/tmlr-group/AlphaCore/blob/main/docs/refactor/mac-metal-20261113.md#install-and-verify)
-shows how to recover that manifest. `--offline` uses uv's populated cache for
+matching manifest and wheelhouse. `--offline` uses uv's populated cache for
 ordinary dependencies. Omit that flag to use the configured package index.
 Each path creates its own temporary virtual environment. Foundation uses the
 editable Core checkout. The CLI, Diana, Apollo and Hebe use the profile's
@@ -197,4 +198,4 @@ resulting files and fields. Update the expected observations alongside
 intentional changes to the example outputs. Live,
 browser, container and GPU workloads have their own validation guides.
 
-[Package combination reference](package-combinations.md) · [Artifact acquisition](artifact-distribution.md) · [Documentation index](README.md)
+[Documentation index](README.md)

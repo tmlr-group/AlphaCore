@@ -24,9 +24,8 @@ neither a transaction nor compare-and-swap.
 
 ## Historical acceptance
 
-The original repair and consumer-cutover requirements are retained below.
-Use the [compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md) for a later
-combination's actual acceptance.
+The original repair and consumer-cutover requirements are retained below and
+apply only to their recorded candidate scope.
 
 <details>
 <summary>Original storage repair and validation scope</summary>

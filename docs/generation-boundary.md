@@ -38,9 +38,8 @@ OpenPI client and the separately installed inference gateway.
 
 ## Validation
 
-Select the exact installed combination in the
-[compatibility register](https://github.com/tmlr-group/AlphaCore/blob/main/docs/development/compatibility.md). The extraction and SDK
-checks below retain their original candidate scope.
+The extraction and SDK checks below retain their original candidate scope and
+do not qualify another wheel or runtime profile.
 
 <details>
 <summary>Historical extraction and SDK acceptance</summary>
