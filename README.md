@@ -11,6 +11,8 @@
   <a href="#license">License</a>
 </p>
 
+<p align="center">English | <a href="README_zh.md">中文</a></p>
+
 **AlphaCore** provides the shared execution foundations behind
 [AlphaApollo](https://github.com/tmlr-group/AlphaApollo),
 [AlphaDiana](https://github.com/tmlr-group/AlphaDiana), and

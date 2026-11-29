@@ -1,5 +1,6 @@
 # Current guides are readable in the foundation source archive.
 # Application, release, development and historical links use pinned online targets.
+include README_zh.md
 include INSTALL.md
 include docs/README.md
 include docs/artifact-distribution.md
