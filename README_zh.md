@@ -13,7 +13,7 @@
 
 <p align="center"><a href="README.md">English</a> | 中文</p>
 
-**AlphaCore** 为 [AlphaApollo](https://github.com/tmlr-group/AlphaApollo)、[AlphaDiana](https://github.com/tmlr-group/AlphaDiana) 与 [AlphaHebe](https://github.com/tmlr-group/AlphaHebe) 提供共享的执行基础设施。它将模型适配器、沙箱化工具执行、作用域记忆、环境契约、内容寻址存储，以及可选的 CLI、Workbench 与推理服务接口整合为模块化的 Python 包。基础库 `alphacore` 没有任何强制运行时依赖，您可以按工作负载实际需要按需安装对应能力。
+**AlphaCore** 为 [AlphaApollo](https://github.com/tmlr-group/AlphaApollo)、[AlphaDiana](https://github.com/tmlr-group/AlphaDiana) 与 [AlphaHebe](https://github.com/tmlr-group/AlphaHebe) 提供共享的执行基础设施。它将模型适配器、沙箱化工具执行、作用域记忆、环境契约、内容寻址存储，以及可选的 CLI、Workbench 与推理服务接口整合为模块化的 Python 包。
 
 ## 共享基础设施
 

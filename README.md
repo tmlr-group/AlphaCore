@@ -19,8 +19,7 @@
 [AlphaHebe](https://github.com/tmlr-group/AlphaHebe). It unifies model adapters,
 sandboxed tool execution, scoped memory, environment contracts, content-addressed
 storage, and optional CLI, Workbench, and inference-serving interfaces into modular
-Python packages. The base `alphacore` library has zero required runtime
-dependencies, so you can install only the capabilities your workload needs.
+Python packages.
 
 ## Shared foundations
 
