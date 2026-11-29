@@ -26,7 +26,7 @@ and cleanup of owned processes.
 
 #### Tool execution in an AlphaApollo task
 
-Apollo checks tool grants and supplies the workspace, sandbox and limits. Core's
+AlphaApollo checks tool grants and supplies the workspace, sandbox and limits. Core's
 `BashTool` runs the authorized command through that sandbox.
 [Bash executor](alphacore/execution/tools/builtins/bash.py)
 
