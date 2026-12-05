@@ -110,6 +110,14 @@ def run(config_yaml: str, override: tuple[str, ...], redo_all: bool):
             click.echo(f"  {pass_label}@{summary.num_samples}:    {summary.pass_at_k:.4f}")
             click.echo(f"  {avg_label}@{summary.num_samples}:     {summary.avg_at_k:.4f}")
         click.echo(f"  Tasks:      {summary.completed}/{summary.total_tasks} completed")
+        for label, field in (
+            ("Answered", "answered"),
+            ("Timed out", "timed_out"),
+            ("Scorable", "valid_scored"),
+        ):
+            count = getattr(summary, field, None)
+            value = str(count) if count is not None else "unavailable (upgrade Diana provider)"
+            click.echo(f"  {label}: {value} samples")
         for name, metric in sorted(summary.evaluation_metrics.items()):
             click.echo(
                 f"  Metric {name}: mean={metric['mean']:.3f} {metric['unit']} (n={metric['count']})"

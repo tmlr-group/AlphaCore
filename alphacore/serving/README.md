@@ -347,7 +347,8 @@ The [live witness](scripts/check_live_gateway.py) runs a real loopback HTTP
 gateway against an existing engine, authenticates two tenants, sends four
 streamed requests capped at eight output tokens, and verifies the same client
 endpoint after drain/removal/readiness rejoin. Readiness adds two one-token
-warm-ups. It never stops the external engine. Example:
+warm-ups. It never stops the external engine. The default `llama-cpp` request
+profile retains `chat_template_kwargs.enable_thinking=false`. Example:
 
 ```sh
 python alphacore/serving/scripts/check_live_gateway.py \
@@ -355,6 +356,32 @@ python alphacore/serving/scripts/check_live_gateway.py \
   --revision c3a462cc3d38cf351f3b26cbd763469eeb74ef81 \
   --runtime omlx-0.7.4.dev1 --output live-gateway.json
 ```
+
+For an existing Ollama endpoint advertising `qwen3.8:27b`, select its explicit
+request profile (the model, revision and runtime describe your actual service):
+
+```sh
+python alphacore/serving/scripts/check_live_gateway.py \
+  --endpoint http://127.0.0.1:18461/v1 --model qwen3.8:27b \
+  --revision YOUR_VERIFIED_MODEL_DIGEST --runtime YOUR_OLLAMA_VERSION \
+  --provider-profile ollama --output live-gateway-ollama.json
+```
+
+This sends `reasoning_effort=none`. `--request-fields '{"max_tokens":16}'`
+can override sampling/vendor fields explicitly; `max_tokens` is bounded to
+1–128. Model, messages and streaming protocol fields remain owned by the
+witness. Each request reports separate `sse_terminated`, `visible_text` and
+`token_usage` checks, actual text and usage; diagnostics are saved even when
+one check fails. The successful receipt includes two tenants before and after
+drain/rejoin and the final empty pool. A reasoning-only response can have valid
+SSE and usage while failing the visible-text check.
+
+Unix sockets use encoded-byte limits (103 bytes on macOS, 107 on Linux).
+Configured action paths and the handoff path next to the gateway configuration
+are checked before binding. Use a private short directory under `/tmp` when the
+normal macOS temporary path is too long. The test suite allocates private short
+socket fixtures, so its normal `python -m pytest -q -ra tests` command supports
+the system default `TMPDIR`; a global `--basetemp` override is unnecessary.
 
 Recorded local macOS live-gateway witness checks distinguish real model
 execution from constructed lifecycle tests. Formal

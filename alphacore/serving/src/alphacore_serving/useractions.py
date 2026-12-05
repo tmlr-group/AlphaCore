@@ -20,6 +20,8 @@ import struct
 import sys
 from dataclasses import dataclass
 
+from .unixsocket import validate_socket_path
+
 log = logging.getLogger(__name__)
 ACTIONS = frozenset({"request", "release", "mine"})
 MAX_MESSAGE_BYTES = 4096
@@ -38,6 +40,7 @@ class ActionSettings:
     def __post_init__(self):
         if not self.socket or not self.command:
             raise ValueError("user actions need a socket path and a command")
+        validate_socket_path(self.socket)
         if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
             raise ValueError("action timeout must be positive and finite")
         if not 1 <= self.default_minutes <= self.max_minutes or self.max_gpus < 1:

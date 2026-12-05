@@ -30,6 +30,37 @@ MODULES = (
 )
 
 
+@pytest.mark.parametrize("answered,timed_out,scorable", [(1, 0, 1), (0, 1, 1), (1, 1, 2)])
+def test_compute_shows_response_counts(tmp_path, monkeypatch, answered, timed_out, scorable):
+    path = tmp_path / "config.yaml"
+    path.write_text("agent: {}\n")
+    summary = SimpleNamespace(
+        run_id="counts",
+        accuracy=0.0,
+        mean_score=0.0,
+        samples_independent=True,
+        num_samples=1,
+        pass_at_k=0.0,
+        avg_at_k=0.0,
+        completed=scorable,
+        total_tasks=scorable,
+        answered=answered,
+        timed_out=timed_out,
+        valid_scored=scorable,
+        evaluation_metrics={},
+    )
+    provider = SimpleNamespace(
+        load_config=lambda *_, **__: SimpleNamespace(strict_report=False),
+        run_experiment=lambda *_, **__: summary,
+    )
+    monkeypatch.setattr(commands, "_command_api", lambda: provider)
+    result = CliRunner().invoke(commands.main, ["compute", str(path)])
+    assert result.exit_code == 0, result.output
+    assert f"Answered: {answered} samples" in result.output
+    assert f"Timed out: {timed_out} samples" in result.output
+    assert f"Scorable: {scorable} samples" in result.output
+
+
 @pytest.mark.parametrize("module", MODULES)
 def test_help_does_not_import_optional_evaluation_backend(module, tmp_path):
     source = Path(__file__).resolve().parents[1] / "src"

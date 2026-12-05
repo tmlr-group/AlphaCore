@@ -1,7 +1,7 @@
 """Bounded real-engine witness, not a Diana-owned serving benchmark.
 
 Run against an explicitly operator-owned local OpenAI endpoint. Four measured
-requests of at most eight tokens plus two one-token readiness warm-ups. Nothing
+requests of eight tokens by default plus two one-token readiness warm-ups. Nothing
 stops the external engine. The gateway itself uses an ephemeral loopback port.
 """
 
@@ -24,7 +24,39 @@ from alphacore_serving.gateway import GatewayLimits, create_app
 from alphacore_serving.pool import ModelIdentity, Pool, Replica, Tenant
 
 
+def request_fields(profile, overrides):
+    fields = {"temperature": 0, "seed": 7, "max_tokens": 8}
+    if profile == "llama-cpp":
+        fields["chat_template_kwargs"] = {"enable_thinking": False}
+    elif profile == "ollama":
+        fields["reasoning_effort"] = "none"
+    else:
+        raise ValueError(f"Unknown provider profile: {profile}")
+    value = json.loads(overrides)
+    if not isinstance(value, dict) or value.keys() & {
+        "model",
+        "messages",
+        "stream",
+        "stream_options",
+    }:
+        raise ValueError("Request fields must be an object without model/messages/stream fields")
+    fields.update(value)
+    if type(fields["max_tokens"]) is not int or not 1 <= fields["max_tokens"] <= 128:
+        raise ValueError("Witness max_tokens must be between 1 and 128")
+    return fields
+
+
+def stream_checks(done, text, usage, max_tokens):
+    count = usage.get("completion_tokens") if isinstance(usage, dict) else None
+    return {
+        "sse_terminated": done,
+        "visible_text": bool(text.strip()),
+        "token_usage": type(count) is int and 0 < count <= max_tokens,
+    }
+
+
 async def check(args):
+    fields = request_fields(args.provider_profile, args.request_fields)
     identity = ModelIdentity(args.model, args.revision, args.runtime)
     pool = Pool({"a": Tenant(), "b": Tenant()})
     key_a, key_b = secrets.token_hex(24), secrets.token_hex(24)
@@ -72,10 +104,7 @@ async def check(args):
                         json={
                             "model": "research",
                             "messages": [{"role": "user", "content": "Reply with the word ready."}],
-                            "temperature": 0,
-                            "seed": 7,
-                            "max_tokens": 8,
-                            "chat_template_kwargs": {"enable_thinking": False},
+                            **fields,
                             "stream": True,
                             "stream_options": {"include_usage": True},
                         },
@@ -94,21 +123,37 @@ async def check(args):
                                     if content:
                                         first = first or time.monotonic()
                                         chunks.append(content)
-                    if not done or not chunks or not usage:
-                        raise AssertionError(
-                            "missing terminal event, generated text or token accounting"
-                        )
-                    assert 0 < usage["completion_tokens"] <= 8
+                    text = "".join(chunks)
+                    checks = stream_checks(done, text, usage, fields["max_tokens"])
                     records.append(
                         {
                             "tenant": tenant,
                             "request": index,
-                            "ttft_seconds": first - began,
+                            "ttft_seconds": first - began if first is not None else None,
                             "wall_seconds": time.monotonic() - began,
                             "usage": usage,
-                            "output_sha256": hashlib.sha256("".join(chunks).encode()).hexdigest(),
+                            "output_sha256": hashlib.sha256(text.encode()).hexdigest(),
+                            "text": text,
+                            "checks": checks,
                         }
                     )
+                    # Retain diagnostics even when a profile produces reasoning only.
+                    args.output.write_text(
+                        json.dumps(
+                            {
+                                "status": "in_progress"
+                                if all(all(record["checks"].values()) for record in records)
+                                else "failed",
+                                "provider_profile": args.provider_profile,
+                                "request_fields": fields,
+                                "requests": records,
+                            },
+                            indent=2,
+                        )
+                        + "\n"
+                    )
+                    if not all(checks.values()):
+                        raise AssertionError("stream checks failed: " + json.dumps(checks))
 
                 await asyncio.gather(request("a", key_a, 0), request("b", key_b, 1))
                 drain_started = time.monotonic()
@@ -133,6 +178,9 @@ async def check(args):
                 await controller.reconcile(desired=set())
     package = Path(alphacore_serving.__file__).parent
     report = {
+        "status": "passed",
+        "provider_profile": args.provider_profile,
+        "request_fields": fields,
         "package": {
             "version": importlib.metadata.version("alphacore-serving"),
             "files": {
@@ -148,6 +196,12 @@ async def check(args):
         "model": vars(identity),
         "join_seconds": join_seconds,
         "drain_seconds": drain_seconds,
+        "drain_rejoin": {
+            "removed": "local",
+            "rejoined": "local-rejoined",
+            "requests_before": 2,
+            "requests_after": 2,
+        },
         "requests": records,
         "final_pool": pool.snapshot(),
         "limitations": [
@@ -171,4 +225,6 @@ if __name__ == "__main__":
     parser.add_argument("--revision", required=True)
     parser.add_argument("--runtime", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--provider-profile", choices=("llama-cpp", "ollama"), default="llama-cpp")
+    parser.add_argument("--request-fields", default="{}", help="JSON provider request overrides")
     asyncio.run(check(parser.parse_args()))

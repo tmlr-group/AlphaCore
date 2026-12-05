@@ -571,7 +571,9 @@ def test_monitor_update_adds_resizes_rebinds_and_drains_removed_replicas():
     run(check())
 
 
-def test_served_gateway_applies_configuration_edits_while_running(tmp_path):
+def test_served_gateway_applies_configuration_edits_while_running(socket_dir):
+    tmp_path = socket_dir
+
     async def check():
         async def chat(request):
             return JSONResponse({"model": "engine-model", "choices": []})
@@ -669,7 +671,9 @@ def test_served_gateway_applies_configuration_edits_while_running(tmp_path):
     run(check())
 
 
-def test_new_gateway_process_takes_over_the_port_while_the_old_one_drains(tmp_path):
+def test_new_gateway_process_takes_over_the_port_while_the_old_one_drains(socket_dir):
+    tmp_path = socket_dir
+
     async def check():
         release = asyncio.Event()
 
@@ -781,7 +785,9 @@ def test_new_gateway_process_takes_over_the_port_while_the_old_one_drains(tmp_pa
     run(check())
 
 
-def test_draining_replica_finishes_open_stream_while_new_requests_move(tmp_path):
+def test_draining_replica_finishes_open_stream_while_new_requests_move(socket_dir):
+    tmp_path = socket_dir
+
     async def check():
         release = asyncio.Event()
         served = []

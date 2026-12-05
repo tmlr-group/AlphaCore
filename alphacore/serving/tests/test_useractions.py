@@ -41,7 +41,9 @@ print(json.dumps({"ok": True, "lines": [f"{sys.argv[3]} {message['action']}"]}))
 """
 
 
-def test_server_identifies_the_user_and_runs_one_action_at_a_time(tmp_path):
+def test_server_identifies_the_user_and_runs_one_action_at_a_time(socket_dir):
+    tmp_path = socket_dir
+
     async def check():
         script = tmp_path / "command.py"
         script.write_text(COMMAND)
@@ -86,7 +88,9 @@ def test_server_identifies_the_user_and_runs_one_action_at_a_time(tmp_path):
     asyncio.run(check())
 
 
-def test_a_failing_command_gives_the_user_a_short_answer(tmp_path):
+def test_a_failing_command_gives_the_user_a_short_answer(socket_dir):
+    tmp_path = socket_dir
+
     async def check():
         path = str(tmp_path / "s.sock")
         for command in [("/nonexistent/pool-gpus",), (sys.executable, "-c", "print('oops')")]:

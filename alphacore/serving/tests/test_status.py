@@ -501,7 +501,7 @@ def test_qpool_help_prints_a_guide_or_one_commands_options(capsys):
     assert "qpool help" in capsys.readouterr().out
 
 
-def test_holds_and_the_request_socket_appear_in_the_local_report(tmp_path):
+def test_holds_and_the_request_socket_appear_in_the_local_report(tmp_path, socket_dir):
     async def check():
         future = (datetime.now().astimezone() + timedelta(minutes=8)).isoformat()
         past = (datetime.now().astimezone() - timedelta(minutes=1)).isoformat()
@@ -512,7 +512,7 @@ def test_holds_and_the_request_socket_appear_in_the_local_report(tmp_path):
                 "3": {"user": "bob", "reason": "eval", "replica": "auto-23"},
                 "1": {"user": "carol", "reason": "old", "until": past},
             },
-            actions={"socket": str(tmp_path / "q.sock"), "command": ["pool-gpus", "_user"]},
+            actions={"socket": str(socket_dir / "q.sock"), "command": ["pool-gpus", "_user"]},
         )
         assert config.hold_ends()[3] is None
         host = Host()
@@ -562,8 +562,8 @@ def test_render_shows_holds():
     assert "held for bob (starts when freed): eval" in text
 
 
-def test_qpool_request_asks_this_hosts_gateway_over_its_socket(tmp_path, capsys):
-    path = str(tmp_path / "q.sock")
+def test_qpool_request_asks_this_hosts_gateway_over_its_socket(tmp_path, capsys, socket_dir):
+    path = str(socket_dir / "q.sock")
     seen = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -610,7 +610,9 @@ def test_qpool_request_asks_this_hosts_gateway_over_its_socket(tmp_path, capsys)
         qpool.main(["request", "2"])  # A reason is required.
 
 
-def test_served_gateway_reports_status_and_takes_requests_after_reload(tmp_path):
+def test_served_gateway_reports_status_and_takes_requests_after_reload(socket_dir):
+    tmp_path = socket_dir
+
     async def check():
         port = free_port()
         path = str(tmp_path / "q.sock")

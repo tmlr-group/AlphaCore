@@ -22,6 +22,7 @@ from .gateway import GatewayLimits, create_app
 from .hoststatus import GpuSampler, HostStatus, StatusSettings
 from .monitor import EndpointMonitor, EndpointSpec, MonitorSettings
 from .pool import ModelIdentity, Pool, Tenant
+from .unixsocket import validate_socket_path
 from .useractions import ActionServer, ActionSettings
 
 # A new gateway process waits this long at most for its first probe of every replica.
@@ -265,6 +266,7 @@ def _take_listener(path: Path | None, host: str, port: int):
     """
     predecessor = None
     if path is not None:
+        validate_socket_path(path)
         predecessor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         predecessor.settimeout(5)
         try:
@@ -285,6 +287,7 @@ def _take_listener(path: Path | None, host: str, port: int):
 
 def _handoff_socket(path: Path) -> socket.socket:
     """Listen at `path` for the next gateway process; only this user may connect."""
+    validate_socket_path(path)
     path.unlink(missing_ok=True)
     handoff = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     umask = os.umask(0o177)
