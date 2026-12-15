@@ -1,5 +1,6 @@
 import copy
 import json
+import pickle
 from dataclasses import asdict, dataclass
 
 import pytest
@@ -69,3 +70,32 @@ def test_backing_mapping_cannot_be_replaced_or_deleted(initial, delete):
 def test_invalid_mapping_and_keys_are_rejected(value):
     with pytest.raises(TypeError):
         freeze_mapping(value)
+
+
+@pytest.mark.parametrize("protocol", range(pickle.HIGHEST_PROTOCOL + 1))
+def test_pickle_round_trip_preserves_nested_immutability(protocol):
+    original = freeze_mapping({"steps": [{"name": "first"}], "tags": {"a", "b"}})
+
+    restored = pickle.loads(pickle.dumps(original, protocol=protocol))
+
+    assert isinstance(restored, FrozenMapping)
+    assert isinstance(restored["steps"][0], FrozenMapping)
+    assert restored == original
+    assert restored is not original
+    assert restored["steps"][0] is not original["steps"][0]
+    with pytest.raises(TypeError, match="mutation"):
+        restored._data = {}
+    with pytest.raises(TypeError):
+        restored["steps"][0]["name"] = "changed"
+
+
+def test_cloudpickle_round_trip_preserves_frozen_slots():
+    cloudpickle = pytest.importorskip("cloudpickle")
+    original = freeze_mapping({"benchmark_config": {"problems": [{"answer": "17"}]}})
+
+    restored = cloudpickle.loads(cloudpickle.dumps(original))
+
+    assert restored == original
+    assert isinstance(restored["benchmark_config"], FrozenMapping)
+    with pytest.raises(TypeError, match="mutation"):
+        restored["benchmark_config"]._data = {}

@@ -38,6 +38,10 @@ class FrozenMapping(Mapping[str, Any]):
     def __len__(self) -> int:
         return len(self._data)
 
+    def __reduce__(self) -> tuple[type[FrozenMapping], tuple[dict[str, Any]]]:
+        # Reconstruct through __init__ instead of assigning to frozen slots.
+        return type(self), (dict(self._data),)
+
     def __copy__(self) -> FrozenMapping:
         return self
 
